@@ -58,6 +58,13 @@ name: Deploy prod
 #               last successful release under a release that failed after its swap
 #               (#4650) — with its `images-<sha>.json` recorded. The box driver's
 #               `check_behind_live` compares with the RUNNING SHA and stays strict.
+#               No migration production may have applied since the target was first
+#               released may be one the target cannot run on (`migrations`, #5088: the
+#               automatic rollback's rule over every release recorded since, failed,
+#               unknown and rolled-off ones included). Such a one, or a range that cannot
+#               be read, refuses; the owner's word in `owner_quote` releases this check
+#               alone and is kept in the Deployment record. The SQL parser is installed
+#               only for a range that carries a migration file, within a bounded time.
 #               No stage-suite, release gate or live-broadcast check.
 #   deploy    — the same Environment and key: `rollback prod <sha>` with the manifest
 #               on stdin, polls `rollback-status prod <sha>` (status lines only; the
@@ -120,7 +127,7 @@ on:
           - rollback
           - redeploy
       owner_quote:
-        description: "Release and redeploy mode, verbatim: the owner's word in chat for a release or an env-change redeploy; for an incident redeploy of the live SHA, the standing authorization in the form of spec §10 «Incident redeploy of the live SHA needs no fresh owner word»."
+        description: "Release and redeploy mode, verbatim: the owner's word in chat for a release or an env-change redeploy; for an incident redeploy of the live SHA, the standing authorization in the form of spec §10 «Incident redeploy of the live SHA needs no fresh owner word». Rollback mode: leave empty, unless its pre-flight refused on `migrations` and the owner then agreed: those words."
         required: false
         type: string
       reason:
@@ -238,7 +245,8 @@ jobs:
       - uses: ./.github/actions/checkout-tree
       # The migration guard parses SQL with @libpg-query/parser, a root devDependency:
       # a release installs the workspace root only (no app, no build, no lifecycle
-      # script). Every other mode runs release-runner.mjs on node alone.
+      # script). A rollback does so only for a range with a migration (below), a
+      # redeploy never: release-runner.mjs runs on node alone.
       - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
         if: inputs.mode == 'release'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -274,6 +282,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/deploy/postgres-artifact-release.mjs --sha "$SHA"
 
+      # #5088: production is down during a rollback, so an app-only range waits for no
+      # install, and a failed or hung one never stops the run: the migration then reads
+      # as unread and the pre-flight holds it. Bounded as in the auto-rollback job.
+      - name: Does the rollback range carry a migration
+        id: rollback-migrations
+        if: inputs.mode == 'rollback'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/deploy/release-runner.mjs rollback-migrations --sha "$SHA"
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        if: inputs.mode == 'rollback' && steps.rollback-migrations.outputs.parser != 'false'
+        continue-on-error: true
+        timeout-minutes: 2
+      - name: Install the migration classifier's SQL parser (workspace root only)
+        if: inputs.mode == 'rollback' && steps.rollback-migrations.outputs.parser != 'false'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: pnpm install --frozen-lockfile --filter . --ignore-scripts
+
       - name: Rollback pre-flight
         id: rollback-preflight
         if: inputs.mode == 'rollback'
@@ -282,6 +312,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
           REASON: ${{ inputs.reason }}
+          OWNER_QUOTE: ${{ inputs.owner_quote }}
         run: node tools/deploy/release-runner.mjs rollback-preflight --sha "$SHA"
 
       - name: Redeploy pre-flight
@@ -807,6 +838,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REASON: ${{ inputs.reason }}
+          OWNER_QUOTE: ${{ inputs.owner_quote }}
           TERMINAL: ${{ steps.rollback-poll.outputs.terminal }}
           WHY: ${{ steps.rollback-poll.outputs.reason }}
           START: ${{ steps.rollback-poll.outputs.start }}

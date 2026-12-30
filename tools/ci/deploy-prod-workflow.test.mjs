@@ -157,7 +157,8 @@ describe("deploy-prod.yml", () => {
       "always() && inputs.mode == 'rollback' && steps.rollback-poll.outputs.terminal != ''",
     );
     assert.match(record.run, /rollback-record --sha "\$SHA"/);
-    assert.equal(record.env.OWNER_QUOTE, undefined);
+    // #5088: the owner's word that released a held migration is kept in the record.
+    assert.equal(record.env.OWNER_QUOTE, "${{ inputs.owner_quote }}");
     const notice = steps.find((s) => /rollback-notice/.test(s.run ?? ""));
     assert.equal(notice.if, record.if);
     assert.equal(
@@ -291,10 +292,7 @@ describe("deploy-prod.yml", () => {
     // #4932: the restore of the IdP database, a write over the same hop.
     const zitadel = parse(read("zitadel-restore.yml"));
     assert.deepEqual(Object.keys(zitadel.jobs), ["zitadel-restore"]);
-    assert.equal(
-      environmentOf(zitadel.jobs["zitadel-restore"]),
-      "production",
-    );
+    assert.equal(environmentOf(zitadel.jobs["zitadel-restore"]), "production");
     for (const file of readdirSync(WORKFLOWS).filter((f) =>
       /\.ya?ml$/.test(f),
     )) {
@@ -397,6 +395,49 @@ describe("deploy-prod.yml", () => {
       )
       .map(([name]) => name);
     assert.deepEqual(installs, ["preflight", "auto-rollback"]);
+  });
+
+  it("5088: a rollback installs the SQL parser only for a range with migrations, bounded, and never fails on it", () => {
+    const steps = wf.jobs.preflight.steps;
+    const at = (id) => {
+      const i = steps.findIndex((s) => s.id === id);
+      assert.ok(i >= 0, id);
+      return i;
+    };
+    const probe = at("rollback-migrations");
+    const pre = at("rollback-preflight");
+    assert.equal(steps[probe].if, "inputs.mode == 'rollback'");
+    assert.equal(steps[probe]["continue-on-error"], true);
+    assert.equal(steps[probe]["timeout-minutes"], 2);
+    assert.match(
+      steps[probe].run,
+      /release-runner\.mjs rollback-migrations --sha "\$SHA"/,
+    );
+    // Whatever the probe could not tell installs the parser; only its «false» skips it.
+    const cond =
+      "inputs.mode == 'rollback' && steps.rollback-migrations.outputs.parser != 'false'";
+    const guarded = steps.filter((s) => s.if === cond);
+    assert.equal(guarded.length, 2);
+    assert.match(guarded[0].uses, /^pnpm\/action-setup@/);
+    assert.equal(
+      guarded[1].run,
+      "pnpm install --frozen-lockfile --filter . --ignore-scripts",
+    );
+    let budget = steps[probe]["timeout-minutes"];
+    for (const s of guarded) {
+      assert.equal(s["continue-on-error"], true);
+      assert.ok(s["timeout-minutes"] > 0);
+      budget += s["timeout-minutes"];
+      assert.ok(steps.indexOf(s) > probe && steps.indexOf(s) < pre);
+    }
+    assert.ok(budget < wf.jobs.preflight["timeout-minutes"]);
+    // No other step of the job that a rollback runs installs anything.
+    for (const s of steps)
+      if (/pnpm/.test(`${s.uses ?? ""}${s.run ?? ""}`) && !guarded.includes(s))
+        assert.equal(s.if, "inputs.mode == 'release'");
+    // The word reaches the pre-flight and the record; a failed pre-flight still stops.
+    assert.equal(steps[pre].env.OWNER_QUOTE, "${{ inputs.owner_quote }}");
+    assert.equal(steps[pre]["continue-on-error"], undefined);
   });
 
   it("prints status lines only: no journal, compose logs or raw status json", () => {

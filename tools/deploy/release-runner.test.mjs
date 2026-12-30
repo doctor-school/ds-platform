@@ -3,6 +3,10 @@
 // (pnpm test:tools).
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
@@ -23,6 +27,7 @@ import {
   redeployPreflightChecks,
   refusalOutput,
   reportRecord,
+  rollbackNeedsParser,
   rollbackPreflightChecks,
   rollbackVerdict,
   runPreflight,
@@ -838,7 +843,11 @@ describe("successRecordExistsViaGh", () => {
 // --- #2987: rollback mode (spec §3 item 3 «Rollback mode», §5 «Prod rollback») ---
 
 describe("parseRunnerArgs — rollback commands", () => {
-  it("reads rollback-preflight, rollback-record, rollback-notice and rollback-verdict", () => {
+  it("reads rollback-preflight, rollback-migrations, rollback-record, rollback-notice and rollback-verdict", () => {
+    assert.deepEqual(parseRunnerArgs(["rollback-migrations", "--sha", SHA]), {
+      command: "rollback-migrations",
+      sha: SHA,
+    });
     assert.deepEqual(parseRunnerArgs(["rollback-preflight", "--sha", SHA]), {
       command: "rollback-preflight",
       sha: SHA,
@@ -1158,7 +1167,10 @@ describe("rollbackPreflightChecks", () => {
         rel("release-2026.10.20-2", SHA),
         rel("release-2026.10.20-1", OTHER),
       ],
-      deployments: [{ id: 2, sha: LIVE }],
+      deployments: [
+        { id: 2, sha: LIVE },
+        { id: 1, sha: SHA },
+      ],
       statuses: { 2: [{ state: "success" }] },
       compare: "behind",
       unserved: async () => [],
@@ -1190,17 +1202,20 @@ describe("rollbackPreflightChecks", () => {
         repo: "o/r",
         reason: w.reason,
         gh: w.gh,
+        isAncestor: () => false,
+        classified: async () => [],
         resolveImages: w.images,
         unserved: w.unserved,
       }),
       log: () => {},
     });
 
-  it("checks the reason, a recent release, behind live and the manifest — no stage-suite, gate or broadcast", () => {
+  it("checks the reason, a recent release, behind live, the migrations and the manifest — no stage-suite, gate or broadcast", () => {
     assert.deepEqual(ROLLBACK_PREFLIGHT_ORDER, [
       "reason",
       "recent-release",
       "behind-live",
+      "migrations",
       "recorded-images",
       "registry-images",
     ]);
@@ -1283,6 +1298,8 @@ describe("rollbackPreflightChecks", () => {
         repo: "o/r",
         reason: w.reason,
         gh: w.gh,
+        isAncestor: () => false,
+        classified: async () => [],
         resolveImages: w.images,
         unserved: w.unserved,
       }),
@@ -1331,6 +1348,437 @@ describe("rollbackPreflightChecks", () => {
       }),
     );
     assert.equal(res.failed, "recorded-images");
+  });
+});
+
+// #5088: a rollback started by hand stops before a migration the older release cannot
+// run on. Real git history, the production Deployment records canned.
+describe("rollback pre-flight — migrations (#5088)", () => {
+  const REGISTER = "apps/api/migration-review.json";
+  const DROP = 'ALTER TABLE "p" DROP COLUMN "x";';
+  const entry = (verdict) => ({
+    verdict,
+    reason: "the previous release still selects the dropped column",
+    ...(verdict === "destroys-data"
+      ? { ownerQuote: "удаляй", ownerQuoteSource: "chat 2026-12-01" }
+      : {}),
+  });
+
+  /** A linear history; each step is the files it writes (null deletes). */
+  const history = (t, ...steps) => {
+    const dir = mkdtempSync(join(tmpdir(), "rollback-migrations-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const git = (...args) => {
+      const r = spawnSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
+        { cwd: dir, encoding: "utf8" },
+      );
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    git("init", "-q");
+    mkdirSync(join(dir, "apps/api/drizzle"), { recursive: true });
+    const shas = steps.map((files, i) => {
+      for (const [f, text] of Object.entries({ "app.txt": `${i}`, ...files })) {
+        if (text === null) rmSync(join(dir, f));
+        else
+          writeFileSync(
+            join(dir, f),
+            typeof text === "string" ? text : JSON.stringify(text),
+          );
+      }
+      git("add", "-A");
+      git("commit", "-q", "-m", `step ${i}`);
+      return git("rev-parse", "HEAD");
+    });
+    return { dir, shas, git };
+  };
+  const mig = (name) => `apps/api/drizzle/${name}.sql`;
+
+  /**
+   * `records` newest first: `{sha, state, from?}`. The recorded live SHA is the newest
+   * `success`, as on GitHub.
+   */
+  const world = ({ dir, sha, records, ...over }) => {
+    const deployments = records.map((r, i) => ({
+      id: i + 1,
+      sha: r.sha,
+      payload: r.from ? { kind: "rollback", from: r.from } : {},
+    }));
+    const live = records.find((r) => r.state === "success")?.sha;
+    return {
+      sha,
+      repo: "o/r",
+      reason: "login down",
+      cwd: dir,
+      gh: (args) => {
+        const p = args[1];
+        if (p.includes("/releases"))
+          return JSON.stringify([
+            { tag_name: "release-2026.12.29-1", target_commitish: sha },
+          ]);
+        if (p.includes("/compare/"))
+          return JSON.stringify({
+            status: live === sha ? "identical" : "behind",
+          });
+        if (p.includes("/statuses"))
+          return JSON.stringify([
+            { state: records[Number(p.split("/")[4]) - 1].state },
+          ]);
+        if (p.includes("/deployments")) return JSON.stringify(deployments);
+        throw new Error(`unexpected gh ${p}`);
+      },
+      resolveImages: async () => ({
+        ref: "main",
+        images: { api: "reg/api@sha256:1" },
+        run: { url: "https://example.test/run/7", databaseId: 7 },
+      }),
+      unserved: async () => [],
+      ...over,
+    };
+  };
+  const preflight = async (w) => {
+    const lines = [];
+    const res = await runPreflight({
+      checks: rollbackPreflightChecks(w),
+      log: (l) => lines.push(l),
+    });
+    const line = lines.find((l) => l.startsWith("✓ migrations: ")) ?? null;
+    return { ...res, line };
+  };
+  const held = (res, ...patterns) => {
+    assert.equal(res.ok, false, res.line);
+    assert.equal(res.failed, "migrations");
+    for (const p of patterns) assert.match(res.reason, p);
+    assert.match(res.reason, /ask the owner/);
+    assert.match(res.reason, /owner_quote/);
+    assert.equal(res.reason.includes("\n"), false, "one line");
+  };
+  const ok = (sha) => ({ sha, state: "success" });
+
+  it("an additive range passes", async (t) => {
+    const { dir, shas } = history(
+      t,
+      {},
+      { [mig("0001_t")]: 'CREATE TABLE "t" ("id" int);' },
+    );
+    const res = await preflight(
+      world({ dir, sha: shas[0], records: [ok(shas[1]), ok(shas[0])] }),
+    );
+    assert.equal(res.ok, true, res.reason);
+    assert.match(res.line, /1 migration/);
+  });
+
+  it("a held migration with a `safe` entry passes", async (t) => {
+    const { dir, shas } = history(
+      t,
+      {},
+      {
+        [mig("0001_drop")]: DROP,
+        [REGISTER]: { "0001_drop.sql": entry("safe") },
+      },
+    );
+    const res = await preflight(
+      world({ dir, sha: shas[0], records: [ok(shas[1]), ok(shas[0])] }),
+    );
+    assert.equal(res.ok, true, res.reason);
+  });
+
+  for (const verdict of ["rollback-unsafe", "destroys-data"]) {
+    it(`a ${verdict} migration holds, naming the file and the verdict`, async (t) => {
+      const { dir, shas } = history(
+        t,
+        {},
+        {
+          [mig("0001_drop")]: DROP,
+          [REGISTER]: { "0001_drop.sql": entry(verdict) },
+        },
+      );
+      const res = await preflight(
+        world({ dir, sha: shas[0], records: [ok(shas[1]), ok(shas[0])] }),
+      );
+      held(res, /0001_drop\.sql/, new RegExp(verdict));
+    });
+  }
+
+  it("a held migration without a valid entry holds, and every held file is named", async (t) => {
+    const { dir, shas } = history(
+      t,
+      {},
+      {
+        [mig("0001_drop")]: DROP,
+        [mig("0002_drop")]: DROP,
+        [REGISTER]: { "0002_drop.sql": { verdict: "safe", reason: "ok" } },
+      },
+    );
+    const res = await preflight(
+      world({ dir, sha: shas[0], records: [ok(shas[1]), ok(shas[0])] }),
+    );
+    held(res, /0001_drop\.sql/, /0002_drop\.sql/, /DROP COLUMN/);
+  });
+
+  it("an edited or deleted shipped file holds", async (t) => {
+    const table = 'CREATE TABLE "t" ("id" int);';
+    const { dir, shas } = history(
+      t,
+      {
+        [mig("0001_t")]: table,
+        [mig("0002_u")]: 'CREATE TABLE "u" ("id" int);',
+      },
+      { [mig("0001_t")]: `${table}\n-- edited`, [mig("0002_u")]: null },
+    );
+    const res = await preflight(
+      world({ dir, sha: shas[0], records: [ok(shas[1]), ok(shas[0])] }),
+    );
+    held(res, /0001_t\.sql \(.*modified/, /0002_u\.sql \(.*deleted/);
+  });
+
+  for (const state of ["failure", "error"]) {
+    it(`a ${state} release above the recorded live SHA holds: its migrations may be applied`, async (t) => {
+      const { dir, shas } = history(
+        t,
+        {},
+        {},
+        {
+          [mig("0001_drop")]: DROP,
+          [REGISTER]: { "0001_drop.sql": entry("rollback-unsafe") },
+        },
+      );
+      const [target, live, broken] = shas;
+      const records = [{ sha: broken, state }, ok(live), ok(target)];
+      held(
+        await preflight(world({ dir, sha: target, records })),
+        /0001_drop\.sql/,
+      );
+      // The same with the target = the recorded live SHA (the usual target then).
+      held(
+        await preflight(world({ dir, sha: live, records })),
+        /0001_drop\.sql/,
+      );
+    });
+  }
+
+  it("a release rolled off earlier holds: the database still carries its migrations", async (t) => {
+    const { dir, shas } = history(
+      t,
+      {},
+      {},
+      {
+        [mig("0001_drop")]: DROP,
+        [REGISTER]: { "0001_drop.sql": entry("rollback-unsafe") },
+      },
+    );
+    const [target, middle, rolledOff] = shas;
+    const back = { sha: middle, state: "success", from: rolledOff };
+    held(
+      await preflight(
+        world({
+          dir,
+          sha: target,
+          records: [back, ok(rolledOff), ok(middle), ok(target)],
+        }),
+      ),
+      /0001_drop\.sql/,
+    );
+    // The rolled-off release left no record of its own: the rollback's names it.
+    held(
+      await preflight(
+        world({ dir, sha: target, records: [back, ok(middle), ok(target)] }),
+      ),
+      /0001_drop\.sql/,
+    );
+    // The target's newest record is not its first: what shipped in between counts.
+    held(
+      await preflight(
+        world({
+          dir,
+          sha: target,
+          records: [
+            ok(middle),
+            { sha: target, state: "success", from: rolledOff },
+            ok(rolledOff),
+            ok(target),
+          ],
+        }),
+      ),
+      /0001_drop\.sql/,
+    );
+  });
+
+  it("an older release that ran after the target adds nothing to the range", async (t) => {
+    const { dir, shas } = history(
+      t,
+      {},
+      { [mig("0001_t")]: 'CREATE TABLE "t" ("id" int);' },
+      {},
+    );
+    const [older, target, live] = shas;
+    const res = await preflight(
+      world({
+        dir,
+        sha: target,
+        records: [
+          ok(live),
+          { sha: older, state: "success", from: target },
+          ok(target),
+          ok(older),
+        ],
+      }),
+    );
+    assert.equal(res.ok, true, res.reason);
+  });
+
+  it("a range that cannot be read holds", async (t) => {
+    const { dir, shas } = history(t, {}, {});
+    const [target, live] = shas;
+    const records = [ok(live), ok(target)];
+    // A commit the checkout does not hold.
+    held(
+      await preflight(
+        world({
+          dir,
+          sha: target,
+          records: [{ sha: "f".repeat(40), state: "failure" }, ...records],
+        }),
+      ),
+      /ffffffffffff/,
+    );
+    // No record of the target: where its range starts is unknown.
+    held(
+      await preflight(world({ dir, sha: target, records: [ok(live)] })),
+      /no production Deployment record/,
+    );
+  });
+
+  it("an app-only range passes without a parser; a range with migrations the parser cannot read holds", async (t) => {
+    const { dir, shas } = history(
+      t,
+      {},
+      {},
+      { [mig("0001_t")]: 'CREATE TABLE "t" ("id" int);' },
+    );
+    const [target, app, withMigration] = shas;
+    const classify = async () => {
+      throw new Error("Cannot find package '@libpg-query/parser'");
+    };
+    const appOnly = world({ dir, sha: target, records: [ok(app), ok(target)] });
+    const res = await preflight({ ...appOnly, classify });
+    assert.equal(res.ok, true, res.reason);
+    assert.match(res.line, /no migration/);
+    assert.equal(await rollbackNeedsParser(appOnly), false);
+
+    const migrated = world({
+      dir,
+      sha: target,
+      records: [ok(withMigration), ok(target)],
+    });
+    held(
+      await preflight({ ...migrated, classify }),
+      /0001_t\.sql \(.*libpg-query/,
+    );
+    assert.equal(await rollbackNeedsParser(migrated), true);
+    // An unread range asks for the parser: the pre-flight decides it again.
+    assert.equal(
+      await rollbackNeedsParser({
+        ...appOnly,
+        gh: () => {
+          throw new Error("HTTP 502");
+        },
+      }),
+      true,
+    );
+  });
+
+  describe("the owner's word", () => {
+    const heldWorld = (t, over) => {
+      const { dir, shas } = history(
+        t,
+        {},
+        {
+          [mig("0001_drop")]: DROP,
+          [REGISTER]: { "0001_drop.sql": entry("destroys-data") },
+        },
+      );
+      return world({
+        dir,
+        sha: shas[0],
+        records: [ok(shas[1]), ok(shas[0])],
+        ...over,
+      });
+    };
+
+    it("releases the check, and the line says so", async (t) => {
+      const res = await preflight(heldWorld(t, { ownerQuote: "откатывай" }));
+      assert.equal(res.ok, true, res.reason);
+      assert.match(res.line, /owner's word/);
+      assert.match(res.line, /0001_drop\.sql \(destroys-data/);
+    });
+
+    it("releases an unreadable range too", async (t) => {
+      const w = heldWorld(t, { ownerQuote: "откатывай" });
+      const gh = w.gh;
+      w.gh = (args) =>
+        args[1].includes("deployments?") && args[1].includes("per_page=100")
+          ? "not json"
+          : gh(args);
+      const res = await preflight(w);
+      assert.equal(res.ok, true, res.reason);
+      assert.match(res.line, /owner's word/);
+    });
+
+    it("releases no other check", async (t) => {
+      const ownerQuote = "откатывай";
+      const refused = async (over) =>
+        (await preflight(heldWorld(t, { ownerQuote, ...over }))).failed;
+      assert.equal(await refused({ reason: " " }), "reason");
+      const noRelease = heldWorld(t, { ownerQuote });
+      const gh = noRelease.gh;
+      assert.equal(
+        (
+          await preflight({
+            ...noRelease,
+            gh: (a) => (a[1].includes("/releases") ? "[]" : gh(a)),
+          })
+        ).failed,
+        "recent-release",
+      );
+      assert.equal(
+        (
+          await preflight({
+            ...noRelease,
+            gh: (a) =>
+              a[1].includes("/compare/") ? '{"status":"ahead"}' : gh(a),
+          })
+        ).failed,
+        "behind-live",
+      );
+      assert.equal(
+        await refused({
+          resolveImages: async () => {
+            throw new Error("none recorded");
+          },
+        }),
+        "recorded-images",
+      );
+      assert.equal(
+        await refused({
+          unserved: async () => [{ name: "api", problem: "404" }],
+        }),
+        "registry-images",
+      );
+    });
+
+    it("a blank word and the trigger's policy quote release nothing", async (t) => {
+      for (const ownerQuote of [
+        undefined,
+        "",
+        " \n\t",
+        POLICY_QUOTE,
+        ` ${POLICY_QUOTE}\n`,
+      ])
+        held(await preflight(heldWorld(t, { ownerQuote })), /destroys-data/);
+    });
   });
 });
 
@@ -1454,6 +1902,36 @@ describe("runRollbackRecord", () => {
       /reason is empty/,
     );
     assert.equal(deps.calls.length, 0);
+  });
+});
+
+describe("runRollbackRecord — the owner's word that released a held migration (#5088)", () => {
+  const recorded = async (ownerQuote) => {
+    let args;
+    await runRollbackRecord({
+      sha: SHA,
+      state: "succeeded",
+      reason: "login down",
+      ownerQuote,
+      create: (a) => ((args = a), { ok: true, deploymentId: 1 }),
+      log: () => {},
+    });
+    return buildDeploymentPayload({
+      ...args,
+      nowIso: "2026-12-30T00:00:00.000Z",
+    }).deployment;
+  };
+
+  it("is kept verbatim in the record's payload", async () => {
+    const d = await recorded("откатывай, данные не нужны");
+    assert.equal(d.payload.ownerQuote, "откатывай, данные не нужны");
+    assert.equal(d.payload.kind, "rollback");
+    assert.equal(d.description, `rollback to ${SHA.slice(0, 12)} — login down`);
+  });
+
+  it("a blank word or the trigger's policy quote is recorded as no word", async () => {
+    for (const q of [undefined, "", " \n", POLICY_QUOTE])
+      assert.equal((await recorded(q)).payload.ownerQuote, null, String(q));
   });
 });
 
@@ -1627,6 +2105,8 @@ describe("redeployPreflightChecks", () => {
         repo: "o/r",
         ownerQuote: w.ownerQuote,
         gh: w.gh,
+        isAncestor: () => false,
+        classified: async () => [],
         resolveImages: w.images,
         unserved: w.unserved,
       }),

@@ -419,10 +419,10 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
 
   it("EARS-14: the progress band names the module of «Вы здесь» on a multi-module course only", () => {
     const { unmount } = render(<CoursePath courseSlug="k" config={CONFIG} initial={multiModulePath(6, 3, 8)} />);
-    expect(screen.getAllByText("Пройдено 7 уроков из 18 · модуль 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Пройден 21 шаг из 54 · модуль 3").length).toBeGreaterThan(0);
     unmount();
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
-    expect(screen.getAllByText("Пройдено 1 урок из 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Пройден 1 шаг из 4").length).toBeGreaterThan(0);
   });
 });
 

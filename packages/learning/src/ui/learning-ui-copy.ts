@@ -66,10 +66,10 @@ const DATE_TIME = new Intl.DateTimeFormat("ru-RU", {
 });
 
 export const STEP_TYPE_LABEL: Record<LearningElementType, string> = {
-  video: "Серия",
+  video: "Микролекция",
   download: "Материал для скачивания",
   test: "Тест",
-  "interactive-series": "Интерактивная серия",
+  "interactive-series": "Серия",
   microlearning: "Микрообучение",
   "clinical-case": "Клинический случай",
 };
@@ -79,9 +79,9 @@ export function stepTypeLabel(step: Pick<LearningPathStep, "type" | "test">): st
   return step.test?.kind === "entry" ? "Входной тест" : STEP_TYPE_LABEL[step.type];
 }
 
-/** EARS-18 — what the entry-test result names as the next step: «к шагу 2 — видео», «начиная с видео». */
+/** EARS-18 — what the entry-test result names as the next step: «к шагу 2 — микролекция», «начиная с микролекции». */
 const NEXT_STEP_WORD: Record<LearningElementType, { to: string; from: string }> = {
-  video: { to: "видео", from: "видео" },
+  video: { to: "микролекция", from: "микролекции" },
   download: { to: "материал", from: "материала" },
   test: { to: "тест", from: "теста" },
   "interactive-series": { to: "серия", from: "серии" },
@@ -289,7 +289,7 @@ const SETTING_PHRASE: Partial<Record<LearningSettingKey, (after: unknown, before
 
 /** A step's name in «Пройдите … ещё раз». */
 const STEP_NOUN: Record<LearningElementType, string> = {
-  video: "видео",
+  video: "микролекцию",
   download: "материал",
   test: "тест",
   "interactive-series": "серию",
@@ -405,8 +405,9 @@ export const LEARNING_UI_COPY = {
     ]
       .filter(Boolean)
       .join(" · "),
+  /** EARS-14 — «Пройдено 5 шагов из 20 · модуль 2»: the steps of the path. */
   progress: (done: number, total: number, modulePosition?: number) =>
-    `Пройдено ${done} ${plural(done, "урок", "урока", "уроков")} из ${total}` +
+    `${plural(done, "Пройден", "Пройдено", "Пройдено")} ${stepCountText(done)} из ${total}` +
     (modulePosition ? ` · модуль ${modulePosition}` : ""),
   moduleProgress: (done: number, total: number) => `${done} из ${total}`,
   statusWord: {
@@ -503,7 +504,7 @@ export const LEARNING_UI_COPY = {
   // Video.
   watch: "Смотреть видео",
   watched: (pct: number) => `Просмотрено ${pct}\u00a0%`,
-  videoKind: "Серия",
+  videoKind: STEP_TYPE_LABEL.video,
   videoUnavailable: {
     title: "Видео временно недоступно",
     body: "Пройденное сохранено. Попробуйте ещё раз через минуту.",
@@ -890,6 +891,7 @@ function optionPhrase(name: string | null, approach: string): string {
 
 /** 024 EARS-39…41 — the interactive series step (`design-source/doctor-series.dc.html`). */
 export const SERIES_COPY = {
+  playerKind: STEP_TYPE_LABEL["interactive-series"],
   watch: "Смотреть серию",
   region: "Видео серии",
   intro: "Вступление",
@@ -921,7 +923,7 @@ export const SERIES_COPY = {
   collapse: "Свернуть",
   collapseLabel: "Свернуть — вернуться к шагу урока",
   immersiveKicker: (lesson: number, no: number, of: number) =>
-    `Урок ${lesson} · шаг ${no} из ${of} · Интерактивная серия`,
+    `Урок ${lesson} · шаг ${no} из ${of} · ${STEP_TYPE_LABEL["interactive-series"]}`,
   closing: {
     counted: "Шаг засчитан",
     notCounted: "Шаг пока не засчитан",

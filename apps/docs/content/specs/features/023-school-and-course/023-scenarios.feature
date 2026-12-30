@@ -99,7 +99,7 @@ Feature: 023 — A doctor chooses a school and reads a course before walking its
   Scenario: A single-module course has no module level
     Given a doctor is signed in on the doctor storefront
     When the doctor opens "/courses/ortho-short"
-    Then the path and the «Модули и уроки» outline show its lessons without a module section
+    Then the path and the «Модули и уроки» outline show its lessons without a module header
     And no text on the page contains «модуль 1 из 1»
 
   @EARS-2 @EARS-14

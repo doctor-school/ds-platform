@@ -136,7 +136,7 @@ describe("024 EARS-24 — the reopened lesson on the course path", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("EARS-24: the reopened step is open again with the line «Условия урока изменились»; the progress leaves that lesson out", () => {
+  it("EARS-24: the reopened step is open again with the line «Условия урока изменились»; the progress leaves that step out", () => {
     const view = buildPathView(reopenedPath());
     const testNode = view.sections[0]!.nodes.find((n) => n.id === S1_TEST)!;
     expect(testNode.tone).toBe("open");
@@ -144,12 +144,12 @@ describe("024 EARS-24 — the reopened lesson on the course path", () => {
     expect(testNode.ruleChange).toEqual({ title: TITLE, body: BODY });
     // The done video of the lesson carries no reason line.
     expect(view.sections[0]!.nodes.find((n) => n.id === ID.s1)!.lockNote).toBeNull();
-    expect(view.doneLessons).toBe(0);
+    expect(view.doneSteps).toBe(1);
 
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={reopenedPath()} />);
     expect(screen.getByRole("button", { name: /Урок 1, шаг 2\. Тест\. Тест по уроку 1\. Открыт/ })).toBeInTheDocument();
     expect(screen.getByText(TITLE, { selector: "span" })).toBeInTheDocument();
-    expect(screen.getAllByText("Пройдено 0 уроков из 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Пройден 1 шаг из 5").length).toBeGreaterThan(0);
   });
 
   it("EARS-24: a lesson the change locked keeps its unlock condition on the path; its summary carries the reason", () => {

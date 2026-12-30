@@ -1,7 +1,19 @@
 {
+  "case_questions": {
+    "title": "задания для разбора (case questions)",
+    "description": "The open questions of a lesson, a part of them on an X-ray or a CT image."
+  },
   "consent_gate": {
     "title": "consent gate",
     "description": "The registration-time rule that no personal-data row is created before the registrant's per-purpose, versioned consent is recorded."
+  },
+  "course": {
+    "title": "курс (course)",
+    "description": "A school's study product: three modules (18 lessons) and the practical school by default, walked by the doctor as one path of steps."
+  },
+  "course_module": {
+    "title": "модуль (course module)",
+    "description": "A part of a course: six lessons and the club that closes it by default."
   },
   "display_name": {
     "title": "display name",
@@ -10,6 +22,10 @@
   "doctor_guest": {
     "title": "doctor_guest",
     "description": "The v1 self-service backend role and mirror identity granted to a net-new visitor who self-registers on the doctor portal."
+  },
+  "entry_test": {
+    "title": "входной тест (entry test)",
+    "description": "The test a lesson opens with: it shows what the doctor knows before the learning."
   },
   "enumeration_resistance": {
     "title": "enumeration resistance",
@@ -39,6 +55,22 @@
     "title": "event roster",
     "description": "The set of current registrations for one event — the admission basis the webinar room gates against and the membership basis of the sponsor report."
   },
+  "exit_test": {
+    "title": "итоговый тест (exit test)",
+    "description": "The test a lesson ends with: it shows what the doctor has learned."
+  },
+  "learning_step": {
+    "title": "шаг (step)",
+    "description": "One point of the course path, opened on a screen of its own; the unit the progress of a course is counted in."
+  },
+  "lesson": {
+    "title": "урок (lesson)",
+    "description": "One whole clinical case, worth about an academic hour: the series, micro-lectures with tests, a brochure and the podcast."
+  },
+  "micro_lecture": {
+    "title": "микролекция (micro-lecture)",
+    "description": "One teaching clip of two to three minutes with a test after it — a step of a lesson."
+  },
   "my_events": {
     "title": "«мои события» (my events)",
     "description": "The authenticated portal surface listing a doctor's registered upcoming events nearest-first — closing the legacy 'registered but can't find it' gap."
@@ -51,6 +83,10 @@
     "title": "presence minutes",
     "description": "Per-doctor heartbeat-covered minutes derived from append-only beats — the sponsor deliverable, concurrent-tab-coalesced and parameterized over N."
   },
+  "series": {
+    "title": "серия (series)",
+    "description": "The story part of a lesson, the one where the doctor chooses a branch included."
+  },
   "sponsor": {
     "title": "sponsor",
     "description": "The pharma partner backing a webinar (the epic's B2B side) — the party whose external stream the room embeds and who receives the attendance roster and presence-minute report."
@@ -61,7 +97,7 @@
   },
   "stream_config": {
     "title": "stream config",
-    "description": "An event's player configuration — an explicit provider from the closed enum rutube | youtube plus an embed reference — from which the room instantiates the player, never by URL-sniffing."
+    "description": "An event's player configuration — an explicit provider from the closed enum rutube | youtube | vk | cdnvideo | kinescope plus an embed reference — from which the room instantiates the player, never by URL-sniffing."
   },
   "user_mirror": {
     "title": "domain user mirror",

@@ -161,7 +161,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     renderScreen(null, ID.s2);
     const view = screen.getByTestId("entry-locked-step");
     expectStageCard(view);
-    expect(within(view).getByText("Шаг 2 из 3 · Серия · видео · 12 минут")).toBeInTheDocument();
+    expect(within(view).getByText("Шаг 2 из 3 · Микролекция · видео · 12 минут")).toBeInTheDocument();
     expect(within(view).getByRole("heading", { name: "Разбор ЭКГ" })).toBeInTheDocument();
     expect(within(view).getByText("Шаг откроется после входного теста")).toBeInTheDocument();
     expect(
@@ -218,10 +218,10 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(within(done).queryByText("Разбор по этой ошибке")).toBeNull();
     expect(
       within(done).getByText(
-        "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+        "Урок открыт — дальше по шагам, начиная с микролекции. Результат входного теста не влияет на зачёт урока.",
       ),
     ).toBeInTheDocument();
-    expect(within(done).getByRole("link", { name: "Перейти к шагу 2 — видео" })).toHaveAttribute(
+    expect(within(done).getByRole("link", { name: "Перейти к шагу 2 — микролекция" })).toHaveAttribute(
       "href",
       `/courses/kardio/steps/${ID.s2}`,
     );
@@ -235,7 +235,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(done).not.toHaveTextContent("при пороге");
     expect(
       within(done).getByText(
-        "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+        "Урок открыт — дальше по шагам, начиная с микролекции. Результат входного теста не влияет на зачёт урока.",
       ),
     ).toBeInTheDocument();
   });
@@ -272,7 +272,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(within(done).getByText("Входной тест сдан")).toBeInTheDocument();
     expect(within(done).getByText("Входной тест: 100 % при пороге 70 %.")).toBeInTheDocument();
     expect(
-      within(done).getByText("Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с видео."),
+      within(done).getByText("Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с микролекции."),
     ).toBeInTheDocument();
   });
 
@@ -282,7 +282,7 @@ describe("024 EARS-18 — the lesson's entry test", () => {
     expect(screen.queryByTestId("entry-test-intro")).toBeNull();
     expect(
       screen.getByText(
-        "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+        "Урок открыт — дальше по шагам, начиная с микролекции. Результат входного теста не влияет на зачёт урока.",
       ),
     ).toBeInTheDocument();
   });

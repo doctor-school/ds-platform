@@ -27,7 +27,7 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    процентах — без разбора ответов.» and a kicker with no pass mark; every
  *    answer wrong submits it and the result is blind (EARS-19): «Ответы
  *    приняты» and «Входной тест: 0 %.» only — no pass mark, verdict or
- *    answers —, the same after a reload, and «Перейти к шагу 2 — видео» opens
+ *    answers —, the same after a reload, and «Перейти к шагу 2 — микролекция» opens
  *    the video (accept);
  *  - the entry test counts (`test.entryCounts` on): the intro shows the
  *    counts alert with the pass mark; a fail asks for a retake after the steps
@@ -332,7 +332,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     await expect(page.getByTestId("entry-lock-note")).toHaveText(
       "Шаги 2–3 откроются после входного теста — при любом результате.",
     );
-    await expect(held.getByText(/^Шаг 2 из 3 · Серия · видео · 12\sминут$/)).toBeVisible();
+    await expect(held.getByText(/^Шаг 2 из 3 · Микролекция · видео · 12\sминут$/)).toBeVisible();
     await expect(held.getByRole("heading", { name: VIDEO.title })).toBeVisible();
     await expect(held.getByText("Шаг откроется после входного теста", { exact: true })).toBeVisible();
     await expect(
@@ -378,7 +378,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
       await expect(result.getByText("Разбор по этой ошибке")).toHaveCount(0);
       await expect(
         result.getByText(
-          "Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.",
+          "Урок открыт — дальше по шагам, начиная с микролекции. Результат входного теста не влияет на зачёт урока.",
           { exact: true },
         ),
       ).toBeVisible();
@@ -391,7 +391,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     // The same blind result from the stored attempt after a reload.
     await page.reload();
     const result = await blind();
-    await result.getByRole("link", { name: "Перейти к шагу 2 — видео" }).click();
+    await result.getByRole("link", { name: "Перейти к шагу 2 — микролекция" }).click();
     await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeVisible();
     await expect(page.getByTestId("entry-locked-step")).toHaveCount(0);
     await page.context().close();
@@ -422,7 +422,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     await expect(page.getByTestId("entry-test-result").getByText("Входной тест сдан", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Входной тест: 100\s% при пороге \d+\s%\.$/)).toBeVisible();
     await expect(
-      page.getByText("Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с видео.", { exact: true }),
+      page.getByText("Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с микролекции.", { exact: true }),
     ).toBeVisible();
     await evidence(page, "entry-result-passed");
     await page.context().close();

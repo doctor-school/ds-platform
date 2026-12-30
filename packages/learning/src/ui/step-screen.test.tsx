@@ -160,7 +160,7 @@ describe("024 EARS-15…18 — the step screen", () => {
 
   it("EARS-15: the step kicker reads as the canvas — «Шаг N из M · type · meta»", () => {
     const view = renderStep(videoStep());
-    expect(screen.getByText("Шаг 1 из 2 · Серия · видео · 15 минут")).toBeInTheDocument();
+    expect(screen.getByText("Шаг 1 из 2 · Микролекция · видео · 15 минут")).toBeInTheDocument();
     view.unmount();
     const lesson = lessonRead({ steps: [...lessonRead().steps, { ...testStep().step }] });
     renderStep(testStep(), ID.s4, lesson);
@@ -785,7 +785,7 @@ describe("024 EARS-15…18 — the step screen", () => {
       for (const box of boxes) expect(box).toHaveClass("size-11", "md:size-14");
       const captions = [...strip.querySelectorAll("[data-step-caption]")];
       expect(captions.map((c) => c.textContent)).toEqual([
-        "Серия",
+        "Микролекция",
         "Материал для скачивания",
         "Тест",
       ]);

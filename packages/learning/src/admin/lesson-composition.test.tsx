@@ -79,7 +79,7 @@ describe("LessonCompositionScreen", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Черновик")).toBeInTheDocument();
     expect(screen.getByText(/Длительность урока: 15 мин/)).toBeInTheDocument();
-    expect(row(1)).toHaveTextContent("Шаг 1 · Серия · Разбор ЭКГ · 12 мин");
+    expect(row(1)).toHaveTextContent("Шаг 1 · Микролекция · Разбор ЭКГ · 12 мин");
     expect(row(2)).toHaveTextContent(
       "Шаг 2 · Материал для скачивания · Памятка · 3 мин",
     );

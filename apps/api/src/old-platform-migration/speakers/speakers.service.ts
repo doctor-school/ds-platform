@@ -1,6 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { DrizzleHandle } from "@ds/db";
-import { expertDisplayName } from "@ds/schemas";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type pg from "pg";
 
@@ -11,11 +10,8 @@ import {
 } from "../../audit/audit-context.tx.js";
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
 import { ExpertsRepository } from "../../taxonomy/experts.repository.js";
-import {
-  allocateTaxonomySlug,
-  taxonomySlugBase,
-} from "../../taxonomy/taxonomy-slug.js";
 import { queuePairs } from "../cleansing/merge-candidates.js";
+import { insertDraftExpert } from "../draft-expert.js";
 import { mergeSurvivors } from "../merge-survivors.js";
 import { BULK_STATEMENT_TIMEOUT } from "../people/people-state.js";
 import {
@@ -186,22 +182,12 @@ export class OldPlatformSpeakers {
         givenName: t.name!.given,
         patronymic: t.name!.patronymic || null,
       };
-      const base = taxonomySlugBase(expertDisplayName(name)!, "expert");
-      await this.experts.lockSlugSequence(tx, base);
-      const slug = await allocateTaxonomySlug(base, "expert", (candidate) =>
-        this.experts.slugTaken(tx, candidate),
-      );
-      const row = await this.experts.insert(tx, {
-        slug,
+      const row = await insertDraftExpert(this.experts, tx, {
         ...name,
         userId: t.link,
-        professionalRole: null,
         credentials: t.credentials,
-        affiliation: null,
-        bio: null,
-        photoFileId: null,
-        ...(t.createdAt === null ? {} : { createdAt: t.createdAt }),
-        ...(t.updatedAt === null ? {} : { updatedAt: t.updatedAt }),
+        createdAt: t.createdAt,
+        updatedAt: t.updatedAt,
       });
       return row.id;
     }

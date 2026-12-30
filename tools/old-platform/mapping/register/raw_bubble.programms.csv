@@ -1,10 +1,10 @@
 raw_column,decision,target,rule,reason
 comment,park,,,0 non-empty rows: never filled; kept in raw
 description,park,,,0 non-empty rows: never filled; kept in raw
-end,model-change,programme_talks.ends_at,"as start (64 filled, all later than their start); empty → null",ADR-0016 design §2.18 (programme model)
+end,model-change,programme_talks.ends_at,"as start (64 filled, all later than their start); empty or not after the start → null, the latter named",ADR-0016 design §2.18 (programme model)
 partners,model-change,programme_talks.organisation_id,partner title → raw_bubble.partners.title (3 of 3) → migration_crosswalk (Bubble partners → organisations.id),ADR-0016 design §2.18 (programme model)
 speakers,model-change,programme_talks.speakers,"account e-mails (65 on 56 rows, all in Bubble Users): e-mail → speakers.user → migration_crosswalk (Bubble speakers → experts.id) (50 of 65); no speaker card → a draft expert linked to the account of that e-mail",ADR-0016 design §2.18 (programme model)
-start,model-change,programme_talks.starts_at,"the stored date is a placeholder, only the time of day counts: export zone +07 → Moscow time, joined to the section's day (all 321 filled rows sit on one placeholder day in Moscow time)",ADR-0016 design §2.18 (programme model)
+start,model-change,programme_talks.starts_at,"the stored date is a placeholder, only the time of day counts, by the rule of raw_bubble.blocks.date: local time at the place of the event (all 321 filled rows sit on one placeholder day in Moscow time)",ADR-0016 design §2.18 (programme model); lead 2026-12-30 (#4612)
 theme,model-change,programme_talks.topic,trim; the 2 rows with neither topic nor start stay raw,ADR-0016 design §2.18 (programme model)
 userSpeakers,model-change,programme_talks.speakers,"the later form of speakers (no row fills both): list of Bubble event_people ids (204 of 204 on 171 rows resolve, each with a speaker) → migration_crosswalk (Bubble speakers → experts.id); list order",ADR-0016 design §2.18 (programme model)
 Creation Date,park,,,authoring time of the talk; ADR-0016 design §2.18 keeps none

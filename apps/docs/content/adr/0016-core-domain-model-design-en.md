@@ -286,7 +286,7 @@ One programme model serves both a broadcast and the congress:
 | Section — `programme_sections` | `id` · `day_id` · `starts_at` / `ends_at` (NULL) · `title` · `hall` (NULL) · moderators · `position`                                  |
 | Talk — `programme_talks`       | `id` · `section_id` · `starts_at` / `ends_at` (NULL) · `topic` · speakers · `organisation_id` (the talk's partner, NULL) · `position` |
 
-Each of the three, and each reference below, also has the retained-row lifecycle; `position` is unique among the active rows of one parent.
+Each of the three, and each reference below, also has the retained-row lifecycle; `position` is unique among the active rows of one parent. `date` is the calendar day at the place of the event. The old platform kept a bare time of day for its sections and talks: it is the clock at that place, so the import joins it with the UTC offset of the place. An old programme none of whose days is the day its event starts on was copied from another event or outlived a new date: the import moves it whole, so that its first day is that day.
 
 A section's moderators (`programme_section_moderators`) and a talk's speakers (`programme_talk_speakers`) are ordered references: `id` · `section_id` / `talk_id` · `expert_id` (fk → §2.9) · `position`. A moderator or a speaker is always an expert: a person the old data names without a speaker card is carried as a draft expert linked to their account (§2.10). A reader does not get an expert who is not public.
 

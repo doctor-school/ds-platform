@@ -1282,10 +1282,7 @@ describe("#4612 a later run", () => {
     // The source lost the link, and an editor published another state of it.
     for (const [cells, state] of [
       [{ report_videos: "" }, measured()],
-      [
-        { report_videos: RUTUBE },
-        measured({ edited: new Set(["status"]) }),
-      ],
+      [{ report_videos: RUTUBE }, measured({ edited: new Set(["status"]) })],
     ] as const) {
       const { plan, report } = again({ ...none, ...cells }, state);
       expect(plan.recordings).toEqual([]);
@@ -1302,10 +1299,8 @@ describe("#4612 a later run", () => {
     ).toEqual({ state: "hidden", durationMin: 90 });
     // Nobody measured the stored one.
     expect(
-      again(
-        { ...none, report_videos: "" },
-        measured({ durationSec: null }),
-      ).plan.events[0]!.patch,
+      again({ ...none, report_videos: "" }, measured({ durationSec: null }))
+        .plan.events[0]!.patch,
     ).toEqual({ durationMin: 90 });
   });
 

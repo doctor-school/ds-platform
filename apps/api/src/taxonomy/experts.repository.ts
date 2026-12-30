@@ -89,6 +89,8 @@ type Db = DrizzleHandle["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export interface ExpertInsert {
+  /** An id the old-platform import gave; left out — a new one. */
+  id?: string;
   slug: string;
   familyName: string;
   givenName: string;

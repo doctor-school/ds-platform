@@ -1,6 +1,6 @@
 raw_column,decision,target,rule,reason
 blocks,model-change,programme_sections.day_id,"list of raw_bubble.blocks ids (48 of 48 resolve, 42 days) → each block becomes a section of this day",ADR-0016 design §2.18 (programme model)
-date,model-change,programme_days.date,"export text (+07) → Moscow date (midnight on all 42 rows), as is; the 6 rows that lie 13 to 365 days before their event's start go to the reconciliation report for the editor",ADR-0016 design §2.18 (programme model)
+date,model-change,programme_days.date,"export text (+07) → Moscow date (midnight on all 42 rows); on 25 of 31 events a day is the local day the event starts on: as is; on the other 6 (1 to 365 days earlier) the whole programme moves so that its first day is that day, and the report names both dates",ADR-0016 design §2.18 (programme model); lead 2026-12-30 (#4612)
 Creation Date,park,,,authoring time of the programme day; ADR-0016 design §2.18 keeps none
 Modified Date,park,,,technical change time of the row; no product reader; kept in raw
 Slug,park,,,0 non-empty rows: never filled; kept in raw

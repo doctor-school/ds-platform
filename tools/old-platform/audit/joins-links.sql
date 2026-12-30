@@ -94,6 +94,14 @@ r as materialized (
   union all select 'partners_projects', id from raw_directual.partners_projects
   union all select 'events', "unique id" from raw_bubble.events
   union all select 'event', id from raw_directual.event
+  union all select 'event_people', "unique id" from raw_bubble.event_people
+  union all select 'event_people', id from raw_directual.event_people
+  union all select 'time_blocks', "unique id" from raw_bubble.time_blocks
+  union all select 'time_blocks', id from raw_directual.time_blocks
+  union all select 'blocks', "unique id" from raw_bubble.blocks
+  union all select 'programms', "unique id" from raw_bubble.programms
+  union all select 'program', id from raw_directual.program
+  union all select 'eventprogramfiles', "unique id" from raw_bubble.eventprogramfiles
 )
 select 'I1.9 crosswalk row whose source record is not in raw: ' || ent, count(*) filter (where r.sid is null), '0'
 from cw left join r using (ent, sid)
@@ -250,7 +258,7 @@ select 'I1.24 crosswalk row -> no event or link of an organisation', count(*), '
 from cw left join d on d.tt = cw.tt and d.id = cw.tid
 where cw.tt in ('events', 'event_organisations') and d.id is null
 union all
-select 'I1.25 two old events in one event', count(*), '12: the repeats of Directual'
+select 'I1.25 two old events in one event', count(*), '11: the 12 repeats of Directual, two of one event'
 from (select 1 from cw where tt = 'events' group by tid having count(*) > 1) z
 union all
 select 'I1.26 moved event in the archive', count(*), 'track; 956 after the first run'
@@ -304,6 +312,86 @@ from m where exists (
   select 1 from events o where o.id <> m.id and o.record_status = 'active'
     and lower(btrim(o.title)) = lower(btrim(m.title)) and o.starts_at = m.starts_at
 );
+
+-- The people, programmes, files and pictures of the old events.
+with cw as materialized (
+  select source_system::text sys, source_entity ent, source_id sid, target_table tt, target_id tid
+  from migration_crosswalk
+  where target_table in ('events', 'experts', 'event_experts', 'project_experts', 'programme_days', 'programme_sections',
+    'programme_talks', 'event_programme_files')
+),
+ev as materialized (select sid, tid from cw where tt = 'events' and sys = 'bubble'),
+d as materialized (
+  select 'event_experts' tt, id from event_experts
+  union all select 'project_experts', id from project_experts
+  union all select 'programme_days', id from programme_days
+  union all select 'programme_sections', id from programme_sections
+  union all select 'programme_talks', id from programme_talks
+),
+-- The moved programme rows with their event.
+pd as materialized (
+  select x.*, e.starts_at event_start from programme_days x join events e on e.id = x.event_id
+  where x.record_status = 'active' and x.id in (select tid from cw where tt = 'programme_days')
+),
+ref as materialized (
+  select expert_id from programme_section_moderators where section_id in (select tid from cw where tt = 'programme_sections')
+  union
+  select expert_id from programme_talk_speakers where talk_id in (select tid from cw where tt = 'programme_talks')
+)
+select 'I1.36 crosswalk row -> no person of an event or project, no programme row', count(*), '0'
+from cw left join d on d.tt = cw.tt and d.id = cw.tid
+where cw.tt in ('event_experts', 'project_experts', 'programme_days', 'programme_sections', 'programme_talks') and d.id is null
+union all
+select 'I1.37 old person of a moved event with a moved speaker, not carried', count(*), '0'
+from raw_bubble.event_people p join ev on ev.sid = p.event
+join cw s on s.ent = 'speakers' and s.sid = p."speaker (suppler)"
+where not exists (select 1 from cw where ent = 'event_people' and cw.sid = p."unique id")
+union all
+select 'I1.38 day of a moved event of Bubble, not carried', count(*), '0'
+from raw_bubble.events e join ev on ev.sid = e."unique id", regexp_split_to_table(e.time_blocks, '[,[:space:]]+') x(sid)
+where x.sid <> '' and not exists (select 1 from cw where ent = 'time_blocks' and cw.sid = x.sid)
+union all
+select 'I1.39 old talk with a topic and a start, not carried', count(*), '0'
+from raw_bubble.programms t
+where btrim(coalesce(theme, '')) <> '' and btrim(coalesce(start, '')) <> ''
+  and not exists (select 1 from cw where ent = 'programms' and cw.sid = t."unique id")
+union all
+select 'I1.40 moved programme with no day within a day of the start of its event', count(*), '0'
+from (select 1 from pd group by event_id having min(abs(date - (event_start at time zone 'Europe/Moscow')::date)) > 1) z
+union all
+select 'I1.41 moved section or talk more than a day away from its day', count(*), '0'
+from pd join programme_sections s on s.day_id = pd.id left join programme_talks t on t.section_id = s.id
+where abs((s.starts_at at time zone 'Europe/Moscow')::date - pd.date) > 1
+  or abs((t.starts_at at time zone 'Europe/Moscow')::date - pd.date) > 1
+union all
+select 'I1.42 person of an old programme without an old speaker card', count(*), '7: a draft for each; fewer when an expert was linked'
+from ref where expert_id not in (select tid from cw where tt = 'experts')
+union all
+select 'I1.43   of them without an account', count(*), '0 until an editor takes one away'
+from ref join experts x on x.id = expert_id
+where expert_id not in (select tid from cw where tt = 'experts') and x.user_id is null
+union all
+select 'I1.44 old programme file of a moved event, not carried', count(*), '0'
+from raw_bubble.eventprogramfiles f join ev on ev.sid = f.event
+where not exists (select 1 from cw where ent = 'eventprogramfiles' and cw.sid = f."unique id")
+union all
+select 'I1.45 crosswalk row -> no programme file', count(*), 'track; an editor took it away'
+from cw where tt = 'event_programme_files' and tid not in (select id from event_programme_files)
+union all
+select 'I1.46 photo of a moved event', count(*), 'track; 113 after the first run'
+from event_photos where event_id in (select tid from ev)
+union all
+select 'I1.47 poster that is not image/webp', count(*), '0'
+from event_recordings r join files f on f.id = r.poster_file_id where f.mime_type <> 'image/webp'
+union all
+select 'I1.48 moved recording with an old picture and no poster', count(*), 'track; 1 after the first run: its file is missing'
+from raw_bubble.events e join ev on ev.sid = e."unique id" join event_recordings r on r.event_id = ev.tid
+where btrim(coalesce(e.place_image, '')) <> '' and r.deleted_at is null and r.poster_file_id is null
+union all
+select 'I1.49 first programme file whose key the old column does not hold', count(*), '0; the check goes with the column (#4610)'
+from (select distinct on (event_id) event_id, file_id from event_programme_files order by event_id, position) l
+join files f on f.id = l.file_id join events e on e.id = l.event_id
+where e.program_pdf_ref is distinct from f.storage_key;
 
 -- The recipient is certain, so the letter should have been carried.
 with cw as materialized (

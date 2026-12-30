@@ -21,6 +21,7 @@
     "old-platform:requests": "tsx src/old-platform-migration/requests/requests.main.ts",
     "old-platform:projects": "tsx src/old-platform-migration/projects/projects.main.ts",
     "old-platform:events": "tsx src/old-platform-migration/events/events.main.ts",
+    "old-platform:programmes": "tsx src/old-platform-migration/programmes/programmes.main.ts",
     "old-platform:files": "tsx src/old-platform-migration/files/files.main.ts",
     "presence:export": "tsx scripts/presence-export.ts",
     "seed:events": "tsx scripts/seed-events.ts",

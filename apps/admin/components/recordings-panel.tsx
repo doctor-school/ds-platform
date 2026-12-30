@@ -475,7 +475,13 @@ function KindSlot({
                 {row.embedRef}
               </span>
             </Fact>
-            <Fact label={t("recordings.fields.posterRef")}>
+            <Fact
+              label={
+                row.posterFileUrl
+                  ? t("recordings.poster.title")
+                  : t("recordings.fields.posterRef")
+              }
+            >
               {row.posterFileUrl ? (
                 <LinkedPoster url={row.posterFileUrl} />
               ) : (
@@ -813,7 +819,7 @@ function SourceDialog({
                 className="flex flex-col gap-2.5"
                 data-testid={`${testId}-poster-file`}
               >
-                <p className="text-sm font-semibold text-foreground">
+                <p className="text-xs font-bold leading-none text-foreground">
                   {t("recordings.poster.title")}
                 </p>
                 {removePoster ? (

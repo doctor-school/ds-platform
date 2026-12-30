@@ -519,7 +519,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
-    it("006 EARS-5 / 043 EARS-16: a migrated outcome is exported, a person of the old platform only with the partner consent", async () => {
+    it("006 EARS-5: a migrated outcome is exported, a person of the old platform only with the partner consent", async () => {
       const eventId = await seedEvent({
         origin: "legacy",
         state: "in_archive",

@@ -187,7 +187,7 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     And the data is sufficient to produce the sponsor report by manual export
     And no report UI is required in wave 1
 
-  @EARS-5 @sad
+  @EARS-5 @edge @rule @proof:api
   Scenario: The sponsor export of an event that has not ended is refused
     Given a live event with doctors in its room
     When the operator runs the sponsor export of the event

@@ -329,7 +329,9 @@ Pipeline, fail-closed, stops at the first red step and prints a rollback pointer
    #1662 — below) · **recorded images** (#2981 — below) · **stage gate**
    (#3198, release-pipeline spec §3 item 3): a `main` target's `stage-suite`
    commit status, posted by the stage part of its Main candidate run, must be `success` — missing,
-   pending or red refuses; read through `readStageSuiteProblem`
+   pending or red refuses. Red means a test that failed twice in that run (staging spec
+   §6.5, #5158), more than 10 failed tests in one part, or a part or a leg that did not
+   run. The status is read through `readStageSuiteProblem`
    (`release-runner.mjs`, the release workflow's own check), so the PC needs no
    stage credentials. A `--ref` target is no `main` push, so Actions never runs
    the suite for it: it keeps the **stage `main` check** (`stage-main-check.mjs`,
@@ -1299,7 +1301,8 @@ last pre-flight step:
    ordinary converge (`tools/staging/README.md`), which itself asserts the slot's
    public `/v1/health` serves the target.
 3. `node tools/staging/e2e-stage.mjs main --expect-sha <target>` — the full
-   suite, the axe legs and every storefront live-tier leg (#3191). `--expect-sha`
+   suite, the axe legs and every storefront live-tier leg (#3191), with the second try of a
+   failed test (staging spec §6.5); it opens no Issue for one, the verdict names it. `--expect-sha`
    re-asserts the served SHA before any scenario runs and refuses `--project` /
    `--grep` / `--no-axe` / `--no-live`, an inherited `E2E_GREP` and a
    missing `CI` (Playwright `forbidOnly`); the deploy's child env clears

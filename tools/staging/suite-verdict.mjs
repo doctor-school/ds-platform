@@ -10,9 +10,12 @@
  * named. The key journeys (§6.7) are judged over the reports of all parts together, so a
  * citation of another part never reads as missing.
  *
- * Writes `{ ok, description, block, tally }` to `--out` and prints the block; the exit is
+ * A test that passed on its second try (§6.5) is a passed one, and named.
+ *
+ * Writes `{ ok, description, block, tally, unstable }` to `--out` and prints the block; the exit is
  * 0 whenever it was written. The workflow posts it: `description` is the `stage-suite`
- * status, `block` and `tally` the comment on a PR.
+ * status, `block` and `tally` the comment on a PR, `unstable` the tests that passed on their
+ * second try, for `unstable-issues.mjs`.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -91,6 +94,9 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
     keyJourneyRows: [],
     suiteExited: ran.some((p) => p.data.verdict?.suiteExited === true),
     providers: ran.flatMap((p) => p.data.verdict?.providers ?? []),
+    unstable: ran.flatMap((p) =>
+      (p.data.verdict?.unstable ?? []).map((test) => ({ ...test, part: p.name })),
+    ),
   };
   let journeyFailures = [];
   if (citations !== undefined) {
@@ -115,6 +121,8 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
     for (const key of ["passed", "failed", "flaky", "skipped"]) tally[key] += one[key];
     tally.failing.push(...one.failing.map((title) => `${leg}: ${title}`));
   }
+  // An axe leg hands over no report, only its tests that needed the second try.
+  tally.secondTry = verdict.unstable.length;
   const notRun = [
     ...new Map(ran.flatMap((p) => p.data.notRun ?? []).map((t) => [t.title, t])).values(),
   ];
@@ -139,8 +147,10 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
       reportDir: "one per part",
       preflightReason: problems.find((p) => p.refusal)?.refusal,
       notRun,
+      unstable: verdict.unstable,
     }),
     tally: ran.length > 0 ? compactTally(tally) : undefined,
+    unstable: verdict.unstable,
     journeyFailures,
   };
 }

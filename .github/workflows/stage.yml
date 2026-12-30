@@ -28,7 +28,11 @@ name: Stage main
 #              artifacts — this repository's Actions logs and artifacts are public (spec §4).
 #              What the verdict needs (test names and outcomes) travels as a job output.
 #   verdict  — after ALL parts ended, however they ended: one verdict over their reports,
-#              key journeys included (tools/staging/suite-verdict.mjs).
+#              key journeys included (tools/staging/suite-verdict.mjs). A failed test runs
+#              once more inside its part (staging spec §6.5, #5158): only one that failed
+#              twice makes the suite red.
+#   unstable-issues — after the verdict, only when a test passed on its second try: opens or
+#              updates one Issue per such test (tools/staging/unstable-issues.mjs).
 #
 # Commit status `stage-suite` on the SHA: pending when the converge starts, then ONE
 # success / failure with counts only, written by `verdict`: success only if every part ran
@@ -320,7 +324,8 @@ jobs:
     environment: stage
     # PART_LIMIT_MINUTES of suite-parts.mjs, on which the freshness limit of the golden
     # data and the slot hold rely. The slowest part takes about 30 min; a slow run and two
-    # repeats of the leg that plays a video (#4844) end at about 65 min.
+    # repeats of the leg that plays a video (#4844) end at about 65 min. The second try of a
+    # few failed tests (#5158) adds minutes; a part that would need more is cancelled = red.
     timeout-minutes: 75
     permissions:
       contents: read
@@ -544,6 +549,8 @@ jobs:
       contents: read
       pull-requests: read
       statuses: write
+    outputs:
+      unstable: ${{ steps.unstable.outputs.unstable }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -587,6 +594,57 @@ jobs:
             -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           [ "$state" = success ]
+      # After the status, and never red: it only hands test names to the job below.
+      - name: Name the tests that passed on their second try
+        id: unstable
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -s "$RUNNER_TEMP/verdict.json" ] || exit 0
+          unstable=$(jq -c '.unstable // []' "$RUNNER_TEMP/verdict.json")
+          [ "$unstable" = "[]" ] || echo "unstable=$unstable" >> "$GITHUB_OUTPUT"
+
+  # #5158: an Issue per test that passed on its second try, for a commit of `main` only (a
+  # PR-slot run has no `verdict`). It decides nothing. Every step tolerates its failure,
+  # because the release gate reads each check-run of the commit (tools/deploy/ci-gate.mjs):
+  # a red one here would hold the release that the second try let go.
+  unstable-issues:
+    needs: verdict
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.verdict.outputs.unstable != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      # Unused by the steps; the `workflow-auth` guard requires it on a job that runs `gh`.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          filter: blob:limit=16k
+          sparse-checkout: .github/actions/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/checkout-tree
+        continue-on-error: true
+        timeout-minutes: 3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        continue-on-error: true
+        timeout-minutes: 3
+        with: { node-version-file: .nvmrc }
+      - name: Open or update the Issue of each test
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNSTABLE: ${{ needs.verdict.outputs.unstable }}
+        run: |
+          node tools/staging/unstable-issues.mjs && exit 0
+          echo "::warning::the Issues of the unstable tests were not all written: see this step's log"
+          exit 1
 
   # The PR-slot run (#4202): a gate, the parts of the suite, one verdict. Every input reaches a shell through `env:`
   # only, always quoted.

@@ -314,7 +314,7 @@ slot=pr-<N> -f sha=<head SHA>` plus the filters you passed; branch and SHA come 
   `stage-pr`, checks out the dispatched SHA and runs that tree's suite — no
   `statuses` permission, so a PR-slot run never posts or changes the `stage-suite`
   status. A `slot-verdict` job (`GITHUB_TOKEN` with `pull-requests: write` only)
-  renders one comment over all parts as plain text — passed / failed / flaky / skipped counts, the
+  renders one comment over all parts as plain text — passed / failed / flaky / skipped counts (`flaky` = a retry inside Playwright, always red), how many passed on the second try, the
   failing titles (≤20), the e2e:stage verdict block and the run link — and posts it on
   PR N; link it in the PR body. The full HTML/JSON report
   is not kept: never an Actions artifact (this repository's artifacts are public,
@@ -501,7 +501,7 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    (#3125); the first stage-main converge on the merged SHA installs the CI observation.
    In public-log mode the console reporter is
    `packages/e2e/reporters/summary.ts` (one line per test: status, project, title path,
-   duration, retry — no error text, no test output, no URL), the two axe legs get the
+   duration, retry — no error text, no test output, no URL), the axe and live legs get the
    same reporter, and the HTML + JSON report is written only into the report dir. The
    step summary records the run's peak memory (`/usr/bin/time -v` max RSS and sampled
    `free -m`), the number `E2E_WORKERS` is set from.
@@ -550,11 +550,39 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    `; suite exited non-zero` (a suite red with no failed test) or `; verdict file missing`.
    A live leg repeated because its video provider failed (staging spec §6.5) is named in a
    green status too: `; Kinescope outage: 1 repeat`, or `; Kinescope still down: 2 repeats`.
+   Tests that failed and then passed on their second try (below) are among the passed ones and
+   add `; 2 passed on the second try`.
    The report dir keeps each replaced attempt as `<leg>-attempt-<N>/` beside the leg's own.
    Within 140 chars no group is ever dropped: names fold into `+N more`, then counts,
-   then short forms (`; 4 died; 4 exited; KJ 2 rows; 1 axe blocking`). A failed converge sets it to `failure` and the
+   then short forms (`; 4 died; 4 exited; KJ 2 rows; 1 axe`). A failed converge sets it to `failure` and the
    suite does not run; a cancelled run is closed as `failure` by
    the `verdict` job, so the status is never left pending.
+5. **`unstable-issues`** runs only when a test passed on its second try, and decides nothing:
+   `tools/staging/unstable-issues.mjs` opens one Issue per such test («flaky stage test: …»,
+   `bug`, `track:platform`), or adds one comment with the run to the open one. It finds the
+   Issue by the hidden marker `<!-- unstable-stage-test:… -->` and counts only Issues by
+   members or by `github-actions[bot]`, because the repository is public. A closed Issue stays
+   closed: a new one names it. Its steps tolerate a failure, since the release gate reads every
+   check-run of the commit; a failure is a warning of the run. If GitHub does not list the Issues or the milestones, no
+   test of that run is recorded, and its Issue comes only with its next unstable run. A PR-slot run opens no Issue.
+
+#### The second try of a failed test (#5158)
+
+Only a test that fails twice holds a release (rule and reasons: staging spec §6.5). When a leg
+ends with failed tests, `e2e-stage.mjs` runs them once more in a fresh Playwright process
+(`--workers=1 --test-list=<leg>/second-try.txt`), together with their serial group and the
+tests the failure kept from running. It does so in every mode: a part, a whole run in one
+process, a PR slot. What the log and the report dir say:
+
+- `second try: <leg> — 1 failed test, 3 to run alone`, then `1 of 1 passed`, or `it gave no
+usable result; its tests stay failed` (it died, or ran fewer tests than asked);
+- `second try: none for <leg> — 11 failed tests in this run, over 10`: a broad break is red at once;
+- the verdict block names each test that passed only the second time, under `second try:`;
+- `<leg>-attempt-<N>/` is the first attempt with its traces; `<leg>/results.json` holds the
+  outcomes that count, `<leg>/second-try.json` the second try's own report. The main suite's
+  lie at the root and in `suite-attempt-<N>/`.
+
+The rules are in `second-try.mjs`, their tests drive a real Playwright (`second-try.test.mjs`).
 
 #### The parts of the suite (#5178)
 

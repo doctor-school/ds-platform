@@ -436,8 +436,9 @@ gap is closed by the PR that changes that action's code, by its hotfix, or as an
 item of the owner-ordered `platform` track queue
 (`apps/docs/content/product/track-queues.md`) — never taken unasked otherwise.
 
-`retries: 0` (§6.5): a retry turns a flake into a pass and a regression into a
-slow pass.
+`retries: 0` (§6.5): a retry inside Playwright turns a flake into a silent pass.
+On a slot the runner gives a failed test one second try, alone and in a fresh
+process, and names it (`tools/staging/e2e-stage.mjs`); a bare run gives none.
 
 ## The navigation-model contract
 

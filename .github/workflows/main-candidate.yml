@@ -64,10 +64,11 @@ jobs:
     uses: ./.github/workflows/stage.yml
     # GitHub refuses the whole run when a called job, a skipped one included, asks for
     # more than this; each job there narrows it to its own block. `pull-requests: write`
-    # is what the PR-slot verdict asks for, a job that never runs from here.
+    # is what the PR-slot verdict asks for, a job that never runs from here. `issues: write`
+    # goes to `unstable-issues` alone, which opens the Issue of an unstable test (#5158).
     permissions:
       contents: read
-      issues: read
+      issues: write
       pull-requests: write
       statuses: write
     secrets:

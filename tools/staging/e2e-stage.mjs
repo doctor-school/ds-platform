@@ -38,9 +38,14 @@
  * `--part <name>` runs one part of the suite (`suite-parts.mjs`) and leaves the verdict
  * over all of them, key journeys included, to `suite-verdict.mjs`, which reads what each
  * part wrote with `--part-result`. Without it this command is the whole suite.
+ *
+ * ── The second try (#5158) ───────────────────────────────────────────────────
+ * A failed test runs once more, after its leg ended, in a fresh process (`runLeg`,
+ * `second-try.mjs`; spec §6.5). Only a test that fails twice holds a release.
  */
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -78,6 +83,15 @@ import {
 } from "./idp.mjs";
 import { GOLDEN_LIVE_ENV, LIVE_TIERS } from "./live-tiers.mjs";
 import { boxObservingGrep, boxObservingTests } from "./box-observing.mjs";
+import {
+  foldSecondTry,
+  isFailed,
+  publicTestName,
+  reportTests,
+  SECOND_TRY_MAX,
+  secondTryPlan,
+  testKey,
+} from "./second-try.mjs";
 import { legSelection, PART_NAMES, selects, slimReport, suitePart } from "./suite-parts.mjs";
 import {
   actionsRunHold,
@@ -330,9 +344,9 @@ export function releaseCheckEnvRefusal(env) {
  * Public-log mode (`E2E_PUBLIC_LOG=1`, set only by `.github/workflows/stage.yml`,
  * #2985): the run's console is a PUBLIC Actions log. The suite config then swaps
  * its console reporter for `packages/e2e/reporters/summary.ts`
- * (`packages/e2e/lib/reporters.ts`), and the two axe legs — whose configs print
+ * (`packages/e2e/lib/reporters.ts`), and the axe and live legs — whose configs print
  * with `list`, error text included — get the same reporter on their command line,
- * with their json/html report written into the report dir (`publicAxeLeg`).
+ * with their json/html report written into the report dir (`legReporting`).
  * This command's own lines never carry a response body or a credential in either
  * mode: the pre-flight reports a status or a fixed reason, never the body.
  */
@@ -346,28 +360,6 @@ export function publicLogEnabled(env) {
 }
 
 const toPosix = (p) => p.split(path.sep).join("/");
-
-/**
- * One axe leg's public-mode wiring: the summary reporter on the console, PLUS
- * Playwright's `json` + `html` reporters and the test artifacts (traces) under
- * `<reportDir>/axe-<host>/`, so the report shipped to the box is complete for a
- * red axe leg too. Outside public mode the leg keeps its own config reporter.
- */
-export function publicAxeLeg(env, reportDir, host) {
-  if (!publicLogEnabled(env)) return { args: [], env: {} };
-  const dir = toPosix(path.join(reportDir, `axe-${host}`));
-  return {
-    args: [
-      `--reporter=${SUMMARY_REPORTER_PATH},json,html`,
-      `--output=${dir}/artifacts`,
-    ],
-    env: {
-      PLAYWRIGHT_JSON_OUTPUT_FILE: `${dir}/results.json`,
-      PLAYWRIGHT_HTML_OUTPUT_DIR: `${dir}/html`,
-      PLAYWRIGHT_HTML_OPEN: "never",
-    },
-  };
-}
 
 /**
  * The env the suites read (§6.6): one base URL per storefront plus the stand's
@@ -621,6 +613,19 @@ const VIDEO_PROVIDERS = ["Kinescope", "RuTube"];
 /** How many times one live leg is repeated over an outage of its video provider. */
 export const PROVIDER_REPEATS_MAX = 2;
 
+/** The providers whose outage a test's own evidence names. */
+function namedProviders({ test }) {
+  return (test?.annotations ?? []).flatMap((annotation) => {
+    if (annotation?.type !== PROVIDER_FAILURE_ANNOTATION) return [];
+    try {
+      const { provider } = JSON.parse(annotation.description);
+      return VIDEO_PROVIDERS.filter((name) => name === provider);
+    } catch {
+      return [];
+    }
+  });
+}
+
 /**
  * The providers whose outage explains a failed leg: EVERY failed test carries the
  * evidence. Null for anything else — no failed test (a leg that passed, or died
@@ -629,32 +634,9 @@ export const PROVIDER_REPEATS_MAX = 2;
  */
 export function providerOutage(report) {
   if ((report?.errors ?? []).length > 0) return null;
-  const providers = new Set();
-  let failed = 0;
-  let unexplained = 0;
-  const namedBy = (annotation) => {
-    if (annotation?.type !== PROVIDER_FAILURE_ANNOTATION) return undefined;
-    try {
-      const { provider } = JSON.parse(annotation.description);
-      return VIDEO_PROVIDERS.find((name) => name === provider);
-    } catch {
-      return undefined;
-    }
-  };
-  const walk = (suite) => {
-    for (const spec of suite?.specs ?? []) {
-      for (const test of spec?.tests ?? []) {
-        if (test?.status === "expected" || test?.status === "skipped") continue;
-        failed += 1;
-        const named = (test?.annotations ?? []).map(namedBy).filter(Boolean);
-        if (named.length === 0) unexplained += 1;
-        for (const name of named) providers.add(name);
-      }
-    }
-    for (const child of suite?.suites ?? []) walk(child);
-  };
-  for (const suite of report?.suites ?? []) walk(suite);
-  return failed > 0 && unexplained === 0 ? [...providers].sort() : null;
+  const providers = reportTests(report).filter(isFailed).map(namedProviders);
+  const explained = providers.length > 0 && providers.every((names) => names.length > 0);
+  return explained ? [...new Set(providers.flat())].sort() : null;
 }
 
 /** Where a replaced attempt of a repeated leg is kept, and how its directory is told apart. */
@@ -666,11 +648,11 @@ const outageText = ({ provider, repeats, down }) =>
   `${provider} ${down ? "still down" : "outage"}: ${plural(repeats, "repeat", "repeats")}`;
 
 /**
- * A live leg's reporters: always Playwright's `json` (the counts come from it) into
- * `<reportDir>/<leg>/`, plus `list` on the console — or, in public-log mode, the
- * summary reporter and `html`, exactly as `publicAxeLeg` wires the axe legs.
+ * The reporters of a live or an axe leg: always Playwright's `json` (the counts and the
+ * second try come from it) into `<reportDir>/<leg>/`, plus `list` on the console — or, in
+ * public-log mode, the summary reporter and `html`.
  */
-export function liveLegReporting(env, reportDir, name) {
+export function legReporting(env, reportDir, name) {
   const dir = toPosix(path.join(reportDir, name.split("/").join("-")));
   const publicLog = publicLogEnabled(env);
   return {
@@ -734,9 +716,9 @@ export function axeDecision({ axe, issueState }) {
 /**
  * Per-project counts out of Playwright's JSON report.
  *
- * `flaky` counts as a FAILURE: the suite runs with `retries: 0`, so a flaky result
- * can only mean a scenario that needed a second chance, and calling that green is
- * exactly the signal loss §6.5 forbids.
+ * `flaky` counts as a FAILURE: it is a retry inside Playwright, and every leg runs with
+ * `retries: 0`. The runner's own second try (§6.5) leaves `expected`, marked and named
+ * in the verdict.
  */
 export function summarizeReport(report) {
   const byProject = new Map();
@@ -775,10 +757,11 @@ export function summarizeReport(report) {
  * failed (`keyJourneyVerdict`'s `rows`, §6.7), the axe legs that failed, and a suite
  * leg that exited non-zero with no failed test (`suiteFailed` is its report's failed
  * count) — a spec that fails to import, a global-setup error. `providers` names each
- * leg repeated over a provider outage (§6.5), a green run's included. Written to
- * `STATUS_VERDICT_FILE` beside the suite report for the status step to read.
+ * leg repeated over a provider outage and `unstable` each test that passed on its second
+ * try (§6.5), a green run's included. Written to `STATUS_VERDICT_FILE` beside the suite
+ * report for the status step to read.
  */
-export function statusVerdict({ legs = [], live = [], suiteFailed = 0 } = {}) {
+export function statusVerdict({ legs = [], live = [], suiteFailed = 0, unstable = [] } = {}) {
   const suite = legs.find((leg) => leg.name === "suite");
   return {
     died: live.filter((leg) => leg.state === "fail" && leg.died).map((leg) => leg.name),
@@ -791,6 +774,7 @@ export function statusVerdict({ legs = [], live = [], suiteFailed = 0 } = {}) {
       .map((leg) => leg.name),
     suiteExited: suite !== undefined && !suite.ok && suiteFailed === 0,
     providers: live.flatMap((leg) => (leg.outage ? [leg.outage] : [])),
+    unstable,
   };
 }
 
@@ -809,7 +793,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * `292 passed, 1 failed (live/academy/default), 838 skipped; live/doctor/room died;
  * key-journey D8,A3 failed; axe/academy blocking`. A leg repeated over an outage of its
  * video provider adds `; Kinescope outage: 1 repeat` (`still down` when the last
- * attempt failed the same way). `verdict.missing` (no verdict
+ * attempt failed the same way), and tests that passed on their second try add
+ * `; 2 passed on the second try`: they are among the passed ones. `verdict.missing` (no verdict
  * file) adds `; verdict file missing`. Counting goes through `summarizeReport`, so a
  * flaky test is a failure here too. `live` is `[{ name, report }]`; a missing report
  * (a leg skipped or never launched) counts nothing; a missing suite report (`suite`
@@ -818,7 +803,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * Past 140 chars it degrades deterministically and never drops a group: names drop
  * from the end (axe first, failing tiers last) into `+N more`, a group with no name
  * left shows its count, then every group takes its short form
- * (`; 4 died; 4 exited; KJ 2 rows; 1 axe blocking`), then the counts and the prefix
+ * (`; 4 died; 4 exited; KJ 2 rows; 1 axe`), then the counts and the prefix
  * shorten (`no suite report; 1130p/12f/838s`).
  */
 export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) {
@@ -836,6 +821,7 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
     .filter((leg) => add(leg.report).failed > 0)
     .map((leg) => leg.name);
   const list = (names) => (Array.isArray(names) ? names : []);
+  const unstable = list(verdict.unstable).length;
   const flag = (on, text, short) =>
     on === true ? [{ names: [], full: () => text, count: () => text, short: () => short }] : [];
   // The failing live tiers sit inside the counts; every other group follows them.
@@ -882,7 +868,7 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
       sep: ", ",
       full: (text) => `; ${text} blocking`,
       count: (n) => `; ${plural(n, "axe leg", "axe legs")} blocking`,
-      short: (n) => `; ${n} axe blocking`,
+      short: (n) => `; ${n} axe`,
     },
   ].filter((g) => g.names.length > 0);
   const flags = [
@@ -895,6 +881,7 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
         `; ${outage.provider}${outage.down ? " down" : ""} x${outage.repeats}`,
       ),
     ),
+    ...flag(unstable > 0, `; ${unstable} passed on the second try`, `; ${unstable} 2nd try`),
   ];
   const assemble = (form, compact = false) => {
     const prefix =
@@ -942,7 +929,7 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
 
 /**
  * `suiteStatusDescription` over a `--report-dir`: the suite's `results.json` at its
- * root, each live tier's at `liveLegReporting`'s directory, and the runner's
+ * root, each live tier's at `legReporting`'s directory, and the runner's
  * `STATUS_VERDICT_FILE` — the files the run already wrote. An unreadable or absent
  * report counts nothing; an absent verdict file (the runner stopped before its
  * verdict) says so.
@@ -960,11 +947,22 @@ export function suiteStatusDescriptionFromDir(reportDir, liveTiers = LIVE_TIERS)
     live: liveTiers.map((tier) => ({
       name: tier.name,
       report: read(
-        path.join(liveLegReporting({}, reportDir, tier.name).dir, "results.json"),
+        path.join(legReporting({}, reportDir, tier.name).dir, "results.json"),
       ),
     })),
     verdict: read(path.join(reportDir, STATUS_VERDICT_FILE)) ?? { missing: true },
   });
+}
+
+/**
+ * One execution that passed, or a failed one and then the pass of the runner's own second
+ * try (§6.5), which `foldSecondTry` marks; a retry inside Playwright carries no mark.
+ */
+function succeeded({ results, secondTry }) {
+  const runs = (results ?? []).map((result) => result.status);
+  if (secondTry === true)
+    return runs.length === 2 && !["passed", "skipped"].includes(runs[0]) && runs[1] === "passed";
+  return runs.length === 1 && runs[0] === "passed";
 }
 
 /** Exact identities, including every outline example, survive collection changes (§6.7). */
@@ -1022,11 +1020,7 @@ export function keyJourneyVerdict(citations, reports) {
     if (matches.length === 0) reason = "not run (test or report absent)";
     else if (matches.length !== 1) reason = "ambiguous duplicate test identity";
     else if (test.status !== "expected") reason = test.status ?? "no outcome";
-    else if (
-      test.expectedStatus !== "passed" ||
-      test.results?.length !== 1 ||
-      test.results[0].status !== "passed"
-    )
+    else if (test.expectedStatus !== "passed" || !succeeded(test))
       reason =
         "no single successful execution (skipped, expected failure or retry)";
     if (reason) {
@@ -1093,6 +1087,7 @@ export function renderVerdictBlock({
   reportDir,
   preflightReason,
   notRun = [],
+  unstable = [],
 }) {
   const lines = [
     "e2e:stage verdict",
@@ -1126,6 +1121,12 @@ export function renderVerdictBlock({
       row("not run", `${notRun.length} box-observing (no box access here; run them with --local)`),
     );
     for (const t of notRun) lines.push(indent(`- ${t.title}`));
+  }
+  if (unstable.length > 0) {
+    lines.push(
+      row("second try", `${plural(unstable.length, "test", "tests")} passed on it, not on the first`),
+    );
+    for (const t of unstable) lines.push(indent(`- ${t.leg}: ${publicTestName(t)}`));
   }
   lines.push(
     row(
@@ -1239,9 +1240,13 @@ export const realEffects = {
     return keyJourneyTests(manifest);
   },
   removeReport: (file) => rmSync(file, { force: true }),
-  keepAttempt: (dir, kept) => {
+  // `entries`: the main suite's report lies at the root, beside the other legs'.
+  keepAttempt: (dir, kept, entries) => {
     rmSync(kept, { recursive: true, force: true });
-    renameSync(dir, kept);
+    if (entries === undefined) return renameSync(dir, kept);
+    mkdirSync(kept, { recursive: true });
+    for (const name of entries.filter((entry) => existsSync(path.join(dir, entry))))
+      renameSync(path.join(dir, name), path.join(kept, name));
   },
   boxObservingTests: () => boxObservingTests(),
   readBoxEnv: () => readBoxEnvFile(STAGE_ENV_FILE),
@@ -1370,10 +1375,11 @@ export const RUN_WAIT_MS = 150 * 60_000;
 /**
  * Counts and failing titles out of Playwright's JSON report, for the PR comment.
  * Unlike `summarizeReport` (whose verdict counts a flaky test as a failure), the
- * comment names flaky apart, so a reader sees which red needed a retry.
+ * comment names flaky apart, so a reader sees which red was a retry inside Playwright.
+ * `secondTry` counts the passed tests that needed the runner's second try (§6.5).
  */
 export function reportTally(report) {
-  const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, failing: [] };
+  const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, secondTry: 0, failing: [] };
   const walk = (suite, parents = []) => {
     const titles =
       suite.title && suite.title !== suite.file
@@ -1382,6 +1388,7 @@ export function reportTally(report) {
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests ?? []) {
         const status = test?.status;
+        if (test?.secondTry === true) tally.secondTry += 1;
         if (status === "expected") tally.passed += 1;
         else if (status === "skipped") tally.skipped += 1;
         else {
@@ -1403,13 +1410,13 @@ export function reportTally(report) {
 /**
  * The whole run's tally out of a `--report-dir`: the suite's `results.json` at its
  * root plus every leg's `<reportDir>/<leg>/results.json` — each live leg
- * (`liveLegReporting`) and each axe leg (`publicAxeLeg`) — summed, each failing title
+ * and each axe leg (`legReporting`) — summed, each failing title
  * prefixed with its leg (`suite`, or the leg's directory name). A missing or
  * unreadable report counts nothing, and neither does an attempt a repeat replaced
  * (§6.5): the leg's own directory holds the last one.
  */
 export function reportDirTally(reportDir) {
-  const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, failing: [] };
+  const tally = { passed: 0, failed: 0, flaky: 0, skipped: 0, secondTry: 0, failing: [] };
   const read = (file) => {
     try {
       return JSON.parse(readFileSync(file, "utf8"));
@@ -1435,7 +1442,7 @@ export function reportDirTally(reportDir) {
     const report = read(file);
     if (report === undefined) continue;
     const part = reportTally(report);
-    for (const key of ["passed", "failed", "flaky", "skipped"]) tally[key] += part[key];
+    for (const key of ["passed", "failed", "flaky", "skipped", "secondTry"]) tally[key] += part[key];
     tally.failing.push(...part.failing.map((title) => `${leg}: ${title}`));
   }
   return tally;
@@ -1451,6 +1458,7 @@ export function compactTally(tally) {
     failed: tally.failed,
     flaky: tally.flaky,
     skipped: tally.skipped,
+    secondTry: tally.secondTry,
     failing: tally.failing.slice(0, FAILING_TITLES_MAX),
     failingTotal: tally.failing.length,
   };
@@ -1590,7 +1598,8 @@ export function renderPrVerdictComment({
   lines.push(
     "",
     tally
-      ? `passed ${count(t.passed)} · failed ${count(t.failed)} · flaky ${count(t.flaky)} · skipped ${count(t.skipped)}`
+      ? `passed ${count(t.passed)} · failed ${count(t.failed)} · flaky ${count(t.flaky)} · skipped ${count(t.skipped)}` +
+          (count(t.secondTry) > 0 ? ` · on the second try ${count(t.secondTry)}` : "")
       : "no scenario counts — the suite produced no report",
   );
   if (failing.length > 0) {
@@ -1929,6 +1938,98 @@ export async function runE2eStage(
   return withSlotHold(effects, slotRun);
 }
 
+/**
+ * One leg with its repeats (§6.5). `launch(extra)` starts its Playwright once and returns
+ * the exit code; `dir` holds its report. Two kinds of repeat share one way to keep the
+ * replaced attempt, `<leg>-attempt-<N>/`:
+ *
+ * - `outages`: an outage of the external video provider, proven by EVERY failed test,
+ *   repeats the whole leg, at most PROVIDER_REPEATS_MAX times;
+ * - any other failure gets one second try: the failed tests alone, one worker, the same
+ *   env. Never for more than SECOND_TRY_MAX failed tests in the run (`tally.failed` adds
+ *   up its legs), and never when a test that already failed on an outage failed again.
+ *
+ * The report file ends as the one that stands: the last attempt, or the first with the
+ * outcomes of the second try folded in, whose own report is `second-try.json`.
+ */
+function runLeg({ name, dir, entries, launch, effects, tally, outages = false }) {
+  const reportFile = path.join(dir, "results.json");
+  const keptDir = entries === undefined ? dir : path.join(dir, name);
+  let attempts = 0;
+  const start = (extra = []) => {
+    effects.removeReport(reportFile);
+    const status = launch(extra);
+    return { status, report: effects.readReport(reportFile) };
+  };
+  const again = (prepareTry) => {
+    attempts += 1;
+    effects.keepAttempt(dir, attemptDir(keptDir, attempts), entries);
+    return start(prepareTry?.());
+  };
+
+  let { status, report } = start();
+  const outageOf = () => (outages && status !== 0 ? providerOutage(report) : null);
+  let outage;
+  let down = outageOf();
+  const repeated = new Set();
+  while (down && (outage?.repeats ?? 0) < PROVIDER_REPEATS_MAX) {
+    const repeats = (outage?.repeats ?? 0) + 1;
+    outage = {
+      provider: [
+        ...new Set([...(outage?.provider.split(" + ") ?? []), ...down]),
+      ].join(" + "),
+      repeats,
+    };
+    effects.log(
+      `live: ${name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}`,
+    );
+    for (const test of reportTests(report).filter(isFailed)) repeated.add(testKey(test));
+    ({ status, report } = again());
+    down = outageOf();
+  }
+  const ended = (more) => ({
+    status,
+    report,
+    recovered: [],
+    ...(outage ? { outage: { ...outage, down: down !== null } } : {}),
+    ...more,
+  });
+
+  const failed = reportTests(report).filter(isFailed);
+  tally.failed += failed.length;
+  const plan = secondTryPlan(report);
+  const spent = failed.some((t) => repeated.has(testKey(t)));
+  if (down || spent || plan === null) return ended();
+  if (tally.failed > SECOND_TRY_MAX) {
+    effects.log(
+      `second try: none for ${name} — ${tally.failed} failed tests in this run, over ${SECOND_TRY_MAX}`,
+    );
+    return ended();
+  }
+  effects.log(
+    `second try: ${name} — ${plural(plan.failed, "failed test", "failed tests")}, ${plan.keys.length} to run alone`,
+  );
+  const first = report;
+  const second = again(() => {
+    const listFile = toPosix(path.join(dir, "second-try.txt"));
+    effects.writeFile(listFile, `${plan.lines.join("\n")}\n`);
+    return ["--workers=1", `--test-list=${listFile}`];
+  });
+  const fold = foldSecondTry({ first, plan, second: second.report, status: second.status });
+  effects.writeFile(path.join(dir, "second-try.json"), JSON.stringify(second.report ?? {}));
+  effects.writeFile(reportFile, JSON.stringify(fold.report));
+  effects.log(
+    fold.usable
+      ? `second try: ${name} — ${fold.recovered.length} of ${plan.failed} passed`
+      : `second try: ${name} — it gave no usable result; its tests stay failed`,
+  );
+  return ended({
+    status: fold.ok ? 0 : second.status || 1,
+    report: fold.report,
+    recovered: fold.recovered.map((test) => ({ leg: name, ...test })),
+  });
+}
+
 /** The run against the slot itself, once it is this run's (see `withSlotHold`). */
 async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, recordPart }) {
   const { slot, part } = options;
@@ -2019,11 +2120,10 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     suiteEnv.E2E_GOLDEN_ACCOUNT_OFFSET = String(firstAccount);
     suiteEnv.E2E_GOLDEN_ACCOUNT_COUNT = String(suitePart(part).size);
   }
-  const axeLeg = (host) => publicAxeLeg(env, suiteEnv.E2E_REPORT_DIR, host);
-
   const legs = [];
   const reports = new Map();
-  const suiteReport = path.join(suiteEnv.E2E_REPORT_DIR, "results.json");
+  const unstable = [];
+  const tally = { failed: 0 };
   const verdictFile = path.join(suiteEnv.E2E_REPORT_DIR, STATUS_VERDICT_FILE);
   effects.removeReport(verdictFile);
   const suiteArgv = ["pnpm", "--filter", "@ds/e2e", "test:e2e"];
@@ -2034,6 +2134,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   // A part has a share of every suite, so without a filter zero tests are red.
   if (options.grep || (part !== undefined && options.project)) suiteArgv.push("--pass-with-no-tests");
   const suiteShare = legSelection(part, "suite");
+  const suiteSelection = [];
   for (const [flag, files] of [
     ["--test-list", suiteShare?.only],
     ["--test-list-invert", suiteShare?.except],
@@ -2041,14 +2142,22 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     if (files === undefined) continue;
     const listFile = toPosix(path.join(suiteEnv.E2E_REPORT_DIR, "suite-files.txt"));
     effects.writeFile(listFile, `${files.join("\n")}\n`);
-    suiteArgv.push(`${flag}=${listFile}`);
+    suiteSelection.push(`${flag}=${listFile}`);
   }
-  effects.removeReport(suiteReport);
-  legs.push({
+  // The second try's list replaces the part's share: it names tests of that share only.
+  const suite = runLeg({
     name: "suite",
-    ok: effects.run(suiteArgv, { env: suiteEnv }).status === 0,
+    dir: suiteEnv.E2E_REPORT_DIR,
+    entries: ["results.json", "html"],
+    launch: (again) =>
+      effects.run([...suiteArgv, ...(again.length > 0 ? again : suiteSelection)], { env: suiteEnv })
+        .status,
+    effects,
+    tally,
   });
-  reports.set("suite", effects.readReport(suiteReport));
+  legs.push({ name: "suite", ok: suite.status === 0 });
+  reports.set("suite", suite.report);
+  unstable.push(...suite.recovered);
 
   const axe = axeDecision({
     axe: options.axe,
@@ -2061,39 +2170,35 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   const axeHost = (host) =>
     options.project === undefined || options.project === host;
   const inPart = (leg) => legSelection(part, leg) !== null;
-  if (axe.run) {
-    if (axeHost("academy") && inPart("axe/academy")) {
-      const leg = axeLeg("academy");
-      legs.push({
-        name: "axe/academy",
-        ok:
-          effects.run(
-            ["pnpm", "--filter", "@ds/portal", "test:axe", ...leg.args],
-            { env: { ...suiteEnv, ...leg.env } },
-          ).status === 0,
-      });
-    }
-    if (axeHost("doctor") && inPart("axe/doctor")) {
-      const leg = axeLeg("doctor");
-      legs.push({
-        name: "axe/doctor",
-        ok:
-          effects.run(
-            [
-              "pnpm",
-              "--filter",
-              "@ds/doctor",
-              "exec",
-              "playwright",
-              "test",
-              "--config=playwright.room.config.ts",
-              "a11y/room-axe",
-              ...leg.args,
-            ],
-            { env: { ...suiteEnv, ...leg.env } },
-          ).status === 0,
-      });
-    }
+  const axeCommands = {
+    academy: ["pnpm", "--filter", "@ds/portal", "test:axe"],
+    doctor: [
+      "pnpm",
+      "--filter",
+      "@ds/doctor",
+      "exec",
+      "playwright",
+      "test",
+      "--config=playwright.room.config.ts",
+      "a11y/room-axe",
+    ],
+  };
+  for (const [host, command] of Object.entries(axeCommands)) {
+    const name = `axe/${host}`;
+    if (!axe.run || !axeHost(host) || !inPart(name)) continue;
+    const reporting = legReporting(env, suiteEnv.E2E_REPORT_DIR, name);
+    const leg = runLeg({
+      name,
+      dir: reporting.dir,
+      launch: (again) =>
+        effects.run([...command, ...again, ...reporting.args], {
+          env: { ...suiteEnv, ...reporting.env },
+        }).status,
+      effects,
+      tally,
+    });
+    legs.push({ name, ok: leg.status === 0 });
+    unstable.push(...leg.recovered);
   }
 
   // The storefront LIVE-TIER configs (#3168): one leg each, selected by host like
@@ -2114,7 +2219,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
         );
         continue;
       }
-      const reporting = liveLegReporting(
+      const reporting = legReporting(
         env,
         suiteEnv.E2E_REPORT_DIR,
         tier.name,
@@ -2154,18 +2259,18 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
         continue;
       }
       const pnpm = ["pnpm", "--filter", tier.pkg];
-      const reportFile = path.join(reporting.dir, "results.json");
-      const attempt = () => {
-        effects.removeReport(reportFile);
+      const launch = (again) => {
         if (tier.prepare) {
           const { status } = effects.run([...pnpm, ...tier.prepare], {
             env: legEnv,
           });
           if (status !== 0) return status;
         }
-        const selection = [];
+        const selection = [...again];
         const chosen = share.only ?? tier.include;
-        if (chosen) {
+        if (again.length > 0) {
+          // The list of the second try names tests of this leg's own selection.
+        } else if (chosen) {
           const listFile = `${reporting.dir}/selected.txt`;
           const files = chosen.map((file) =>
             path.posix.relative(tier.rootDir, file),
@@ -2173,8 +2278,8 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
           effects.writeFile(listFile, `${files.join("\n")}\n`);
           selection.push(`--test-list=${listFile}`);
         }
-        if (!tier.include) selection.push("--pass-with-no-tests");
-        if (plan.invertList.length > 0) {
+        if (!tier.include && again.length === 0) selection.push("--pass-with-no-tests");
+        if (plan.invertList.length > 0 && again.length === 0) {
           const listFile = `${reporting.dir}/not-run.txt`;
           effects.writeFile(listFile, `${plan.invertList.join("\n")}\n`);
           selection.push(`--test-list-invert=${listFile}`);
@@ -2186,44 +2291,28 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
             "playwright",
             "test",
             `--config=${tier.config}`,
+            // A config that other runs use too may retry; a stage leg never does (§6.5).
+            "--retries=0",
             ...selection,
             ...reporting.args,
           ],
           { env: legEnv },
         ).status;
       };
-      let status = attempt();
-      let report = effects.readReport(reportFile);
-      // §6.5 (#4844): an outage of the external video provider repeats this leg
-      // alone. The last attempt's report stands for the counts and the key
-      // journeys; each replaced attempt stays beside it.
-      let outage;
-      let down = status === 0 ? null : providerOutage(report);
-      while (down && (outage?.repeats ?? 0) < PROVIDER_REPEATS_MAX) {
-        const repeats = (outage?.repeats ?? 0) + 1;
-        outage = {
-          provider: [
-            ...new Set([...(outage?.provider.split(" + ") ?? []), ...down]),
-          ].join(" + "),
-          repeats,
-        };
-        effects.log(
-          `live: ${tier.name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}`,
-        );
-        effects.keepAttempt(reporting.dir, attemptDir(reporting.dir, repeats));
-        status = attempt();
-        report = effects.readReport(reportFile);
-        down = status === 0 ? null : providerOutage(report);
-      }
+      const { status, report, outage, recovered } = runLeg({
+        name: tier.name,
+        dir: reporting.dir,
+        launch,
+        effects,
+        tally,
+        outages: true,
+      });
       reports.set(tier.name, report);
+      unstable.push(...recovered);
       const verdict = liveLegVerdict({ name: tier.name, plan, status, report });
       live.push(
         outage
-          ? {
-              ...verdict,
-              outage: { ...outage, down: down !== null },
-              detail: `${verdict.detail} · ${outageText({ ...outage, down: down !== null })}`,
-            }
+          ? { ...verdict, outage, detail: `${verdict.detail} · ${outageText(outage)}` }
           : verdict,
       );
     }
@@ -2252,10 +2341,11 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     axeNote: axe.note,
     reportDir,
     notRun,
+    unstable,
   });
   effects.log(block);
   recordVerdict(block);
-  const verdict = statusVerdict({ legs, live, suiteFailed: summary.failed });
+  const verdict = statusVerdict({ legs, live, suiteFailed: summary.failed, unstable });
   effects.writeFile(verdictFile, `${JSON.stringify(verdict)}\n`);
   recordPart({
     sha: preflight.sha,

@@ -132,7 +132,7 @@ The target is one of the latest 3 `release-*` Releases, behind the live SHA; aft
 - **Refused on `migrations`** → production may carry a migration the target cannot run on: `rollback-unsafe`, `destroys-data`, `safe` but the target is not the release before it, no valid entry, edited, deleted or unreadable. Ask the owner, with that line. On their word repeat the command with `-f owner_quote="<their words, verbatim>"`; it releases this check alone.
 - Status `error` (lost contact, time-out, `not-started`) → dispatch the same SHA and reason again.
 - A **bad migration**, not app code → database restore (`infra/deploy/README.md` → Rollback), on the owner's word.
-- **Automatic rollback.** A release that fails after its swap, or whose health turns red within 10 minutes of its success, rolls itself back: «автооткат прода …». It only notifies («автооткат прода не выполняется») over such a migration, on an unknown outcome or previous SHA, or after a green smoke. A failed one is not retried; one refused on `migrations` sends no «откат прода» notice. After any such notice read the rollback run and the records, and decide.
+- **Automatic rollback.** A release that fails after its swap, or whose health turns red within 10 minutes of its success, rolls itself back: «автооткат прода …». It only notifies («автооткат прода не выполняется») over such a migration, on an unknown outcome or previous SHA, or after a green smoke. A failed one is not retried; refused by its pre-flight: «автооткат прода не начался». After any such notice read the rollback run and the records, and decide.
 
 ## 4a. Continuous deployment — the `AUTO_DEPLOY` trigger
 

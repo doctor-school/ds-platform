@@ -27,6 +27,10 @@ import {
   parseDeployRunTitle,
   releaseRunEvent,
 } from "../deploy/auto-deploy.mjs";
+import {
+  AUTO_ROLLBACK_PREFIX,
+  REHEARSAL_PREFIX,
+} from "../deploy/auto-rollback.mjs";
 import { NON_CI_WORKFLOW_PATHS } from "../deploy/ci-gate.mjs";
 
 /**
@@ -106,7 +110,10 @@ describe("deploy-prod.yml", () => {
       (job.steps ?? []).filter((s) => s.env?.REASON === "${{ inputs.reason }}"),
     );
     assert.ok(envUses.length >= 3);
-    assert.equal(reasonUses.length, envUses.length);
+    // #5088: a job condition is no shell — `refusal-notice` reads the prefix there.
+    const inCondition =
+      wf.jobs["refusal-notice"].if.match(/inputs\.reason/g) ?? [];
+    assert.equal(reasonUses.length, envUses.length + inCondition.length);
   });
 
   it("2987: rollback mode runs its own pre-flight, rollback prod / rollback-status prod, its record and notice — never the release path", () => {
@@ -1642,6 +1649,7 @@ describe("4761: the refusal notice and the trigger's wake-up", () => {
       "needs",
       "cancelled",
       "always",
+      "startsWith",
       `return ${job.if.replace(/needs\.([a-z]+-[a-z-]+)/g, 'needs["$1"]')}`,
     )(
       inputs,
@@ -1649,6 +1657,7 @@ describe("4761: the refusal notice and the trigger's wake-up", () => {
       needs,
       () => cancelled,
       () => true,
+      (text, prefix) => String(text ?? "").startsWith(prefix),
     );
 
   describe("refusal-notice", () => {
@@ -1685,6 +1694,35 @@ describe("4761: the refusal notice and the trigger's wake-up", () => {
         );
     });
 
+    it("5088: runs for a refused rollback the automatic rollback dispatched, rehearsal included, whatever the switch", () => {
+      const rollback = (reason, over = {}) =>
+        runs(job, {
+          ...AUTO,
+          inputs: { mode: "rollback", owner_quote: "", reason },
+          vars: {},
+          ...over,
+        });
+      for (const prefix of [AUTO_ROLLBACK_PREFIX, REHEARSAL_PREFIX]) {
+        const reason = `${prefix} релиз aaaaaaaaaaaa красный`;
+        assert.equal(rollback(reason), true, prefix);
+        assert.equal(
+          rollback(reason, { needs: { preflight: { result: "success" } } }),
+          false,
+        );
+        assert.equal(rollback(reason, { cancelled: true }), false);
+        // The prefix speaks for a rollback only.
+        assert.equal(
+          runs(job, {
+            ...AUTO,
+            inputs: { mode: "redeploy", owner_quote: "x", reason },
+          }),
+          false,
+        );
+      }
+      for (const reason of ["", "login down", "не автооткат: login down"])
+        assert.equal(rollback(reason), false, reason);
+    });
+
     it("reports the one-line refusal only, with read permissions", () => {
       assert.deepEqual(job.permissions, {
         actions: "read",
@@ -1695,8 +1733,9 @@ describe("4761: the refusal notice and the trigger's wake-up", () => {
       assert.equal(step.env.REFUSAL, "${{ needs.preflight.outputs.refusal }}");
       assert.equal(
         wf.jobs.preflight.outputs.refusal,
-        "${{ steps.preflight.outputs.refusal || steps.postgres-artifact.outputs.refusal }}",
+        "${{ steps.preflight.outputs.refusal || steps.postgres-artifact.outputs.refusal || steps.rollback-preflight.outputs.refusal }}",
       );
+      assert.equal(step.env.MODE, "${{ inputs.mode }}");
       assert.equal(
         step.run,
         'node tools/deploy/auto-deploy.mjs refusal-notice --sha "$SHA"',

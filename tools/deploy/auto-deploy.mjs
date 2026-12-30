@@ -574,9 +574,15 @@ export function buildAutoDeployNotice({
   return `автодеплой: ${release} не запущен\n${text}`;
 }
 
-/** The notice of a refused pre-flight of the trigger's own release. */
-export function buildRefusalNotice({ sha, step, refusal, url }) {
+/**
+ * The notice of a refused pre-flight nobody watches: the trigger's own release, or
+ * (`mode: "rollback"`, #5088) a rollback the automatic rollback dispatched, after the
+ * owner has read «запущен откат».
+ */
+export function buildRefusalNotice({ mode, sha, step, refusal, url }) {
   const gate = [step, oneLine(refusal, 300)].filter(Boolean).join(": ");
+  if (mode === "rollback")
+    return `автооткат прода не начался: pre-flight отклонил откат на ${String(sha).slice(0, 12)} — ${gate || "шаг не определён"}\nпрод остался как был после упавшего релиза; решение за владельцем\n${url}`;
   return `автодеплой: pre-flight отклонил релиз ${String(sha).slice(0, 12)} — ${gate || "шаг не определён"}\nпрод не тронут; этот коммит повторится только после нового прогона его CI или стейджа, иначе — следующий зелёный main или ручной релиз\n${url}`;
 }
 
@@ -711,6 +717,7 @@ async function main() {
     await runAutoDeployNotice({
       webhook: process.env.MATTERMOST_WEBHOOK_URL,
       build: buildRefusalNotice,
+      mode: process.env.MODE,
       sha: f.sha,
       step,
       refusal: process.env.REFUSAL ?? "",

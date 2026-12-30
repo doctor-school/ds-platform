@@ -248,8 +248,8 @@ gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> 
   since, left its migrations behind while the recorded live SHA is an older one), and
   judges each range `<target>..<SHA>` by the automatic rollback's rule
   (`classifiedMigrationsViaGit`, below). A `safe` entry is judged against the release
-  live before the migration first shipped, so it passes only that target; one farther
-  back holds on it. A held migration, or a range that cannot be
+  live when the migration first shipped (the newest `success` record then), so it passes
+  only that target; one farther back holds on it, with the entry's reason. A held migration, or a range that cannot be
   read, refuses with the file and the verdict or cause. The way through is the owner's
   word: dispatch again with `-f owner_quote="<the words, verbatim>"`. It releases this
   check alone, the line says so, and the record's payload keeps it; the trigger's policy
@@ -627,8 +627,9 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
   unknown, or when the phase is `finish` (after a green smoke) or unplaced. The owner
   gets the Mattermost notice «автооткат прода …» either way; the dispatched rollback
   then posts its own «откат прода» outcome. Its pre-flight looks further back than this
-  decision (Rollback mode → Migrations): refused there, the run is red and no «откат
-  прода» notice follows. A `migrate` failure on a range with no
+  decision (Rollback mode → Migrations): refused there, no «откат прода»
+  notice follows, and the `refusal-notice` job tells the owner that the rollback did not
+  start and why. A `migrate` failure on a range with no
   migration leaves the previous release serving (`migrate` runs before `up -d`), so the box
   refuses the dispatched rollback as `identical` after its «запущен откат». `idp-core` and
   `idp` are pre-swap phases: a failure there dispatches nothing, though whatever needs the
@@ -723,7 +724,8 @@ release's end did; any other wake-up that meets the same hold stays silent. Unre
 `stage-suite` on a newer `main` SHA included, hold and always notify. When the
 pre-flight refuses the trigger's own release, the `refusal-notice` job of
 `deploy-prod.yml` posts one notice with the failed step and its refusal line (silent
-when `AUTO_DEPLOY` is off; an operator's release posts none).
+when `AUTO_DEPLOY` is off; an operator's release posts none), and so it does for a
+refused rollback that the automatic rollback dispatched, whatever the switch (#5088).
 The switch-on gate (release-cycle spec §10.12
 item 3) was met on 2026-12-14 (#4651).
 Tests: `tools/deploy/auto-deploy.test.mjs`, `tools/ci/auto-deploy-workflow.test.mjs`,

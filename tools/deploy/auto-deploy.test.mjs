@@ -1411,6 +1411,20 @@ describe("the notice", () => {
       /отклонил релиз aaaaaaaaaaaa — Runner pre-flight: ci: CI is RED x/,
     );
     assert.ok(t.length < 700);
+    // #5088: a rollback the automatic rollback dispatched, refused by its pre-flight.
+    const back = buildRefusalNotice({
+      mode: "rollback",
+      sha: SHA,
+      step: "Rollback pre-flight",
+      refusal: "migrations: 0092_x.sql (rollback-unsafe — y)",
+      url: "https://example.test/run/2",
+    });
+    assert.match(
+      back,
+      /^автооткат прода не начался: pre-flight отклонил откат на aaaaaaaaaaaa — Rollback pre-flight: migrations: 0092_x\.sql/,
+    );
+    assert.match(back, /решение за владельцем/);
+    assert.doesNotMatch(back, /автодеплой|зелёный main/);
     // A lost runner leaves no failed step; unread jobs leave neither.
     assert.equal(
       refusedStep([{ name: "preflight", conclusion: "cancelled", steps: [] }]),

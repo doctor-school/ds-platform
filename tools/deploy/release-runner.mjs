@@ -111,11 +111,7 @@ import {
   probeReleaseGate,
 } from "./release-gate.mjs";
 import { POLICY_QUOTE } from "./auto-deploy.mjs";
-import {
-  PRE_SWAP_PHASES,
-  classifiedMigrationsViaGit,
-  oneLine,
-} from "./auto-rollback.mjs";
+import { classifiedMigrationsViaGit, oneLine } from "./auto-rollback.mjs";
 import { postToMattermost } from "./release-notes.mjs";
 import {
   classifyMigration,
@@ -812,28 +808,15 @@ function isAncestorViaGit(cwd) {
 }
 
 /**
- * The SHA production may run after one Deployment record (#5088): the record's own;
- * `before` when the release failed before its swap; null when nobody can tell (a
- * rollback that failed or has no verdict).
- */
-function liveAfter({ sha, payload }, before) {
-  const state = payload?.state;
-  if (payload?.kind === "rollback" && state !== "success") return null;
-  const preSwap =
-    state === "failure" && PRE_SWAP_PHASES.includes(payload?.failure?.phase);
-  return preSwap ? before : sha;
-}
-
-/**
  * The SHAs whose migrations production may have applied since the rollback target was
  * first released (#5088), oldest first: every production Deployment record newer than
  * the target's oldest one, whatever its state — a release that failed past its swap, or
  * was rolled off since, left its migrations in the database while the recorded live SHA
  * is an older one — and the SHA a rollback record names as rolled off. A SHA the target
- * descends from adds nothing. `before` = the SHA live when that one shipped, null when
- * unknown. Throws when the range cannot be read.
+ * descends from adds nothing. `before` = the SHA of the newest success when that one
+ * shipped. Throws when the range cannot be read.
  *
- * @returns {Array<{sha: string, before: string|null}>}
+ * @returns {Array<{sha: string, before: string}>}
  */
 export function releasedSinceViaGh({ sha, repo, gh, isAncestor }) {
   const deployments = JSON.parse(
@@ -855,7 +838,8 @@ export function releasedSinceViaGh({ sha, repo, gh, isAncestor }) {
       if (FULL_SHA.test(s ?? "") && s !== sha && !released.has(s))
         released.set(s, live);
     }
-    live = liveAfter(d, live);
+    // Only a success was live, and only what was live is the basis of a verdict.
+    if (!["failure", "error"].includes(d.payload?.state)) live = d.sha;
   }
   return [...released]
     .filter(([s]) => !isAncestor(s, sha))
@@ -972,7 +956,7 @@ export function rollbackPreflightChecks({
             if (!shippedOver.has(m.file)) shippedOver.set(m.file, before);
             if (m.safe && shippedOver.get(m.file) !== sha) {
               held.add(
-                `${m.file} (safe only for the release before it — ${oneLine(m.safe)})`,
+                `${m.file} (\`safe\` was judged for the release directly before it, not for this older target — ${oneLine(m.safe)})`,
               );
             }
             if (m.hold === null) continue;
@@ -988,8 +972,8 @@ export function rollbackPreflightChecks({
       if (held.size === 0) {
         return {
           line: shippedOver.size
-            ? `${shippedOver.size} migration(s) in the releases recorded since ${short}, none holds the rollback`
-            : `no migration in the releases recorded since ${short}`,
+            ? `${shippedOver.size} migration(s) in the recorded releases since ${short}, none holds the rollback`
+            : `no migration in the recorded releases since ${short}`,
         };
       }
       const what = [...held].join("; ");

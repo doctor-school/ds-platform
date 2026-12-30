@@ -369,12 +369,12 @@ export class KinescopeApiClient implements KinescopeApi {
       }
       const { data, meta } = parsed.data;
       for (const item of data) {
-        if (
-          item.parent_id === projectId &&
-          item.name.endsWith(`[${creationId}]`)
-        ) {
-          found.set(item.id, liveEventOf(item));
+        if (!item.name.endsWith(`[${creationId}]`)) continue;
+        // Skipping it would read as «not found» too.
+        if (item.parent_id !== projectId) {
+          throw new KinescopeApiError(operation, "foreign_project", null);
         }
+        found.set(item.id, liveEventOf(item));
       }
       seen += data.length;
       const total = meta?.pagination?.total;

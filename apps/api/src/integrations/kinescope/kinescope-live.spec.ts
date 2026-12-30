@@ -184,7 +184,7 @@ describe("the live-event calls of the Kinescope client", () => {
     const filler = Array.from({ length: 98 }, () => liveEvent());
     const pages = [
       [first, liveEvent({ name: `${mark} не в конце` }), ...filler],
-      [late, liveEvent({ name: `Чужой ${mark}`, parent_id: randomUUID() })],
+      [late, liveEvent({ name: "Чужой", parent_id: randomUUID() })],
     ];
     const { client, seen, lines } = setup((req) => {
       const page = Number(new URL(req.url).searchParams.get("page"));
@@ -226,6 +226,13 @@ describe("the live-event calls of the Kinescope client", () => {
     expect(
       await caught(endless.client.listLiveEventsByCreationId(creationId)),
     ).toMatchObject({ outcome: "too_many_pages" });
+
+    const moved = setup(() =>
+      json(200, { data: [{ ...wanted, parent_id: randomUUID() }] }),
+    );
+    expect(
+      await caught(moved.client.listLiveEventsByCreationId(creationId)),
+    ).toMatchObject({ outcome: "foreign_project" });
 
     const broken = setup(() => json(200, { data: [{ ...SECRETS }] }));
     const error = await caught(

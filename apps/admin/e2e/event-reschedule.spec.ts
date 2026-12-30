@@ -14,7 +14,7 @@ import { evidenceShot } from "./support/evidence-shot";
  * `event.rescheduled` / `event.date_corrected` rows. This proves what the
  * operator sees on the edit form: a `published` event whose start field still
  * holds the stored instant shows no hint; changing it shows «Записавшимся
- * придёт письмо о новой дате.» under the date field, returning it hides the
+ * придёт письмо о новом времени.» under the date field, returning it hides the
  * hint again; a saved new start reopens with the hint gone. A `draft` shows no
  * hint whatever its field holds — its date change sends no letter.
  *
@@ -28,7 +28,7 @@ import { evidenceShot } from "./support/evidence-shot";
  *   IDP_PROJECT_ID=… pnpm --filter @ds/admin exec playwright test \
  *     --config=playwright.flows.config.ts e2e/event-reschedule.spec.ts
  */
-const HINT = "Записавшимся придёт письмо о новой дате.";
+const HINT = "Записавшимся придёт письмо о новом времени.";
 
 /** The stored start, shifted one week later, as a `datetime-local` value. */
 function weekLater(stored: string): string {

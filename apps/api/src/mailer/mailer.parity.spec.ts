@@ -52,8 +52,11 @@ describe("transactional HTML/plain-text content parity", () => {
       "event-rescheduled",
       eventRescheduledMessage({
         eventTitle: "PRP при гонартрозе",
-        previousStart: mskStart("2026-08-28T16:00:00.000Z"),
-        start: mskStart("2026-09-11T16:00:00.000Z"),
+        previousStart: {
+          ...mskStart("2026-08-28T16:00:00.000Z"),
+          venueCity: null,
+        },
+        start: { ...mskStart("2026-09-11T16:00:00.000Z"), venueCity: null },
         eventUrl: "https://doctor.example.test/events/prp",
       }),
     ],
@@ -426,8 +429,8 @@ describe("046 EARS-33: deadline-reminder FakeMailer ↔ SmtpMailer contract pari
 describe("007 EARS-20: event-rescheduled FakeMailer ↔ SmtpMailer contract parity", () => {
   const NOTICE = {
     eventTitle: "PRP при гонартрозе",
-    previousStart: mskStart("2026-08-28T16:00:00.000Z"),
-    start: mskStart("2026-09-11T16:00:00.000Z"),
+    previousStart: { ...mskStart("2026-08-28T16:00:00.000Z"), venueCity: null },
+    start: { ...mskStart("2026-09-11T16:00:00.000Z"), venueCity: null },
     eventUrl: "https://doctor.example.test/events/prp",
   };
 

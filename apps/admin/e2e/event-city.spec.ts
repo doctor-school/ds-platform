@@ -21,7 +21,7 @@ import { evidenceShot } from "./support/evidence-shot";
  * typed city; the type-ahead itself is driven over an answer of the same shape.
  */
 const SPARE = "11111111-1111-4111-8111-111111111111";
-const HINT = "Записавшимся придёт письмо о новой дате.";
+const HINT = "Записавшимся придёт письмо о новом времени.";
 const alerts = (page: Page, testId: string) =>
   page.getByTestId(testId).getByRole("alert");
 
@@ -67,7 +67,46 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       "Выберите часовой пояс города.",
     );
 
-    await typeEventCity(page, { name: "Берлин", timeZone: "Europe/Berlin" });
+    // The city says that the time goes by its clock, so the date field no
+    // longer says МСК.
+    await expect(page.getByLabel("Дата и время (местное)")).toBeVisible();
+    await expect(page.getByTestId("event-form")).toContainText(
+      "Время будет прочитано по часам города, когда вы выберете часовой пояс.",
+    );
+    await expect(page.getByTestId("event-form")).not.toContainText(
+      "Время указывается по Москве (МСК)",
+    );
+    await evidenceShot(page, "admin-city-no-zone");
+
+    const zone = page.getByTestId("event-city-zone");
+    await zone.click();
+    const zones = page.locator(
+      `[id="${await zone.getAttribute("aria-controls")}"]`,
+    );
+    const search = zones.getByRole("combobox");
+    await search.fill("Абракадабра");
+    await expect(zones).toContainText("Часовой пояс не найден.");
+    for (const [query, name] of [
+      ["Санкт-Петербург", "Europe/Moscow"],
+      ["Казань", "Europe/Moscow"],
+      ["Хабаровск", "Asia/Vladivostok"],
+      ["Минск", "Europe/Minsk"],
+      ["Стамбул", "Europe/Istanbul"],
+      ["Лондон", "Europe/London"],
+      ["Дубай", "Asia/Dubai"],
+      ["Россия", "Asia/Yekaterinburg"],
+      ["США", "America/New_York"],
+      ["Europe/Paris", "Europe/Paris"],
+      ["Берлин", "Europe/Berlin"],
+    ] as const) {
+      await search.fill(query);
+      await expect(
+        zones.getByRole("option").filter({ hasText: `(${name})` }),
+      ).toBeVisible();
+    }
+    await expect(zones.getByRole("option")).toHaveCount(1);
+    await evidenceShot(page, "admin-city-zone-search");
+    await zones.getByRole("option").click();
     await expect(page.getByTestId("event-moscow-time")).toHaveText(
       "По Москве: 23 апреля 2031 г., 11:00",
     );
@@ -130,6 +169,45 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       "По Москве: 23 апреля 2031 г., 02:00",
     );
     await evidenceShot(page, "admin-city-three-zones");
+  });
+
+  test("007 EARS-26: a new typed city asks to check the zone until it is chosen again or the name returns", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await openCreate(page, `Очно с другим городом ${Date.now()}`);
+    await typeEventCity(page, {
+      name: "Екатеринбург",
+      timeZone: "Asia/Yekaterinburg",
+    });
+    const check = page.getByTestId("event-city-zone-check");
+    await expect(check).toHaveCount(0);
+    await page.getByTestId("submit-event").click();
+    await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
+
+    const name = page.getByTestId("event-city-name");
+    const zone = page.getByTestId("event-city-zone");
+    await name.fill("Калининград");
+    await expect(check).toHaveText(
+      "Проверьте часовой пояс: он выбран для города «Екатеринбург».",
+    );
+    await expect(zone).toContainText("(Asia/Yekaterinburg)");
+    await evidenceShot(page, "admin-city-zone-check");
+    await name.fill("Екатеринбург");
+    await expect(check).toHaveCount(0);
+
+    await typeEventCity(page, {
+      name: "Калининград",
+      timeZone: "Europe/Kaliningrad",
+    });
+    await expect(check).toHaveCount(0);
+    await save(page);
+    await expect(check).toHaveCount(0);
+    await name.fill("Советск");
+    await expect(check).toContainText("«Калининград»");
+    // A zone that also fits the new name is saved as it is and then belongs to it.
+    await save(page);
+    await expect(check).toHaveCount(0);
   });
 
   test("007 EARS-28: another city of a published event keeps the hours and warns about the letter; hours corrected to the same moment do not", async ({

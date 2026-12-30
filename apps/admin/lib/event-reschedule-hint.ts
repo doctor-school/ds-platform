@@ -8,7 +8,7 @@ import {
 
 /**
  * 007 EARS-19, EARS-28 — whether the edit form states under the date field that
- * the registrants will get a letter about the new date: only for a `published`
+ * the registrants will get a letter about the new time: only for a `published`
  * event whose typed start names another moment than the stored one, whatever
  * changed it — the hours, the city, the zone or the format. A `draft`, `live` or
  * `ended` start change sends no letter, so it shows nothing.

@@ -73,8 +73,21 @@ export interface ComboboxOption {
   label: string;
   /** The per-option explanation line — the reason this is not a native select. */
   description?: string;
+  /** Words the option is also found by; never shown (app-supplied, localized). */
+  keywords?: readonly string[];
   disabled?: boolean;
 }
+
+/** What the query is matched against: the label and the words, never the value. */
+const searchTexts = (option: ComboboxOption): string[] => [
+  option.label,
+  ...(option.keywords ?? []),
+];
+
+const matches = (texts: readonly string[], query: string): boolean => {
+  const needle = query.toLocaleLowerCase();
+  return texts.some((text) => text.toLocaleLowerCase().includes(needle));
+};
 
 export interface ComboboxProps {
   options: ComboboxOption[];
@@ -172,10 +185,8 @@ export function Combobox({
 
   const shown = React.useMemo(() => {
     if (!query) return options.length;
-    const needle = query.toLocaleLowerCase();
-    return options.filter((option) =>
-      option.label.toLocaleLowerCase().includes(needle),
-    ).length;
+    return options.filter((option) => matches(searchTexts(option), query))
+      .length;
   }, [options, query]);
 
   // `role="combobox"` takes NO name from its content, so the name is assembled by
@@ -260,16 +271,10 @@ export function Combobox({
         >
           <CommandPrimitive
             shouldFilter={!onSearchChange}
-            // Filtering is over the LABEL (carried as a cmdk keyword), never
-            // the stored value.
+            // Filtering is over the LABEL and the option's words (carried as
+            // cmdk keywords), never the stored value.
             filter={(itemValue, search, keywords) =>
-              (keywords ?? [itemValue]).some((keyword) =>
-                keyword
-                  .toLocaleLowerCase()
-                  .includes(search.toLocaleLowerCase()),
-              )
-                ? 1
-                : 0
+              matches(keywords ?? [itemValue], search) ? 1 : 0
             }
           >
             {withSearch ? (
@@ -296,9 +301,9 @@ export function Combobox({
                   // cmdk keys highlight/selection by `value`, so it must be the
                   // UNIQUE option value — two options sharing a label would
                   // otherwise highlight together. Search still runs over the
-                  // label, carried here as a cmdk keyword.
+                  // label and the words, carried here as cmdk keywords.
                   value={option.value}
-                  keywords={[option.label]}
+                  keywords={searchTexts(option)}
                   // cmdk types this as a plain `boolean`, so under
                   // `exactOptionalPropertyTypes` an absent flag has to become `false`
                   // rather than `undefined`.

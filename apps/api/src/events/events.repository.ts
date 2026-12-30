@@ -200,6 +200,9 @@ export interface EventStartChange {
   /** 007 EARS-28 — what decides the zone each of the two is shown in. */
   fromZone: EventZoneFacts;
   toZone: EventZoneFacts;
+  /** 007 EARS-28 — the letter names the two cities when they differ. */
+  fromCity: string | null;
+  toCity: string | null;
   /**
    * 007 EARS-20 — the active registrations (feature 005) on the event at the
    * commit, read under the same row lock: the reschedule letter's recipients.
@@ -1012,6 +1015,7 @@ export class EventsRepository {
           format: events.participationFormat,
           state: events.state,
           startsAt: events.startsAt,
+          venueCity: events.venueCity,
           venueTimeZone: events.venueTimeZone,
           audience: events.audience,
           version: events.version,
@@ -1088,6 +1092,8 @@ export class EventsRepository {
             participationFormat: row.participationFormat,
             venueTimeZone: row.venueTimeZone,
           },
+          fromCity: current.venueCity,
+          toCity: row.venueCity,
           // 007 EARS-20 — recipients claimed at the commit: the event's active
           // registrations (a withdrawn row is `retired`, excluded).
           registrants:

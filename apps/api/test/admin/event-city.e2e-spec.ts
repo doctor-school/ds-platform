@@ -575,8 +575,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(res.statusCode).toBe(200);
       expect(EventTimeZonesSchema.parse(res.json()).items).toEqual(
         expect.arrayContaining([
-          { timeZone: "Asia/Vladivostok", place: "Владивосток" },
-          { timeZone: "Asia/Dubai", place: "ОАЭ" },
+          {
+            timeZone: "Asia/Vladivostok",
+            place: "Владивосток",
+            searchWords: expect.arrayContaining(["Россия", "Хабаровск"]),
+          },
+          {
+            timeZone: "Asia/Dubai",
+            place: "ОАЭ",
+            searchWords: expect.arrayContaining(["ОАЭ", "Дубай"]),
+          },
         ]),
       );
     });
@@ -681,6 +689,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           "23 апреля, пятница, 10:00 МСК+7",
         ]),
       );
+      expect(
+        letters.map((letter) => [
+          letter.previousStart.venueCity,
+          letter.start.venueCity,
+        ]),
+      ).toEqual(letters.map(() => ["Москва", "Владивосток"]));
     });
 
     function formatEventChangeStartOf(

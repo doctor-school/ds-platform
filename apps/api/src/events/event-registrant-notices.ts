@@ -22,7 +22,13 @@ export interface EventRescheduledNotice {
   event: Pick<Event, "slug" | "title" | "audience">;
   change: Pick<
     EventStartChange,
-    "from" | "to" | "fromZone" | "toZone" | "registrants"
+    | "from"
+    | "to"
+    | "fromZone"
+    | "toZone"
+    | "fromCity"
+    | "toCity"
+    | "registrants"
   >;
 }
 
@@ -76,8 +82,16 @@ export class EventRegistrantNotices {
       this.mailer.sendEventRescheduledNotice({
         ...to,
         eventTitle: event.title,
-        previousStart: { startsAt: change.from, ...change.fromZone },
-        start: { startsAt: change.to, ...change.toZone },
+        previousStart: {
+          startsAt: change.from,
+          ...change.fromZone,
+          venueCity: change.fromCity,
+        },
+        start: {
+          startsAt: change.to,
+          ...change.toZone,
+          venueCity: change.toCity,
+        },
       }),
     );
   }

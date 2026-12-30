@@ -432,7 +432,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     Given a published platform event for the doctor storefront with two active registrations
     And a platform_admin operator on its edit form
     When the operator changes the start date and time
-    Then the form states under the date field that the registrants will get a letter about the new date
+    Then the form states under the date field that the registrants will get a letter about the new time
     When the operator saves the form
     Then the event keeps its slug, its registrations and its published state with the new start
     And one event.rescheduled audit row records the previous and the new start
@@ -660,11 +660,11 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
   Scenario: A city in another zone moves a published event and sends the letter
     Given a published in-person event in Москва on 23 April 2027 at 10:00 with two active registrations
     When an operator changes its city to Владивосток and leaves the hours
-    Then the form states that the registrants will get a letter about the new date
+    Then the form states that the registrants will get a letter about the new time
     When the operator saves
     Then the event starts seven hours earlier than before and still at 10:00 of its city
     And one event.rescheduled audit row records both starts
-    And each registrant gets one letter with "23 апреля, 10:00 МСК" and "23 апреля, 10:00 МСК+7"
+    And each registrant gets one letter with "23 апреля, 10:00 МСК" and "23 апреля, 10:00 МСК+7", each with its city
 
   @EARS-28 @rule @proof:api @proof:app-e2e @edge
   Scenario Outline: A change that keeps the start instant sends no letter

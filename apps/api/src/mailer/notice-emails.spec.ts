@@ -410,8 +410,11 @@ describe("007 EARS-20: the reschedule letter", () => {
   // 28 Aug 2026 19:00 МСК → 11 Sep 2026 19:00 МСК (both Fridays).
   const CONTENT = {
     eventTitle: "PRP при гонартрозе",
-    previousStart: mskStart("2026-08-28T16:00:00.000Z"),
-    start: mskStart("2026-09-11T16:00:00.000Z"),
+    previousStart: {
+      ...mskStart("2026-08-28T16:00:00.000Z"),
+      venueCity: null,
+    },
+    start: { ...mskStart("2026-09-11T16:00:00.000Z"), venueCity: null },
     eventUrl: "https://doctor.example.test/events/prp-pri-gonartroze",
   };
 
@@ -551,16 +554,40 @@ describe("the letters about an in-person event (007 EARS-20, EARS-21, EARS-28)",
     venueTimeZone: "Europe/Moscow",
   };
 
-  it("007 EARS-28: the same hours in another zone read with two labels", () => {
-    const message = eventRescheduledMessage({
+  const moved = (from: string | null, to: string | null) =>
+    eventRescheduledMessage({
       eventTitle: "Шов мениска",
-      previousStart: moscowTen,
-      start: VLADIVOSTOK_TEN,
+      previousStart: { ...moscowTen, venueCity: from },
+      start: { ...VLADIVOSTOK_TEN, venueCity: to },
       eventUrl: "https://academy.example/webinars/shov",
     });
-    expect(message.text).toContain("23 апреля, пятница, 10:00 МСК\n");
-    expect(message.text).toContain("23 апреля, пятница, 10:00 МСК+7");
+
+  it("007 EARS-28: the same hours in another city read with two labels and two cities, and the opening says that the city changed", () => {
+    const message = moved("Казань", "Владивосток");
+    expect(message.text).toContain(
+      "Событие «Шов мениска», на которое вы записаны, переносится: меняются время и город проведения.\n",
+    );
+    expect(message.text).toContain(
+      "Было: 23 апреля, пятница, 10:00 МСК, Казань\n" +
+        "Стало: 23 апреля, пятница, 10:00 МСК+7, Владивосток\n",
+    );
+    expect(message.html).toContain(
+      "<strong>23 апреля, пятница, 10:00 МСК+7, Владивосток</strong>",
+    );
     expect(message.subject).toContain("переносится на 23 апреля");
+  });
+
+  it("007 EARS-20: a letter about the same city names no city", () => {
+    const { text } = moved("Казань", "Казань");
+    expect(text).not.toContain("Казань");
+    expect(text).toContain("на которое вы записаны, переносится.\n");
+  });
+
+  it("007 EARS-28: a city stored for the first time is named on its own line and is not called a change", () => {
+    const { text } = moved(null, "Владивосток");
+    expect(text).toContain("Было: 23 апреля, пятница, 10:00 МСК\n");
+    expect(text).toContain("10:00 МСК+7, Владивосток\n");
+    expect(text).toContain("на которое вы записаны, переносится.\n");
   });
 
   it("007 EARS-21: the cancellation letter names the start in the time of the city", () => {

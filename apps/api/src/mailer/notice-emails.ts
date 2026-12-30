@@ -7,7 +7,7 @@ import {
 } from "@ds/schemas";
 
 import { composeEmail, type EmailMessage } from "./email-layout.js";
-import type { EventLetterStart } from "./mailer.types.js";
+import type { EventLetterStart, EventMoveStart } from "./mailer.types.js";
 
 /** 011 EARS-7: preserve recovery/reporting without secrets, counts or lock time. */
 export function adminLockoutMessage(): EmailMessage {
@@ -462,9 +462,9 @@ export interface EventRescheduledContent {
   /** `events.title`. */
   eventTitle: string;
   /** The start the event had before the committed reschedule. */
-  previousStart: EventLetterStart;
+  previousStart: EventMoveStart;
   /** The committed new start. */
-  start: EventLetterStart;
+  start: EventMoveStart;
   /** The event page on the event's storefront (by audience). */
   eventUrl: string;
 }
@@ -473,20 +473,30 @@ export interface EventRescheduledContent {
  * 007 EARS-20 — the letter every active registrant of a `published` event gets
  * when its start is moved in place. A product notice: the event, the previous
  * and the new start as a «было → стало» block, that the registration stands,
- * one action to the event page and why the reader gets it. Copy and look: the
+ * one action to the event page and why the reader gets it. Another city is
+ * named beside each start (EARS-28): the same hours in another zone would
+ * otherwise read as the same time. Copy and look: the
  * owner's Stage-A pick on #4412 (variant «Блоком», GO 2026-12-02), vendored in
  * `design-source/email-event-change.dc.html` (its `перенос` branch).
  */
 export function eventRescheduledMessage(
   content: EventRescheduledContent,
 ): EmailMessage {
-  const was = formatEventChangeStart(content.previousStart);
-  const now = formatEventChangeStart(content.start);
-  const { date } = letterTime(content.start);
+  const { previousStart, start } = content;
+  const cityDiffers = previousStart.venueCity !== start.venueCity;
+  const line = (of: EventMoveStart) =>
+    cityDiffers && of.venueCity
+      ? `${formatEventChangeStart(of)}, ${of.venueCity}`
+      : formatEventChangeStart(of);
+  const was = line(previousStart);
+  const now = line(start);
+  // A city stored for the first time does not mean that the event moved to it.
+  const moved = cityDiffers && previousStart.venueCity && start.venueCity;
+  const { date } = letterTime(start);
   return composeEmail({
     subject: `Doctor.School — «${content.eventTitle}» переносится на ${date}`,
     preheader: `Новая дата: ${now}. Ваша запись сохранена.`,
-    intro: `Событие «${content.eventTitle}», на которое вы записаны, переносится.`,
+    intro: `Событие «${content.eventTitle}», на которое вы записаны, переносится${moved ? ": меняются время и город проведения" : ""}.`,
     change: { was, now },
     paragraphs: [
       "Ваша запись сохранена — записываться заново не нужно.",

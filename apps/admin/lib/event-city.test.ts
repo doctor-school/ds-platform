@@ -2,6 +2,7 @@ import type { EventAdminDetail } from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 import {
   cityIsOptional,
+  cityZoneWasChosenFor,
   eventCityFields,
   eventCityVars,
   fetchSettlementPage,
@@ -91,6 +92,43 @@ describe("007 EARS-26 — the city in the form and in the request", () => {
         new Date("2027-04-23T00:00:00Z"),
       ).label,
     ).toBe("ОАЭ, МСК+1 (Asia/Dubai)");
+  });
+
+  it("007 EARS-26: a zone carries the words it is searched by beside its label", () => {
+    expect(
+      timeZoneOption(
+        { timeZone: "Asia/Dubai", place: "ОАЭ", searchWords: ["Дубай"] },
+        new Date("2027-04-23T00:00:00Z"),
+      ),
+    ).toEqual({
+      value: "Asia/Dubai",
+      label: "ОАЭ, МСК+1 (Asia/Dubai)",
+      keywords: ["Дубай"],
+    });
+  });
+
+  it("007 EARS-26: a zone is checked again when the typed city is not the one it was chosen or stored for", () => {
+    const YEKB = "Asia/Yekaterinburg";
+    const stored = { venueCity: "Екатеринбург", venueTimeZone: YEKB };
+    const at = (venueCity: string, venueTimeZone = YEKB) => ({
+      venueCity,
+      venueTimeZone,
+    });
+    // The stored pair, and the name with spaces around it.
+    expect(cityZoneWasChosenFor(at(" Екатеринбург "), null, stored)).toBeNull();
+    expect(cityZoneWasChosenFor(at("Калининград"), null, stored)).toBe(
+      "Екатеринбург",
+    );
+    // Chosen again for the new name; then the name changes once more.
+    const chosenFor = at("Калининград", "Europe/Kaliningrad");
+    expect(cityZoneWasChosenFor(chosenFor, chosenFor, stored)).toBeNull();
+    expect(
+      cityZoneWasChosenFor(at("Тула", "Europe/Kaliningrad"), chosenFor, stored),
+    ).toBe("Калининград");
+    // No zone, or one that was never tied to a name.
+    expect(cityZoneWasChosenFor(at("Тула", ""), null, stored)).toBeNull();
+    expect(cityZoneWasChosenFor(at("Тула"), null, undefined)).toBeNull();
+    expect(cityZoneWasChosenFor(at("Тула"), at(""), undefined)).toBeNull();
   });
 
   it("007 EARS-26: an empty search box asks the book nothing", async () => {

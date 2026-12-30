@@ -18,6 +18,9 @@ export interface MailRecipient {
  */
 export type EventLetterStart = { startsAt: Date } & EventZoneFacts;
 
+/** A start in the reschedule letter, which names the city when it changed. */
+export type EventMoveStart = EventLetterStart & { venueCity: string | null };
+
 /**
  * The BFF's own transactional-email channel (003 EARS-23/29, design §4, §14).
  * Two mail classes ride this port:
@@ -78,9 +81,9 @@ export interface EventRescheduledNoticeRequest extends MailRecipient {
   /** `events.title`. */
   eventTitle: string;
   /** The start before the committed reschedule. */
-  previousStart: EventLetterStart;
+  previousStart: EventMoveStart;
   /** The committed new start. */
-  start: EventLetterStart;
+  start: EventMoveStart;
   /** The event page on the event's storefront (by audience). */
   eventUrl: string;
 }

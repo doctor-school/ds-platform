@@ -87,20 +87,48 @@ export type EventTimeZone = EventTimeZones["items"][number];
 
 /**
  * A zone as an operator reads it: «ОАЭ, МСК+1 (Asia/Dubai)». The place and the
- * difference from Moscow at the moment of the event tell zones apart; the IANA
- * name is there to be searched by.
+ * difference from Moscow at the moment of the event tell zones apart. It is found
+ * by the IANA name too, and by the country, regions and cities it does not show.
  */
 export function timeZoneOption(
-  { timeZone, place }: { timeZone: string; place?: string | undefined },
+  {
+    timeZone,
+    place,
+    searchWords = [],
+  }: Pick<EventTimeZone, "timeZone"> & Partial<EventTimeZone>,
   at: Date,
-): { value: string; label: string } {
+): { value: string; label: string; keywords: readonly string[] } {
   const difference = zoneLabelOf(timeZone, at);
   return {
     value: timeZone,
     label: place
       ? `${place}, ${difference} (${timeZone})`
       : `${difference} (${timeZone})`,
+    keywords: searchWords,
   };
+}
+
+/** A typed city with the zone that stands beside it. */
+export type CityZone = Pick<EventCityFields, "venueCity" | "venueTimeZone">;
+
+/**
+ * The city the zone was chosen or stored for, when the typed name is another one;
+ * `null` when nothing asks for a check. The zone is never cleared: a corrected
+ * typo must not cost the choice.
+ */
+export function cityZoneWasChosenFor(
+  { venueCity, venueTimeZone }: CityZone,
+  chosen: CityZone | null,
+  stored:
+    { venueCity: string | null; venueTimeZone: string | null } | undefined,
+): string | null {
+  if (!venueTimeZone) return null;
+  const cities = [chosen, stored].flatMap((pair) =>
+    pair?.venueCity?.trim() && pair.venueTimeZone === venueTimeZone
+      ? [pair.venueCity.trim()]
+      : [],
+  );
+  return cities.includes(venueCity.trim()) ? null : (cities[0] ?? null);
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;

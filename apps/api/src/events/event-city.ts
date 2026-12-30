@@ -13,6 +13,7 @@ import {
   type EventClassificationField,
   EventClassificationError,
 } from "./event-classification.js";
+import { timeZoneSearchWords } from "./time-zone-search-words.js";
 
 // 007 EARS-26, EARS-28 (#2547) — the city of an event and the zone its start is
 // typed in, as the write commands apply them. Pure rules over what was read: the
@@ -177,6 +178,7 @@ export function eventTimeZones(): EventTimeZones {
     items: Intl.supportedValuesOf("timeZone").map((timeZone) => ({
       timeZone,
       place: timeZonePlace(timeZone),
+      searchWords: timeZoneSearchWords(timeZone),
     })),
   };
   return timeZones;

@@ -265,6 +265,44 @@ describe("<Combobox>", () => {
     await dismiss();
   });
 
+  it("finds an option by its search words, which it never shows", async () => {
+    render(
+      <Combobox
+        options={[
+          {
+            value: "Europe/Berlin",
+            label: "Германия, МСК−1",
+            keywords: ["Берлин", "Мюнхен"],
+          },
+          { value: "Europe/Minsk", label: "Беларусь, МСК" },
+        ]}
+        onValueChange={vi.fn()}
+        placeholder="Выберите часовой пояс"
+        searchLabel="Найти часовой пояс"
+        emptyLabel="Ничего не найдено"
+        countLabel={(shown, total) => `Найдено ${shown} из ${total}`}
+        showSearch
+      />,
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    const query = await screen.findByLabelText("Найти часовой пояс");
+    await userEvent.type(query, "мюнх");
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("option").map((option) => option.textContent),
+      ).toEqual(["Германия, МСК−1"]),
+    );
+    expect(screen.getByText("Найдено 1 из 2")).toBeInTheDocument();
+    await userEvent.clear(query);
+    await userEvent.type(query, "беларусь");
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("option").map((option) => option.textContent),
+      ).toEqual(["Беларусь, МСК"]),
+    );
+    await dismiss();
+  });
+
   it("keys highlight and selection by VALUE, so two options sharing a label never move together (#1607)", async () => {
     // A people book is the real case: two experts can legitimately carry the
     // same printed name and are told apart only by their id. cmdk keys an item

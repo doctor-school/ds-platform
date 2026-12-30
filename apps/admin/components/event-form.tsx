@@ -254,7 +254,7 @@ export function EventForm({
   // its recordings belong to the «Записи» tab, which owns publish/retire too.
   const isCreateLegacy = !detail && legacyChecked;
   // 007 EARS-19 — a changed start on a published event is a reschedule, and
-  // its registrants get a letter about the new date (EARS-20).
+  // its registrants get a letter about the new time (EARS-20).
   const typedStart = {
     startsAt: form.watch("startsAt"),
     // An архивный эфир is authored in МСК whatever its format (014 EARS-24).
@@ -263,13 +263,21 @@ export function EventForm({
       : form.watch("participationFormat"),
     venueTimeZone: form.watch("venueTimeZone"),
   };
-  const rescheduleHint = showsRescheduleHint(detail, typedStart);
   const inPerson = typedStart.participationFormat === "offline";
-  const localStart = inPerson && typedStart.venueTimeZone !== "";
+  // 007 EARS-26 — a named city whose zone is still to be chosen: the hours are
+  // that city's, but no moment is known yet.
+  const awaitsZone =
+    inPerson &&
+    typedStart.venueTimeZone === "" &&
+    form.watch("venueCity").trim() !== "";
+  const localStart =
+    inPerson && (typedStart.venueTimeZone !== "" || awaitsZone);
+  const rescheduleHint = !awaitsZone && showsRescheduleHint(detail, typedStart);
   const moscowTime = moscowTimeOf(typedStart);
   // 007 EARS-28 — another zone keeps the hours and moves the moment.
   const hoursKept =
     detail !== undefined &&
+    !awaitsZone &&
     typingZone(typedStart) !==
       typingZone({
         participationFormat: detail.participationFormat,
@@ -517,9 +525,11 @@ export function EventForm({
                 {/* One helper element per field (one description id): the
                     EARS-19 reschedule line joins the МСК helper. */}
                 <FormMessage>
-                  {localStart
-                    ? t("events.fields.startsAtLocalHint")
-                    : t("events.fields.startsAtHint")}
+                  {awaitsZone
+                    ? t("events.fields.startsAtAwaitsZoneHint")
+                    : localStart
+                      ? t("events.fields.startsAtLocalHint")
+                      : t("events.fields.startsAtHint")}
                   {moscowTime && (
                     <span className="block" data-testid="event-moscow-time">
                       {t("events.fields.moscowTime", { time: moscowTime })}

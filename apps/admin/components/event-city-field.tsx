@@ -16,6 +16,8 @@ import type { EventAdminDetail, SettlementSearchItem } from "@ds/schemas";
 import type { SlotProps } from "@/components/combobox-slot-props";
 import {
   cityIsOptional,
+  cityZoneWasChosenFor,
+  type CityZone,
   type EventTimeZone,
   fetchEventTimeZones,
   fetchSettlementPage,
@@ -48,6 +50,19 @@ export function EventCityField({
   const venueCity = form.watch("venueCity");
   const zone = form.watch("venueTimeZone");
   const [picked, setPicked] = useState<SettlementSearchItem | null>(null);
+  const [zoneChosen, setZoneChosen] = useState<CityZone | null>(null);
+  // Once saved, the zone belongs to the stored city, whatever it was chosen for.
+  useEffect(
+    () => setZoneChosen(null),
+    [detail?.venueCity, detail?.venueTimeZone],
+  );
+  const zoneOf = typed
+    ? cityZoneWasChosenFor(
+        { venueCity, venueTimeZone: zone },
+        zoneChosen,
+        detail,
+      )
+    : null;
 
   const stored = detail?.settlement;
   const zones =
@@ -102,6 +117,12 @@ export function EventCityField({
                   id="venueCity"
                   data-testid="event-city-name"
                   {...field}
+                  onBlur={() => {
+                    field.onBlur();
+                    // A zone chosen before the name was typed.
+                    if (zoneChosen && !zoneChosen.venueCity.trim())
+                      setZoneChosen({ ...zoneChosen, venueCity });
+                  }}
                 />
               ) : (
                 <SettlementCombobox
@@ -114,6 +135,10 @@ export function EventCityField({
                   }
                   onPick={(settlement) => {
                     setPicked(settlement);
+                    setZoneChosen({
+                      venueCity: settlement.title,
+                      venueTimeZone: settlement.timeZones[0] ?? "",
+                    });
                     choose({
                       cityTyped: false,
                       settlementId: settlement.id,
@@ -173,7 +198,14 @@ export function EventCityField({
         </div>
       ) : null}
       {typed || (settlementId && zones.length !== 1) ? (
-        <TimeZoneField form={form} zones={typed ? [] : zones} />
+        <TimeZoneField
+          form={form}
+          zones={typed ? [] : zones}
+          chosenFor={zoneOf}
+          onChosen={(venueTimeZone) =>
+            setZoneChosen({ venueCity, venueTimeZone })
+          }
+        />
       ) : null}
     </div>
   );
@@ -251,7 +283,18 @@ function SlottedCombobox({
  * «Часовой пояс города»: the zones of the region when it lives by several, the
  * server's whole list for a typed city.
  */
-function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
+function TimeZoneField({
+  form,
+  zones,
+  chosenFor,
+  onChosen,
+}: {
+  form: EventForm;
+  zones: string[];
+  /** The other city the chosen zone belongs to; `null` while nothing is off. */
+  chosenFor: string | null;
+  onChosen: (timeZone: string) => void;
+}) {
   const t = useTranslations("events.city");
   const [all, setAll] = useState<EventTimeZone[]>([]);
   const [failed, setFailed] = useState(false);
@@ -279,13 +322,13 @@ function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
     venueTimeZone: zone,
   })?.getTime();
   const options = useMemo(() => {
-    const places = new Map(all.map((item) => [item.timeZone, item.place]));
+    const known = new Map(all.map((item) => [item.timeZone, item]));
     const names = wholeList ? all.map((item) => item.timeZone) : zones;
     // The stored zone stays offered under a spelling or a table that changed.
     const offered = zone && !names.includes(zone) ? [zone, ...names] : names;
     const instant = at === undefined ? new Date() : new Date(at);
     const list = offered.map((name) =>
-      timeZoneOption({ timeZone: name, place: places.get(name) }, instant),
+      timeZoneOption(known.get(name) ?? { timeZone: name }, instant),
     );
     return wholeList
       ? list.sort((a, b) => a.label.localeCompare(b.label, "ru"))
@@ -293,6 +336,7 @@ function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
   }, [wholeList, all, zones.join(), zone, at]);
 
   const change = (next: string) => {
+    onChosen(next);
     form.setValue("venueTimeZone", next, {
       shouldDirty: true,
       shouldTouch: true,
@@ -344,6 +388,11 @@ function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
               : wholeList
                 ? t("zoneHint")
                 : t("regionZonesHint")}
+            {chosenFor && (
+              <span className="block" data-testid="event-city-zone-check">
+                {t("zoneCheck", { city: chosenFor })}
+              </span>
+            )}
           </FormMessage>
         </FormItem>
       )}

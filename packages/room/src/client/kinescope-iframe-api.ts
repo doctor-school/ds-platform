@@ -137,13 +137,13 @@ function liveState(
 
 export interface KinescopeListeners {
   /** `Ready`. Bound only for an owner that asks for it, as `Playing` and `Pause` are. */
-  onReady?: (live: KinescopeLiveState | null) => void;
+  onReady?: ((live: KinescopeLiveState | null) => void) | undefined;
   /** `Loaded` — the media is up (under DRM, after the licence round trip). */
   onLoaded: (live: KinescopeLiveState | null) => void;
   /** `Playing`. */
-  onPlaying?: () => void;
+  onPlaying?: (() => void) | undefined;
   /** `Pause`. */
-  onPause?: () => void;
+  onPause?: (() => void) | undefined;
   /** `TimeUpdate.currentTime`, in seconds. */
   onClock: (positionSec: number) => void;
   /** `DurationChange.duration` (a positive length) and `Ended`. */

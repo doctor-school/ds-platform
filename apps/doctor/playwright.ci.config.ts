@@ -119,6 +119,8 @@ export default defineConfig({
     // 052 V-11 (#5026): the poll in the room needs the three server reads of the
     // room page, which the events stand-in answers.
     "room-poll.spec.ts",
+    // 006 EARS-23 (#5233): the same reads for a room on Kinescope.
+    "room-kinescope.spec.ts",
     // 005 EARS-1/2/3/4 (#2005): one-tap registration drives the REAL
     // `POST /v1/events/:slug/registration` against a provisioned doctor account,
     // so it is dev-stand-gated in the same strong sense as the room tier and

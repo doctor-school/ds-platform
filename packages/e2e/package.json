@@ -34,6 +34,7 @@
     "./canvas-runtime": "./lib/canvas-runtime.ts",
     "./expert-page": "./lib/expert-page.ts",
     "./live-room": "./lib/live-room.ts",
+    "./kinescope-room": "./lib/kinescope-room.ts",
     "./expert-portrait": "./lib/expert-portrait.ts",
     "./lesson-video": "./lib/lesson-video.ts",
     "./page-ready": "./lib/page-ready.ts",

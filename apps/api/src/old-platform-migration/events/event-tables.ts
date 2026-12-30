@@ -43,6 +43,25 @@ export const videoFingerprint = (provider: string, embedRef: string) =>
     .digest("hex")
     .slice(0, 12);
 
+/**
+ * Event id → the UTC offset at its place, in minutes: what the start of
+ * `old-event-starts.csv` is written in. An event without a line is in Moscow time.
+ */
+export type PlaceOffsets = ReadonlyMap<string, number>;
+/** The injection token of `readPlaceOffsets`. */
+export const PLACE_OFFSETS = Symbol("PLACE_OFFSETS");
+
+export const readPlaceOffsets = (): PlaceOffsets =>
+  new Map(
+    tableRows("old-event-starts.csv").map(([id, at]) => {
+      const [, sign, hours, minutes] = /([+-])(\d{2}):(\d{2})$/.exec(at!)!;
+      return [
+        id!,
+        (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes)),
+      ];
+    }),
+  );
+
 export const readEventTables = (): EventTables => ({
   starts: new Map(
     tableRows("old-event-starts.csv").map(([id, at]) => [id!, new Date(at!)]),

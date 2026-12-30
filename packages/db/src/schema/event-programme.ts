@@ -60,7 +60,7 @@ export const programmeDays = pgTable(
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "restrict" }),
-    /** The Moscow calendar day. */
+    /** The calendar day at the place of the event. */
     date: date("date").notNull(),
     /** NULL for every day of the old platform: it has none. */
     title: text("title"),

@@ -13,13 +13,19 @@ import {
   eventSpecialties,
 } from "@ds/db";
 import { Inject, Injectable } from "@nestjs/common";
-import { asc, eq, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type pg from "pg";
 
 import type { AuditedTransaction } from "../../audit/audit-context.tx.js";
 import { DRIZZLE_POOL } from "../../database/database.tokens.js";
 import { runImport, type ImportOptions } from "../import-run.js";
 import { writeTraces } from "../source-traces.js";
+import {
+  inChunks,
+  lockEventRows,
+  nextVersion,
+  sourceDates,
+} from "../write-rows.js";
 import { buildEvents, readRawEvents } from "./event-records.js";
 import { EVENT_TABLES, type EventTables } from "./event-tables.js";
 import {
@@ -34,27 +40,6 @@ import { eventsReport, type EventsReport } from "./events-report.js";
 import { readDsState, readSpecialtyNames } from "./events-state.js";
 
 export const EVENTS_COMMAND = "old-platform:events";
-
-/** Rows per statement: a statement takes 65,535 parameters at most. */
-const ROWS = 500;
-async function inChunks<T>(
-  rows: readonly T[],
-  write: (chunk: T[]) => Promise<unknown>,
-): Promise<void> {
-  for (let i = 0; i < rows.length; i += ROWS)
-    await write(rows.slice(i, i + ROWS));
-}
-const next = (version: AnyColumn) => ({
-  version: sql`${version} + 1`,
-  updatedAt: new Date(),
-});
-const sourceDates = (t: {
-  readonly createdAt: Date | null;
-  readonly updatedAt: Date | null;
-}) => ({
-  createdAt: t.createdAt ?? new Date(),
-  updatedAt: t.updatedAt ?? t.createdAt ?? new Date(),
-});
 
 /**
  * #4612 — the old events → `events` with their projects, partners,
@@ -130,7 +115,7 @@ export class OldPlatformEvents {
             ...(t.patch.kindId === undefined
               ? {}
               : { kindId: kindId(t.patch.kindId) }),
-            ...next(events.version),
+            ...nextVersion(events.version),
           })
           .where(eq(events.id, t.held.id));
 
@@ -175,9 +160,8 @@ export class OldPlatformEvents {
 
   /**
    * Every stored event the run changes or adds a row to, before any of its
-   * child rows: a writer that takes a child first gets the event through a
-   * trigger, and the two could deadlock. Then the claim that a lifecycle
-   * confirmation of the event sees (`link-parent-claim.ts`).
+   * child rows; then the claim that a lifecycle confirmation of the event sees
+   * (`link-parent-claim.ts`).
    */
   private async lockEvents(
     tx: AuditedTransaction,
@@ -194,13 +178,7 @@ export class OldPlatformEvents {
       ...children.flatMap((c) => c.event.held?.id ?? []),
       ...plan.organisationLinkChanges.map((c) => c.held.eventId),
     ];
-    if (ids.length === 0) return;
-    await tx
-      .select({ id: events.id })
-      .from(events)
-      .where(inArray(events.id, [...new Set(ids)]))
-      .orderBy(asc(events.id))
-      .for("no key update");
+    await lockEventRows(tx, ids);
     await claimEvents(tx, ids);
   }
 
@@ -258,7 +236,7 @@ export class OldPlatformEvents {
     for (const { held, patch } of plan.organisationLinkChanges)
       await tx
         .update(eventOrganisations)
-        .set({ ...patch, ...next(eventOrganisations.version) })
+        .set({ ...patch, ...nextVersion(eventOrganisations.version) })
         .where(eq(eventOrganisations.id, held.id));
     return ids;
   }
@@ -292,7 +270,7 @@ export class OldPlatformEvents {
             ...(patch.status === "published" && held.firstPublishedAt === null
               ? { firstPublishedAt: publishedAt }
               : {}),
-            ...next(eventRecordings.version),
+            ...nextVersion(eventRecordings.version),
           })
           .where(eq(eventRecordings.id, held.id));
   }

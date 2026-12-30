@@ -4,7 +4,7 @@ import {
   readAuthorship,
   readCarriedTo,
   type Authorship,
-} from "../authorship.js";
+} from "../row-history.js";
 import { ImportRefusal } from "../import-run.js";
 import type { PartnershipLevelRow } from "./partnership-level.js";
 import type {

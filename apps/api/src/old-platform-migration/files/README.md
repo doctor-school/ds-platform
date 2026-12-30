@@ -2,7 +2,7 @@
 
 Issue #4606. The files of the old Doctor.School platform, already downloaded → object storage, `files` rows and the links of people, experts, organisations and projects. Rules: ADR-0016 design §2.20 and §2.21; the mapping register `tools/old-platform/mapping/register/`.
 
-Run it after `old-platform:people` and `old-platform:speakers`, and again after the import of partners, projects and events (#4612): a link whose owner is not in DS yet is set by a later run. A second run with the same input writes nothing.
+Run it after `old-platform:people` and `old-platform:speakers`, and again after the import of partners and projects (#4612): a link whose owner is not in DS yet is set by a later run. Then `old-platform:programmes` links the posters, programme files and event photos. A second run with the same input writes nothing.
 
 ## Input
 
@@ -45,7 +45,7 @@ const file = addressesIn(cell).map((a) => files.get(a));
 
 A page can show only a file whose `held.mimeType` is `CANONICAL_IMAGE_MIME`: check it before linking a picture. `held` is `null` when the `files` row is gone: an editor or the person replaced or removed the picture. It does not come back, under another address either.
 
-The rows with no link (logos and covers without an owner, posters, programme files, event photos) wait for #4612. An attachment never gets one. Nothing sweeps them: `../../files/README.md`.
+The rows with no link wait for their owner: logos and covers for a later run of this import, posters, programme files and event photos for `../programmes/`. An attachment never gets one. Nothing sweeps them: `../../files/README.md`.
 
 A file that has a link goes with its last one, and an owner who is not in DS yet does not count. So when two source rows share a picture (a speaker's photo is often also the user's) and the first owner's is replaced or removed, the owner that arrives later finds the address `removed` and gets no picture. **Keep the downloaded files until the import of #4612 and the final run (#4453) are reconciled**: such a picture has to be set by hand, from them.
 

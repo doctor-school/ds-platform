@@ -14,6 +14,7 @@ import {
   bubbleExport,
   parseBubbleDate,
   parseDirectualDate,
+  parseIsoDate,
 } from "../cleansing/source-dates.js";
 import { comparisonKey, whitespace } from "../cleansing/value-rules.js";
 import { ImportRefusal } from "../import-run.js";
@@ -257,16 +258,6 @@ const MINUTE = 60_000;
 const wholeMinute = (d: Date | null) =>
   d && new Date(Math.floor(d.getTime() / MINUTE) * MINUTE);
 
-const ISO =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
-/** A date of an event in Directual: ISO text, UTC when it names no zone. */
-function parseDirectualIso(text: string): Date | null {
-  const m = ISO.exec(text);
-  if (m === null) return null;
-  const at = Date.parse(m[1] === undefined ? `${text}Z` : text);
-  return Number.isNaN(at) ? null : new Date(at);
-}
-
 /** The longest event DS stores. */
 export const DAY_MINUTES = 24 * 60;
 function minutes(text: string): number | null {
@@ -274,12 +265,15 @@ function minutes(text: string): number | null {
   return n > 0 && n <= DAY_MINUTES ? n : null;
 }
 
-function lengthUnread(r: RawCells, end: (text: string) => Date | null) {
+function lengthUnread(r: RawCells, date: (text: string) => Date | null) {
   const duration = cell(r, "duration");
   const endsAt = cell(r, "end_date");
+  const start = date(cell(r, "start_date"));
+  const end = date(endsAt);
   return (
     (duration !== "" && Number(duration) !== 0 && minutes(duration) === null) ||
-    (endsAt !== "" && end(endsAt) === null)
+    (endsAt !== "" && end === null) ||
+    (start !== null && end !== null && end < start)
   );
 }
 
@@ -418,7 +412,7 @@ export function buildEvents(
         slugText: cell(r, "Slug") || id,
         startsAt: parseBubbleDate(cell(r, "start_date"), zone),
         endsAt: parseBubbleDate(cell(r, "end_date"), zone),
-        lengthUnread: lengthUnread(r, (end) => parseBubbleDate(end, zone)),
+        lengthUnread: lengthUnread(r, (text) => parseBubbleDate(text, zone)),
         format: bubble.format(r),
         kind: bubble.kind(r),
         archived: bubble.archived(r),
@@ -451,9 +445,9 @@ export function buildEvents(
         ...text(r, cityUnknown ? "" : (cityOf.get(city) ?? city)),
         cityUnknown,
         slugText: id,
-        startsAt: wholeMinute(parseDirectualIso(cell(r, "start_date"))),
-        endsAt: wholeMinute(parseDirectualIso(cell(r, "end_date"))),
-        lengthUnread: lengthUnread(r, parseDirectualIso),
+        startsAt: wholeMinute(parseIsoDate(cell(r, "start_date"))),
+        endsAt: wholeMinute(parseIsoDate(cell(r, "end_date"))),
+        lengthUnread: lengthUnread(r, parseIsoDate),
         format: directual.format(r),
         kind: directual.kind(r),
         archived: directual.archived(r),

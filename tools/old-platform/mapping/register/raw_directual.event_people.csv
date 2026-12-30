@@ -6,7 +6,7 @@ rating,park,,,0 non-empty rows: never filled; kept in raw
 role,map,event_experts.program_role,Directual-only rows: the same enum map as Bubble event_people.role (adds the teacher / school-curator labels); mirrored rows: Bubble wins (71 differ only in the project-lead label spelling),
 showInTop,park,,,0 non-empty rows: never filled; kept in raw
 speaker_suppler,park,,,0 non-empty rows: never filled; kept in raw
-user,map,event_experts.expert_id,"Directual-only rows: person (WebUser id / e-mail) -> the person through migration_crosswalk (#4455) -> that person's speaker (speakers.user / Users.speaker) -> migration_crosswalk (Bubble speakers -> experts.id); 332 of 346 resolve, the rest stay raw; mirrored rows: the Bubble speaker wins",
+user,map,event_experts.expert_id,"Directual-only rows: person (WebUser id / e-mail) -> the person through migration_crosswalk (#4455) -> that person's speaker (speakers.user / Users.speaker) -> migration_crosswalk (Bubble speakers -> experts.id); 35 of the 346 have no user and stay raw, and so does a person without a speaker card, unless the programme import made a draft for the account; mirrored rows: the Bubble speaker wins",
 bubble_id,park,,,0 non-empty rows: never filled; kept in raw
 delete,park,,,0 non-empty rows: never filled; kept in raw
 @dateCreated,map,event_experts.created_at,fallback for Directual-only rows (mirrored rows carry the sync time); Directual date text -> timestamptz (UTC),

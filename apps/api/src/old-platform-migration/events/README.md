@@ -4,7 +4,7 @@ Issue #4612, PR 2 of 3. The events of the old Doctor.School platform → `events
 
 Run `old-platform:cleanse` and `old-platform:projects` before it: the run refuses while an old partner or project with a title is not carried, or no old specialty is matched. One transaction reads, plans and writes everything: a run is whole or leaves nothing. If an editor changes a row the run writes, the run fails with a serialization error and is run again. The same input a second time writes nothing.
 
-Not here: speakers, the programme and its files, photos and posters (PR 3 of #4612), registrations (#4491), НМО values.
+Not here: speakers, the programme and its files, photos and posters (`../programmes/`, run after this one), registrations (#4491), НМО values.
 
 ## Files
 
@@ -30,7 +30,7 @@ Not here: speakers, the programme and its files, photos and posters (PR 3 of #46
 ## Values
 
 - **Start:** the committed table, else the exported time.
-- **Length,** the first that applies: `duration`; the end minus the start, up to one day; for several days the same by the clock of the day; the length of the recording; 90 minutes online, 480 in person. The last ones are named (`usual`), and so is a `duration` or an end that cannot be read or used (`lengthsUnread`).
+- **Length,** the first that applies: `duration`; the end minus the start, up to one day; for several days the same by the clock of the day; the length of the recording; 90 minutes online, 480 in person. The last ones are named (`usual`), and so is a `duration` that cannot be read or used, and an end that cannot be read or lies before the start (`lengthsUnread`). While the stored recording stays as it is, its length gives the length of the event too: a later run does not put the usual one in its place. When an editor put another video there and it has no length, the length of the event stays.
 - **School:** the title of the project in DS; of several projects the one the event names; without one «Doctor.School».
 - **Venue:** «city, address». The link to a settlement waits for the column of #4952; the report counts the events (`citiesNotLinked`). A city of Directual that is an id nobody can resolve is left out and named (`citiesUnknown`).
 - **Kind:** «Клуб» and «Клубы» are «Встреча клуба». «Практическая школа», «Образовательная школа» and «Слёт» join the book, published and open to every format, when they are missing. A kind that does not allow the format of its event gives way to «Вебинар» online and «Практическая школа» in person, because an editor could not save the event otherwise; `kindsReplaced` names it. A kind that is not published refuses the run.
@@ -52,7 +52,7 @@ Every entry that gives no link is in `notCarried` under its reason, with the eve
 
 ## A later run
 
-A record is found through its crosswalk row. When its source date moved, a new value replaces the stored one only if nobody else changed that field (the audit ledger); otherwise it stays, and `kept` names the row and its fields in that run. The start, the length and the recording also follow the committed tables, so a corrected line reaches the event with the next run: a video that plays now is published, and its event goes to the archive. A video the source replaced goes back to a draft until the table knows it, and its event is hidden. A state or a recording an editor set stays; a recording an editor published keeps its video, and `kept` names it.
+A record is found through its crosswalk row. When its source date moved, a new value replaces the stored one only if nobody else changed that field (the audit ledger); otherwise it stays, and `kept` names the row and its fields in that run. The start, the length and the recording also follow the committed tables, so a corrected line reaches the event with the next run: a video that plays now is published, and its event goes to the archive. A video the source replaced goes back to a draft until the table knows it, and its event is hidden; a length an editor gave the old video goes with it. A state or a recording an editor set stays; a recording an editor published keeps its video, and `kept` names it.
 
 A link that is new in the source, or that a reviewer's decision made possible, is added. One an editor retired is not made again. The import never takes a link away: `noLongerNamed` lists the active ones the source no longer names, on every run until an editor retires them.
 

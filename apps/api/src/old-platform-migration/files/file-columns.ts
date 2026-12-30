@@ -75,14 +75,14 @@ export const FILE_COLUMNS: readonly FileColumn[] = [
   file("bubble", "speakers", "photo", "expert_photo", bubble("experts")),
   file("bubble", "partners", "logo", "logo", bubble("organisations")),
   file("bubble", "projects", "cover", "cover", bubble("projects")),
-  // No link here: #4612 makes the recordings and the programme files and finds
-  // the file through `readOldFiles` (`./old-files.ts`).
+  // No link here: `../programmes/` links the posters and the programme files and
+  // finds the file through `readOldFiles` (`./old-files.ts`).
   file("bubble", "events", "place_image", "poster"),
   file("directual", "event", "place_image", "poster"),
   file("bubble", "eventprogramfiles", "file", "programme_file"),
   file("bubble", "events", "program_file", "programme_file"),
   file("directual", "event", "program_file", "programme_file"),
-  // No link here either: #4612 fills `event_photos` (#4610).
+  // No link here either: the same import fills `event_photos`.
   file("bubble", "events", "report_photos", "event_photo"),
   file("directual", "event", "report_photos", "event_photo"),
   // Kept without an owner (register: park).

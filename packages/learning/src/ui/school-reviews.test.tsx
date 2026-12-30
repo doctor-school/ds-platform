@@ -179,7 +179,7 @@ describe("the published reviews", () => {
     press("Повторить");
     await waitFor(() => expect(field()).toBeInTheDocument());
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Отзывы выпускников" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Отзывы выпускников" })).toHaveFocus());
     expect(net.calls()).toEqual([OWN, OWN]);
   });
 
@@ -325,7 +325,7 @@ describe("the graduate's review", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByRole("img", { name: "Ваша оценка: 5 из 5" })).toBeInTheDocument();
     expect(items().join()).not.toContain("Стал увереннее");
-    expect(screen.getByRole("heading", { name: "Ваш отзыв о курсе" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Ваш отзыв о курсе" })).toHaveFocus());
   });
 
   it("EARS-18: a failed send keeps the text and the stars, and a second press sends once", async () => {

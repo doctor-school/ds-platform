@@ -176,7 +176,8 @@ export function partsFromEnv(env) {
       const first = job(name.toUpperCase());
       // The condition of the `-again` job in stage.yml.
       const again = first.result === "success" && first.unreachable;
-      return [name, again ? job(`${name.toUpperCase()}_AGAIN`) : first];
+      // A first job that ended otherwise is judged by its end: no second machine tried.
+      return [name, again ? job(`${name.toUpperCase()}_AGAIN`) : { ...first, unreachable: false }];
     }),
   );
 }

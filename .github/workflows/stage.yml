@@ -442,8 +442,9 @@ jobs:
           for n in 1 2 3 4; do
             rc=0
             code=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 10 "$url") || rc=$?
+            # A status is a reply, also when its body then stalls or breaks off.
+            [ "$code" = 000 ] || { echo "$MACHINE; stage: HTTP $code (attempt $n)"; exit 0; }
             case "$rc" in
-              0) echo "$MACHINE; stage: HTTP $code (attempt $n)"; exit 0 ;;
               # No address, no connection, no time, an empty reply, a reset.
               6 | 7 | 28 | 52 | 56) ;;
               *) echo "$MACHINE; stage: curl error $rc, left to the health read"; exit 0 ;;

@@ -1042,6 +1042,16 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
     }
   });
 
+  it("a reply whose body stalls or breaks off is an answer too", () => {
+    for (const rc of [28, 56]) {
+      const { status, out, output, calls } = runPath("suite-doors", [rc, 502]);
+      assert.equal(status, 0, out);
+      assert.equal(output, "");
+      assert.equal(calls.length, 1);
+      assert.match(out, /stage: HTTP 502 \(attempt 1\)/);
+    }
+  });
+
   it("one lost request does not move the part to another machine", () => {
     const { status, output, out } = runPath("suite-doors", [28, 0], [7, 0], [0, 401]);
     assert.equal(status, 0);

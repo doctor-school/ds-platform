@@ -452,6 +452,11 @@ describe("5178: one verdict over all parts", () => {
         assert.equal(verdict({ ...first, ...again }).ok, false, JSON.stringify(first));
     });
 
+    it("a first job that lost the path and then failed or was cancelled names one machine's end, not two", () => {
+      assert.match(verdict({ ...lost, PART_DOORS: "cancelled" }).description, /doors \(cancelled\)/);
+      assert.match(verdict({ ...lost, PART_DOORS: "failure" }).description, /doors \(no report\)/);
+    });
+
     it("no machine reached the stage for any part: one reason", () => {
       const merged = verdict(
         Object.fromEntries(

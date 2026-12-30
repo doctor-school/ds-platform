@@ -462,8 +462,8 @@ describe("023 course rules summary", () => {
         expect(splitRulesSummary(said).opens).toBe("");
       }
     expect(summary(layer("course", COURSE, { unlock: { kind: "immediate" } }), layer("lesson", L2, { unlock: { kind: "after-previous" } }))).toMatch(/^Курс /);
-    // The course's order still stands beside one dated lesson; a date of the course is the course's.
-    expect(summary(layer("lesson", L2, { unlock: DATE }))).toMatch(/^Следующий урок открывается/);
+    // Beside one dated lesson the course's order is not true of all of them; a date of the course is.
+    expect(summary(layer("lesson", L2, { unlock: DATE }))).toMatch(/^Курс /);
     expect(summary(layer("course", COURSE, { unlock: DATE }))).toMatch(/^Уроки открываются с 1 февраля 2027\./);
   });
 

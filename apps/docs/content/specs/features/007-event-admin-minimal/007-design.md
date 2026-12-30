@@ -485,10 +485,10 @@ sequenceDiagram
   participant A as API
   participant K as Kinescope
   O->>A: POST /v1/admin/events/:id/kinescope-broadcast (If-Match)
-  A->>A: roles, state, environment; insert the record (creating); COMMIT
+  A->>A: roles, state, environment, then insert the record (creating) and COMMIT
   A->>K: create event in the live project, title «… [creation id]»
   alt confirmed
-    A->>A: BEGIN; ready + id; stream config := kinescope (draft, published only); COMMIT
+    A->>A: one transaction: ready + id, stream config := kinescope (draft, published only)
     A-->>O: ready
   else refused
     A->>A: failed + reason

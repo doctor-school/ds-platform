@@ -29,7 +29,7 @@ const COPY = {
   kicker: "Путь в новую специальность",
   heading: "Школы и курсы",
   schoolKicker: SCHOOL_UI_COPY.eyebrow,
-  schoolLessons: (n: number) => `${SCHOOL_UI_COPY.lessonsWord(n)} в программе`,
+  schoolLessons: SCHOOL_UI_COPY.lessonsWord,
   openSchool: "Открыть школу →",
   preparingMetric: "—",
   preparingLabel: "готовится",

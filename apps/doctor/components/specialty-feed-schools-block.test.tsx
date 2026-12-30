@@ -87,7 +87,7 @@ describe("018 EARS-5: the schools-and-courses block", () => {
     );
     expect(hrefs).toEqual(["/schools/ortobiologiya", "/courses/ortobio-1"]);
     expect(text(html)).toContain("Открыть школу →");
-    expect(text(html)).toContain("уроков в программе");
+    expect(text(html)).not.toMatch(/программ/i);
   });
 
   it("EARS-5: a course is counted in lessons — never as a series", () => {

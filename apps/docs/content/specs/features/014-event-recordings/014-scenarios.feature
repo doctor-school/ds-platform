@@ -684,3 +684,296 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       When a visitor with no account reads the event
       Then the public read carries the chapters
       And no playable source reference is in the response
+
+  # --- Amendment 2026-12-30 (#4988): recordings are uploaded, kept and measured ---
+  # The journey of the doctor storefront is bound by a runner config of that host;
+  # the Feature-level tag selects the Academy.
+
+  Rule: An editor uploads a recording in the admin
+
+    @EARS-32 @EARS-33 @EARS-34 @journey @happy @recording-upload-journey
+    Scenario: An editor uploads a recording and publishes it when it is ready
+      Given a platform_admin operator on the «Записи» tab of an ended event with no recording
+      When the operator picks a video file for the edited recording
+      Then the row shows the share of the file that has been sent
+      And the recording is a draft that cannot be published yet
+      When Kinescope reports the video ready
+      Then the row shows the length of the recording
+      When the operator publishes the recording
+      Then the event page offers the edited recording
+
+    @EARS-32 @rule @failure
+    Scenario Outline: An upload is refused before anything is stored
+      Given <situation>
+      When a platform_admin starts an upload for that recording
+      Then the start is refused with <answer>
+      And no address of storage has been given out
+
+      Examples:
+        | situation                                         | answer                 |
+        | a retired recording                               | 409 INVALID_TRANSITION |
+        | a file one byte larger than the upload ceiling    | a field error          |
+        | a file that is not a video                        | a field error          |
+
+    @EARS-33 @rule @happy
+    Scenario: The earlier file plays until the new one is ready
+      Given a published recording on Kinescope
+      When a platform_admin uploads another file for it
+      Then viewers get the earlier video while the new one is processed
+      When Kinescope reports the new video ready
+      Then viewers get the new video and the recording is still published
+
+    @EARS-33 @rule @unhappy
+    Scenario Outline: A late upload does not replace what the editor chose meanwhile
+      Given an upload for a recording
+      And a platform_admin has saved a link to another provider while <moment>
+      When Kinescope reports the uploaded video ready
+      Then the recording still plays the link
+
+      Examples:
+        | moment                                |
+        | the file was still being sent         |
+        | Kinescope was processing the video    |
+
+    @EARS-33 @rule @unhappy
+    Scenario: A recording retired during its upload stays retired
+      Given an upload for a draft recording that was retired after the upload began
+      When Kinescope reports the uploaded video ready
+      Then the recording has that video as its source and is still retired
+
+    @EARS-33 @rule @unhappy
+    Scenario: A finished upload that the earlier version left without a source is applied
+      Given a finished upload whose recording got no source because the earlier version closed it
+      When the sweep of the new version runs
+      Then the recording has the uploaded video as its source
+
+    @EARS-34 @rule @failure
+    Scenario: A recording without a source is not published
+      Given a draft recording whose file is still being processed
+      When a platform_admin asks to publish it
+      Then the request is refused with 409 RECORDING_SOURCE_NOT_READY
+      And the row says what the recording waits for
+
+    @EARS-34 @rule @happy
+    Scenario: Nothing deletes the files of a recording
+      Given a recording whose file has been replaced once
+      When a platform_admin retires and restores it
+      Then both files are still in our storage
+      And the recording has its source
+
+    @EARS-35 @rule @unhappy
+    Scenario: A part that fails is sent again
+      Given a file that is being sent in parts
+      When storage refuses one part twice and then takes it
+      Then the upload goes on and is completed
+
+    @EARS-36 @rule @happy
+    Scenario: An archived event is created with a file instead of a link
+      Given a platform_admin fills in the form of an archived event and leaves «Загрузить файл» chosen
+      When the operator saves the form
+      Then the event is hidden and its «Записи» tab is open with the file field of the recording
+      And «Архивировать» is refused until that recording is published
+
+  Rule: The recording of a broadcast waits as a draft
+
+    @EARS-37 @EARS-38 @rule @happy
+    Scenario: The recording of a broadcast is attached as a draft of the original
+      Given a Kinescope broadcast with a rehearsal the day before and one recording made while the room was open
+      When the room is closed and Kinescope reports that recording ready
+      Then the event has a draft raw recording with that video and its length
+      And nothing is published
+
+    @EARS-37 @rule @unhappy
+    Scenario: The Kinescope event is deleted even when no recording appears
+      Given a closed room and a Kinescope event that lists no recording
+      When 30 minutes have passed since the close
+      Then the Kinescope event is deleted
+      And the system goes on looking for the recording in its video project
+
+    @EARS-37 @rule @unhappy
+    Scenario: A failed read of the recordings does not hold the close
+      Given Kinescope does not answer
+      When a director closes the room
+      Then the event is ended at once
+      And the recordings are read when Kinescope answers again
+
+    @EARS-38 @rule @unhappy
+    Scenario Outline: What is attached when there is not exactly one recording of the broadcast
+      Given a closed broadcast with <recordings>
+      When the list of its recordings is complete
+      Then <result>
+
+      Examples:
+        | recordings                                              | result                                                         |
+        | two pieces of 20 and 95 minutes after a loss of signal  | the piece of 95 minutes is attached and both are listed        |
+        | a rehearsal only                                        | nothing is attached and the row says why                       |
+        | an active raw recording attached by hand before         | that recording is unchanged and the row says one was found     |
+
+    @EARS-38 @rule @unhappy
+    Scenario: A retired recording of a broadcast does not come back
+      Given the raw recording of a broadcast was attached and then retired
+      When the sweep runs again
+      Then the event has no active raw recording
+
+    @EARS-39 @journey @happy @broadcast-recording-choice-journey
+    Scenario: An editor picks another recording of the broadcast
+      Given a platform_admin operator on the «Записи» tab of an event whose broadcast left two pieces and a rehearsal
+      Then «Записи трансляции» marks two of them «Эфир» and one «Репетиция»
+      When the operator chooses the other piece and confirms it
+      Then the raw recording is that piece
+      When the operator chooses the rehearsal
+      Then the confirmation says that it is a rehearsal
+
+    @EARS-40 @rule @happy
+    Scenario: The best file of a broadcast is copied to our storage
+      Given a ready recording of a broadcast that Kinescope lists in 720p, 480p and 360p
+      When the copy has finished
+      Then the 720p file is in our private storage with the size Kinescope gave
+      And the row says «Копия в нашем хранилище» with 720p
+
+    @EARS-40 @rule @unhappy
+    Scenario: An interrupted copy goes on from the last part
+      Given a copy that stopped after 40 of 100 parts
+      When the system takes it up again
+      Then it asks Kinescope for a new address and fetches from part 41
+      But if the file at Kinescope has changed, it starts from part 1
+
+    @EARS-37 @EARS-38 @rule @unhappy
+    Scenario: The last piece of a broadcast is listed late
+      Given a broadcast whose piece of 20 minutes is listed at the close and whose piece of 95 minutes is not
+      When the Kinescope event has been deleted and the piece of 95 minutes is found after it
+      Then both pieces are listed and copied
+      And the attached draft plays the piece of 95 minutes once it is ready
+
+    @EARS-38 @rule @unhappy
+    Scenario Outline: A draft that the editor has touched keeps its source
+      Given the piece of 20 minutes was attached as a draft and the editor has <act>
+      When a piece of 95 minutes is found later
+      Then the source of the recording does not change
+      And the row says that a longer recording was found
+
+      Examples:
+        | act                       |
+        | published it              |
+        | started an upload for it  |
+
+    @EARS-37 @EARS-38 @rule @happy
+    Scenario: A broadcast finished before this was released gets its recording once
+      Given a Kinescope broadcast that was finished before the list of recordings existed
+      When the system runs for the first time with the list
+      Then the recording of that broadcast is attached as a draft of the original
+
+  Rule: Only signed-in users play a recording
+
+    @EARS-41 @journey @happy @academy-recording-playback-journey
+    Scenario: A visitor of the Academy signs in and plays an uploaded recording
+      Given an Academy event with a published recording on Kinescope
+      When a guest opens its page
+      Then the page shows the invitation to sign in and holds neither the video id nor a token
+      When the guest signs in from there
+      Then the same page plays the recording
+
+    @EARS-41 @journey @happy @doctor-recording-playback-journey
+    Scenario: A doctor of the doctor storefront signs in and plays an uploaded recording
+      Given a doctor storefront event with a published recording on Kinescope
+      When a guest opens its page
+      Then the page shows the invitation to sign in and holds neither the video id nor a token
+      When the guest signs in from there
+      Then the same page plays the recording
+
+    @EARS-41 @rule @unhappy
+    Scenario: The original opened later gets a fresh token
+      Given a doctor whose playback token has run out on an open page
+      When the doctor opens «Смотреть оригинал трансляции»
+      Then the page reads the playback again before it creates the player
+
+    @EARS-42 @rule @happy
+    Scenario: The videos of recordings lie in a folder of their own
+      Given an uploaded recording and a recording that Kinescope made of a broadcast
+      When the layout of the Kinescope project is brought up to date
+      Then the uploaded video lies in «Записи мероприятий» under a readable title
+      And the video that Kinescope made is neither moved nor renamed
+
+  Rule: Staff see what share of a recording each person watched
+
+    @EARS-43 @EARS-45 @EARS-46 @journey @happy @recording-views-journey
+    Scenario: A viewing on the site appears in the admin with its share
+      Given a published recording of 100 minutes
+      And a doctor who has played its first 10 minutes and its last 10 minutes
+      When a platform_admin opens «Просмотры» of that event
+      Then the line of that doctor shows 20 % and 20 minutes
+      When the operator searches by the name of the doctor and filters by a share under 25 %
+      Then the line is still there
+
+    @EARS-43 @rule @unhappy
+    Scenario: A jump is not a viewing
+      Given a doctor who plays 1 minute, jumps to the middle and plays 1 minute more
+      When the page has reported it
+      Then 2 minutes are counted
+
+    @EARS-44 @rule @unhappy
+    Scenario: A forged report does not make a full viewing
+      Given a signed-in user who has never played a recording of 100 minutes
+      When a report claims all of it at once
+      Then 30 seconds are counted
+
+    @EARS-44 @rule @unhappy
+    Scenario: An outage at the start of a viewing loses nothing
+      Given a doctor who has played 5 minutes while the platform did not answer
+      When the platform answers again and the doctor keeps watching
+      Then the 5 minutes are counted while the page stays open, also after the recording has ended
+
+    @EARS-44 @rule @happy
+    Scenario Outline: Each second counts once
+      Given a doctor who has played the first 10 minutes of a recording
+      When the doctor <act>
+      Then <minutes> minutes are counted
+
+      Examples:
+        | act                                                       | minutes |
+        | plays the same 10 minutes again                           | 10      |
+        | plays the same 10 minutes in a second tab at the same time | 10     |
+        | plays the next 10 minutes at double speed                 | 20      |
+
+    @EARS-44 @EARS-45 @rule @unhappy
+    Scenario: A replaced file starts a share of its own
+      Given a doctor who has watched 80 % of a recording
+      When a platform_admin replaces its file
+      Then a report from the page that still plays the earlier file is refused with 409 RECORDING_SOURCE_CHANGED
+      And the 80 % is listed under the earlier files only, whatever the length of the new file
+
+    @EARS-45 @rule @unhappy
+    Scenario Outline: What cannot be measured is not shown as zero
+      Given a published recording <recording>
+      When a platform_admin opens «Просмотры»
+      Then the list says <text>
+      And no line reads 0 %
+
+      Examples:
+        | recording                          | text                                                |
+        | played by cdnvideo                 | «Плеер этого провайдера не сообщает о просмотре»    |
+        | that was watched, of unknown length | «нет данных» beside the counted minutes            |
+
+    @EARS-46 @EARS-47 @rule @failure
+    Scenario Outline: The watched share is for the administrators only
+      Given a recording that doctors have watched
+      When <caller> asks for its viewers
+      Then the request is refused and no share is in the answer
+
+      Examples:
+        | caller                 |
+        | a broadcast_director   |
+        | a doctor               |
+        | a guest                |
+
+    @EARS-47 @rule @unhappy
+    Scenario: A deactivated account has no name in the list
+      Given a doctor who watched a recording and whose account was deactivated
+      When a platform_admin opens «Просмотры»
+      Then the line is there without a name and an e-mail
+
+    @EARS-47 @rule @unhappy
+    Scenario: The viewings of an erased account are deleted
+      Given a doctor who watched a recording
+      When the account of that doctor is erased
+      Then no line of that doctor is left in «Просмотры»

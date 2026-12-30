@@ -371,7 +371,7 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     }
   });
 
-  it("004 EARS-24: beside a zone label «·» is bonded to the title, whatever stands before the time", () => {
+  it("004 EARS-24: the run is plain text, whatever stands before the time", () => {
     const pill = (
       href: string,
       time: string,
@@ -416,30 +416,25 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
         .map((node) => node.textContent)
         .join("")
         .trim();
-    // «\u00a0» is the bond.
-    expect(visibleText("/msk")).toBe(
-      "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
-    );
+    expect(visibleText("/msk")).toBe("19:00 МСК · Нейрохирургия позвоночника");
     expect(visibleText("/east")).toBe(
-      "23:00 МСК+4 ·\u00a0Нейрохирургия позвоночника",
+      "23:00 МСК+4 · Нейрохирургия позвоночника",
     );
-    expect(visibleText("/live")).toBe(
-      "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
-    );
+    expect(visibleText("/live")).toBe("19:00 МСК · Нейрохирургия позвоночника");
     expect(visibleText("/online")).toBe(
-      "23:00 МСК+4 ·\u00a0Нейрохирургия позвоночника",
+      "23:00 МСК+4 · Нейрохирургия позвоночника",
     );
     expect(visibleText("/online-live")).toBe(
-      "16:28 МСК+4 ·\u00a0Нейрохирургия позвоночника",
+      "16:28 МСК+4 · Нейрохирургия позвоночника",
     );
     expect(visibleText("/online-live-msk")).toBe(
-      "16:28 МСК ·\u00a0Нейрохирургия позвоночника",
+      "16:28 МСК · Нейрохирургия позвоночника",
     );
     // West of Moscow the sign is U+2212, which opens no line break, so the label
     // needs no wrapper of its own; the name stays as given.
     for (const href of ["/online-live-west", "/live-west", "/west"]) {
       expect(visibleText(href)).toBe(
-        "16:28 МСК\u22128 ·\u00a0Нейрохирургия позвоночника",
+        "16:28 МСК\u22128 · Нейрохирургия позвоночника",
       );
       expect(document.querySelector(`a[href="${href}"]`)).toHaveAccessibleName(
         /Формат, 16:28 МСК\u22128\s·\sНейро/,

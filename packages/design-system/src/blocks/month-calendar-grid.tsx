@@ -121,18 +121,6 @@ function LiveDot() {
   );
 }
 
-const NBSP = "\u00a0";
-
-/**
- * The pill's visible run, `time zone · title` (004 EARS-24). A no-break space
- * keeps «·» with the title where a zone label stands before it, so the dot never
- * opens a line alone. The label itself never breaks: neither «+» nor the minus
- * sign U+2212 opens a line break, as a hyphen would.
- */
-function pillRun({ time, title }: MonthGridPill): string {
-  return `${time} ·${hasZone(time) ? NBSP : " "}${title}`;
-}
-
 /** An in-person pill gives the time alone; any other one adds the zone label. */
 function hasZone(time: string): boolean {
   return time.includes(" ");
@@ -142,7 +130,8 @@ function hasZone(time: string): boolean {
  * The most lines the pill shows: two, one more for a zone label and one more for
  * the word «Отменено» before the title. How much of the run a line holds differs
  * between browsers, so the title is given a line for each part that may stand
- * before it instead of being fitted beside them. A shorter run takes fewer.
+ * before it instead of being fitted beside them, and the run needs no ties. A
+ * shorter run takes fewer.
  */
 function pillLines({ time, cancelled }: MonthGridPill): string {
   if (hasZone(time)) return cancelled ? "line-clamp-4" : "line-clamp-3";
@@ -271,7 +260,7 @@ const MonthCalendarGrid = React.forwardRef<
                               className="mr-1"
                             />
                           ) : null}
-                          {pillRun(pill)}
+                          {`${pill.time} · ${pill.title}`}
                         </span>
                       </a>
                     ))}

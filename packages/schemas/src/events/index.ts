@@ -9,6 +9,7 @@ export * from "./event-time.js";
 export * from "./event-venue.schema.js";
 export * from "./event-wall-clock.js";
 export * from "./region-time-zones.js";
+export * from "./time-zone-search-words.js";
 export * from "./events.schema.js";
 export * from "./event-polls.schema.js";
 export * from "./event-programme.schema.js";

@@ -73,7 +73,10 @@ export interface ComboboxOption {
   label: string;
   /** The per-option explanation line — the reason this is not a native select. */
   description?: string;
-  /** Words the option is also found by; never shown (app-supplied, localized). */
+  /**
+   * Words the option is also found by, each from the start of a word; never shown
+   * (app-supplied, localized). An option with a word typed in full comes first.
+   */
   keywords?: readonly string[];
   disabled?: boolean;
 }
@@ -84,10 +87,46 @@ const searchTexts = (option: ComboboxOption): string[] => [
   ...(option.keywords ?? []),
 ];
 
-const matches = (texts: readonly string[], query: string): boolean => {
-  const needle = query.toLocaleLowerCase();
-  return texts.some((text) => text.toLocaleLowerCase().includes(needle));
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+const startsAWord = (text: string, needle: string): boolean => {
+  for (
+    let at = text.indexOf(needle);
+    at >= 0;
+    at = text.indexOf(needle, at + 1)
+  )
+    if (at === 0 || !LETTER_OR_DIGIT.test(text[at - 1]!)) return true;
+  return false;
 };
+
+/**
+ * How well an option answers the query; 0 when it does not. The reader sees why a
+ * label matched, so any part of it counts; a hidden word counts from its start,
+ * or «Омск» would offer the zone of «Костромская область» first.
+ */
+const score = (texts: readonly string[], query: string): number => {
+  const needle = query.toLocaleLowerCase();
+  const [label = "", ...words] = texts.map((text) => text.toLocaleLowerCase());
+  if (words.includes(needle)) return 1;
+  if (words.some((word) => startsAWord(word, needle))) return 0.75;
+  return label.includes(needle) ? 0.5 : 0;
+};
+
+/**
+ * The options a query leaves, the best first: a word typed in full, then a word
+ * that starts so, then a part of the label. Options without `keywords` keep
+ * their order.
+ */
+export function comboboxMatches(
+  options: readonly ComboboxOption[],
+  query: string,
+): ComboboxOption[] {
+  return options
+    .map((option) => ({ option, rank: score(searchTexts(option), query) }))
+    .filter(({ rank }) => rank > 0)
+    .sort((a, b) => b.rank - a.rank)
+    .map(({ option }) => option);
+}
 
 export interface ComboboxProps {
   options: ComboboxOption[];
@@ -183,11 +222,18 @@ export function Combobox({
       ? loadMoreErrorLabel
       : loadMoreLabel;
 
-  const shown = React.useMemo(() => {
-    if (!query) return options.length;
-    return options.filter((option) => matches(searchTexts(option), query))
-      .length;
-  }, [options, query]);
+  // Ordered here and not by cmdk's scores: it sorts only what is mounted, so the
+  // options a replaced query brings back would keep their old places.
+  const ordered = React.useMemo(
+    () =>
+      query && !onSearchChange ? comboboxMatches(options, query) : options,
+    [options, query, onSearchChange],
+  );
+
+  const shown = React.useMemo(
+    () => (query ? comboboxMatches(options, query).length : options.length),
+    [options, query],
+  );
 
   // `role="combobox"` takes NO name from its content, so the name is assembled by
   // reference: the field name (an external `Label`, else an sr-only span carrying
@@ -274,7 +320,7 @@ export function Combobox({
             // Filtering is over the LABEL and the option's words (carried as
             // cmdk keywords), never the stored value.
             filter={(itemValue, search, keywords) =>
-              matches(keywords ?? [itemValue], search) ? 1 : 0
+              score(keywords ?? [itemValue], search) > 0 ? 1 : 0
             }
           >
             {withSearch ? (
@@ -295,7 +341,7 @@ export function Combobox({
               <CommandPrimitive.Empty className="px-3.5 py-3 text-sm text-muted-foreground">
                 {emptyLabel}
               </CommandPrimitive.Empty>
-              {options.map((option) => (
+              {ordered.map((option) => (
                 <CommandPrimitive.Item
                   key={option.value}
                   // cmdk keys highlight/selection by `value`, so it must be the

@@ -583,6 +583,13 @@ describe("the letters about an in-person event (007 EARS-20, EARS-21, EARS-28)",
     expect(text).toContain("на которое вы записаны, переносится.\n");
   });
 
+  it("007 EARS-28: a city the event no longer has is named on its own line and is not called a change", () => {
+    const { text } = moved("Владивосток", null);
+    expect(text).toContain("10:00 МСК, Владивосток\n");
+    expect(text).toContain("10:00 МСК+7\n");
+    expect(text).toContain("на которое вы записаны, переносится.\n");
+  });
+
   it("007 EARS-28: a city stored for the first time is named on its own line and is not called a change", () => {
     const { text } = moved(null, "Владивосток");
     expect(text).toContain("Было: 23 апреля, пятница, 10:00 МСК\n");

@@ -1,4 +1,4 @@
-import { regionNamesOfTimeZone } from "@ds/schemas";
+import { citiesOfRussia, regionNamesOfTimeZone } from "./region-time-zones.js";
 
 // 007 EARS-26 (#2547) — the Russian words a time zone is searched by. The
 // runtime names one place per zone («Москва», «Германия»), so the city or the
@@ -600,19 +600,21 @@ const CITIES_ABROAD: Readonly<Record<string, readonly string[]>> = {
   "America/Louisville": ["Луисвилл"],
 };
 
-const COUNTRIES_OF_ZONE = new Map<string, string[]>();
-for (const [names, zones] of Object.entries(COUNTRY_TIME_ZONES)) {
-  for (const zone of zones) {
-    COUNTRIES_OF_ZONE.set(zone, [
-      ...(COUNTRIES_OF_ZONE.get(zone) ?? []),
-      ...names.split(", "),
-    ]);
-  }
+/** The Russian names of the country of a zone. */
+export function countriesOfTimeZone(timeZone: string): string[] {
+  return Object.entries(COUNTRY_TIME_ZONES).flatMap(([names, zones]) =>
+    zones.includes(timeZone) ? names.split(", ") : [],
+  );
 }
 
-/** The Russian names of the country of a zone. */
-export function countriesOfTimeZone(timeZone: string): readonly string[] {
-  return COUNTRIES_OF_ZONE.get(timeZone) ?? [];
+/** Every city a zone is searched by, with the zone it lives by. */
+export function timeZoneSearchCities(): { city: string; timeZone: string }[] {
+  return [
+    ...citiesOfRussia(),
+    ...Object.entries(CITIES_ABROAD).flatMap(([timeZone, cities]) =>
+      cities.map((city) => ({ city, timeZone })),
+    ),
+  ];
 }
 
 /** The countries, regions and cities that live by a zone; «ё» is also spelled «е». */

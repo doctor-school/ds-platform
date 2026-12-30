@@ -6,6 +6,7 @@ import {
   instantToWallClock,
   MOSCOW_TIME_ZONE,
   shownTimeZoneOf,
+  timeZoneSearchWords,
   wallClockToInstant,
 } from "@ds/schemas";
 import type { EventSettlement } from "../addresses/settlements.repository.js";
@@ -13,7 +14,6 @@ import {
   type EventClassificationField,
   EventClassificationError,
 } from "./event-classification.js";
-import { timeZoneSearchWords } from "./time-zone-search-words.js";
 
 // 007 EARS-26, EARS-28 (#2547) — the city of an event and the zone its start is
 // typed in, as the write commands apply them. Pure rules over what was read: the

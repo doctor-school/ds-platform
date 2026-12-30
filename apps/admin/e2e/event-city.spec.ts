@@ -105,6 +105,24 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       ).toBeVisible();
     }
     await expect(zones.getByRole("option")).toHaveCount(1);
+    // Enter takes the highlighted option, so the place typed in full is first.
+    for (const [query, name] of [
+      ["Омск", "Asia/Omsk"],
+      ["Рим", "Europe/Rome"],
+      ["Порту", "Europe/Lisbon"],
+      ["Томск", "Asia/Tomsk"],
+      ["Сочи", "Europe/Moscow"],
+    ] as const) {
+      await search.fill(query);
+      await expect(zones.getByRole("option").first()).toContainText(
+        `(${name})`,
+      );
+      await search.press("Enter");
+      await expect(zone).toContainText(`(${name})`);
+      await zone.click();
+    }
+    await search.fill("Берлин");
+    await expect(zones.getByRole("option")).toHaveCount(1);
     await evidenceShot(page, "admin-city-zone-search");
     await zones.getByRole("option").click();
     await expect(page.getByTestId("event-moscow-time")).toHaveText(
@@ -285,5 +303,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
     await page.locator("#description").fill("Новое описание");
     await page.getByTestId("submit-event").click();
     await expect.poll(() => sent.length).toBe(1);
+    // The save is answered by this route: let it finish before the page closes.
+    await page.unrouteAll({ behavior: "wait" });
   });
 });

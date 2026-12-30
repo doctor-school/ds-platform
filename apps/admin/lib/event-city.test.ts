@@ -1,4 +1,9 @@
-import type { EventAdminDetail } from "@ds/schemas";
+import { comboboxMatches } from "@ds/design-system/blocks";
+import {
+  type EventAdminDetail,
+  timeZoneSearchCities,
+  timeZoneSearchWords,
+} from "@ds/schemas";
 import { describe, expect, it } from "vitest";
 import {
   cityIsOptional,
@@ -105,6 +110,40 @@ describe("007 EARS-26 — the city in the form and in the request", () => {
       label: "ОАЭ, МСК+1 (Asia/Dubai)",
       keywords: ["Дубай"],
     });
+  });
+
+  it("007 EARS-26: every city of the tables, typed in full, offers its own zone first", () => {
+    const at = new Date("2027-04-23T00:00:00Z");
+    // As the server and the field build the list.
+    const place = (timeZone: string) =>
+      new Intl.DateTimeFormat("ru", { timeZone, timeZoneName: "shortGeneric" })
+        .formatToParts(at)
+        .find((part) => part.type === "timeZoneName")?.value ?? timeZone;
+    const options = Intl.supportedValuesOf("timeZone")
+      .map((timeZone) =>
+        timeZoneOption(
+          {
+            timeZone,
+            place: place(timeZone),
+            searchWords: timeZoneSearchWords(timeZone),
+          },
+          at,
+        ),
+      )
+      .sort((a, b) => a.label.localeCompare(b.label, "ru"));
+    const cities = timeZoneSearchCities();
+    expect(cities.length).toBeGreaterThan(300);
+    // A name that belongs to two zones would be listed here; there is none.
+    const wrong = cities
+      .flatMap(({ city, timeZone }) =>
+        [city, city.replaceAll("ё", "е")].map((typed) => ({
+          typed,
+          timeZone,
+          first: comboboxMatches(options, typed)[0]?.value,
+        })),
+      )
+      .filter(({ timeZone, first }) => first !== timeZone);
+    expect(wrong).toEqual([]);
   });
 
   it("007 EARS-26: a zone is checked again when the typed city is not the one it was chosen or stored for", () => {

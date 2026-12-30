@@ -385,7 +385,7 @@ EARS-1, EARS-2 and EARS-22 read «target specialties» under this amendment. The
 
 **The zone of a typed city (EARS-26).** Until the settlement book is loaded in production, this is the path the staff use.
 
-- **The search.** An option stays short — the place, the difference from Moscow, the IANA name — and is also found by words it does not show: its country; in Russia the regions that live by the zone and their centres; abroad the capitals and the largest cities where a meeting is likely.
+- **The search.** An option stays short — the place, the difference from Moscow, the IANA name — and is also found by words it does not show: its country; in Russia the regions that live by the zone, their centres, their other cities of about 100 000 people and more and the usual places of meetings; abroad the capitals and the largest cities where a meeting is likely. Such a word matches from its start, and the zone of a word typed in full comes first, because Enter takes the first option.
 - **No zone yet.** While an in-person event has a typed city and no zone, the date field does not speak of МСК: it says that the time is read once the zone is chosen.
 - **Another name, the same zone.** A typed name that is not the one the zone was chosen or stored for keeps the zone, because a corrected typo must not cost the choice. The form asks to check it: «Проверьте часовой пояс: он выбран для города «…».», until a zone is chosen again, the name returns, or the event is saved.
 
@@ -408,7 +408,7 @@ EARS-1, EARS-2 and EARS-22 read «target specialties» under this amendment. The
 
 - **Another zone, the same hours.** Choosing a city in another zone keeps the typed local start and the length; the start moves by the difference of the zones, and the end with it. A switch between «Очно» and another format works the same way: the hours stay and are read in the zone of the new format.
 - **The letter.** The reschedule letter depends on one thing: whether the stored start changed (EARS-19). So a city in another zone sends it, because the event now begins at another moment. The letter gives each start with its own label: «23 апреля, 10:00 МСК» and «23 апреля, 10:00 МСК+7».
-- **The city in the letter.** The same date and hour in two zones read as no change at all. So when the city changed, each line also names its city, and the opening sentence says that the time and the city change. When only the time changed, no city is named. A city stored for the first time is named in its own line, and the letter does not call it a change.
+- **The city in the letter.** The same date and hour in two zones read as no change at all. So when the city changed, each line also names its city, and the opening sentence says that the time and the city change. When only the time changed, no city is named. A city stored for the first time is named in its own line, and so is a city the event no longer has, as when it becomes an online or a hybrid one; the letter calls neither a change of city.
 - **No letter** goes out when the start stays the same moment: another city of the same zone, a city filled in together with the hours corrected to the same moment, another end, another length.
 - **The form warns first.** The EARS-19 line about the letter stands under the start as soon as the moment differs from the stored one, whatever changed it.
 

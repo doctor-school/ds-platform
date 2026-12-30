@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { eventTimeZones } from "./event-city.js";
-import { countriesOfTimeZone } from "./time-zone-search-words.js";
+import {
+  countriesOfTimeZone,
+  timeZoneSearchWords,
+} from "./time-zone-search-words.js";
 
-const { items } = eventTimeZones();
-/** The zones an operator is offered for a query, as the form's list filters. */
+const items = Intl.supportedValuesOf("timeZone").map((timeZone) => ({
+  timeZone,
+  searchWords: timeZoneSearchWords(timeZone),
+}));
+/** The zones that have a word with the query in it. */
 function found(query: string): string[] {
   const needle = query.toLocaleLowerCase();
   return items
@@ -20,6 +25,14 @@ describe("007 EARS-26 — the words a time zone is searched by", () => {
     ["Санкт-Петербург", "Europe/Moscow"],
     ["Казань", "Europe/Moscow"],
     ["Хабаровск", "Asia/Vladivostok"],
+    ["Сочи", "Europe/Moscow"],
+    ["Набережные Челны", "Europe/Moscow"],
+    ["Светлогорск", "Europe/Kaliningrad"],
+    ["Тольятти", "Europe/Samara"],
+    ["Сургут", "Asia/Yekaterinburg"],
+    ["Магнитогорск", "Asia/Yekaterinburg"],
+    ["Норильск", "Asia/Krasnoyarsk"],
+    ["Новокузнецк", "Asia/Novokuznetsk"],
     ["Минск", "Europe/Minsk"],
     ["Стамбул", "Europe/Istanbul"],
     ["Берлин", "Europe/Berlin"],

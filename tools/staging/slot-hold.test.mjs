@@ -90,6 +90,11 @@ const SLOT_JOB = job("slot-gate", "completed", "skipped");
 /** The parts of the suite: all in one state, but for the ones named in `over`. */
 const parts = (state, over = {}) =>
   PART_NAMES.map((name) => job(`suite-${name}`, ...(over[name] ?? state)));
+/** The second jobs (#5284): all skipped, but for the ones named in `over`. */
+const again = (over = {}) => [
+  job("converge-again", ...(over.converge ?? ["completed", "skipped"])),
+  ...PART_NAMES.map((name) => job(`suite-${name}-again`, ...(over[name] ?? ["completed", "skipped"]))),
+];
 const SUITE_RUNS = [SLOT_JOB, job("converge"), ...parts(["in_progress", ""])];
 const run = (over) => ({
   databaseId: 44500619750,
@@ -123,7 +128,15 @@ test("5127: every moment of the stage part holds the slot, the ones between its 
       job("converge"),
       ...parts(["completed", "failure"], { [last]: ["in_progress", ""] }),
     ]),
-    [job("converge"), ...parts(["completed"]).slice(1)],
+    [job("converge"), ...parts(["completed"]).slice(1), ...again()],
+    // 5284: a first job that ended green may have found no path; its second decides.
+    [job("converge"), ...parts(["completed"])],
+    [job("converge"), job("converge-again", "in_progress", "")],
+    ...PART_NAMES.map((name) => [
+      job("converge"),
+      ...parts(["completed"]),
+      ...again({ [name]: ["in_progress", ""] }),
+    ]),
   ])
     assert.notEqual(actionsRunHold([run({ jobs })]), null, JSON.stringify(jobs));
 });
@@ -134,7 +147,9 @@ test("5127: a Main candidate run does not hold the slot before its stage part st
     [],
     [ci],
     [ci, { ...ci, name: "images / build (api)" }],
-    [ci, SLOT_JOB, job("converge"), ...parts(["completed"])],
+    [ci, SLOT_JOB, job("converge"), ...parts(["completed"]), ...again()],
+    [ci, SLOT_JOB, job("converge"), ...parts(["completed"]), ...again({ doors: ["completed", "failure"] })],
+    [ci, SLOT_JOB, job("converge"), ...parts(["completed", "skipped"]), ...again({ converge: ["completed", "failure"] })],
     [ci, SLOT_JOB, job("converge"), ...parts(["completed", "failure"])],
     [ci, SLOT_JOB, job("converge", "completed", "failure"), ...parts(["completed", "skipped"])],
     [ci, SLOT_JOB, job("converge", "completed", "cancelled")],

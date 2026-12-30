@@ -1251,14 +1251,16 @@ export const realEffects = {
   boxObservingTests: () => boxObservingTests(),
   readBoxEnv: () => readBoxEnvFile(STAGE_ENV_FILE),
   fetchHealth: async (url, headers) => {
+    let replied = false;
     try {
       const res = await fetch(url, {
         headers,
         signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
       });
+      replied = true;
       return { status: res.status, body: await res.text() };
     } catch (e) {
-      return { status: 0, body: "", error: causeOf(e) };
+      return { status: 0, body: "", lost: !replied && isLostRequest(e), error: causeOf(e) };
     }
   },
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -2029,19 +2031,39 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
 /** No answer, or the edge's own word that the api behind it gave none. */
 export const NO_ANSWER_STATUSES = Object.freeze([0, 502, 503, 504]);
 
+/** No connection, or one that ended before a reply. A bad certificate or URL is not here. */
+const LOST_REQUEST_CODES = new Set([
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EPIPE",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_SOCKET",
+]);
+const isLostRequest = (err) =>
+  err?.name === "TimeoutError" || LOST_REQUEST_CODES.has(err?.cause?.code);
+
 const healthError = (health) => (health.error ? ` (${health.error})` : "");
 
 /**
  * The health read before the tests (#5251). Only a missing answer is asked again, at the
  * pauses of the release pre-flight's reads. `retryingFetch` itself does not fit: it also
- * repeats 429 and 500, which are answers here.
+ * repeats 429 and 500, which are answers here. `unreachable`: not one attempt got a reply,
+ * so another machine may try the part (#5284); one 502 among them is a reply.
  */
 async function readHealth({ effects, url, headers }) {
   const most = RETRY_DELAYS_MS.length + 1;
+  let unreachable = true;
   for (let attempt = 1; ; attempt += 1) {
     const health = await effects.fetchHealth(url, headers);
+    unreachable &&= health.lost === true;
     if (!NO_ANSWER_STATUSES.includes(health.status) || attempt === most)
-      return { health, attempts: attempt };
+      return { health, attempts: attempt, unreachable };
     const pause = RETRY_DELAYS_MS[attempt - 1];
     effects.log(
       `health: ${url} — HTTP ${health.status}${healthError(health)}, attempt ${attempt} of ${most}; again in ${pause / 1000} s`,
@@ -2068,7 +2090,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   const password = env.E2E_HTTP_PASS || requiredOperatorPassword(env);
 
   const healthUrl = slotHealthUrl(slot, baseDomain);
-  const { health, attempts } = await readHealth({
+  const { health, attempts, unreachable } = await readHealth({
     effects,
     url: healthUrl,
     headers: {
@@ -2089,7 +2111,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
       "` first.";
     effects.log(refusal);
     recordVerdict(`${["```text", refusal, "```"].join("\n")}\n`);
-    recordPart({ refusal });
+    recordPart({ refusal, ...(unreachable ? { unreachable } : {}) });
     return exitCodeFor({ preflightOk: false, legs: [] });
   }
 

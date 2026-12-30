@@ -485,6 +485,10 @@ whose changes since the newest green candidate reach neither production nor this
    printing one line per poll: driver state, exit code, release step, release state.
    A converge repeated on the same commit attaches to a unit still running; a finished one
    starts again as a fresh attempt, seed included (#5168).
+   When none of the 4 attempts made a connection, nothing was started on the box: the job
+   ends green with the output `unreachable`, and **`converge-again`** does the same on another
+   machine, once (#5284). A refusal of the box, a refused key or a connection that broke after
+   it was made is red at once, and so is a path lost while the job polls the driver.
 2. **`suite-staff`, `suite-doors`, `suite-content`** (environment `stage`) run the suite in
    parts at the same time (#5178, «The parts of the suite» below). Each checks out the SHA and runs
    `node tools/staging/e2e-stage.mjs main --expect-sha <sha> --part <part>` with `STAGE_BASE_DOMAIN`,
@@ -526,6 +530,17 @@ whose changes since the newest green candidate reach neither production nor this
    (90 min). A part that waited longer, or that `gh run rerun <run-id> --failed` starts alone
    hours later, would outlive the data: it refuses before its first test, with the same command.
 
+   **A machine without a path to the stage (#5284).** Before its checkout each part asks
+   `https://api-main.<base domain>/v1/health` for any HTTP status, without a password: 4
+   attempts, under a minute. No reply in any of them, or later in the health read of
+   `e2e-stage.mjs`, ends the job green with the output `unreachable` and no report, and
+   **`suite-<part>-again`** runs the part on another machine, once. The first job must not be
+   red, because the release gate reads every check-run of the commit; the verdict never takes
+   it for a pass. The slot run has the same jobs (`slot-suite-<part>-again`). They are
+   YAML aliases of the first job's steps, so there is one text. In a healthy run they are
+   listed as skipped. Each job that talks to the box prints one line with its region and
+   the answer: `machine: region westus3; stage: HTTP 401 (attempt 1)`.
+
 3. Always, pass or fail, the report dir is streamed as a tar to
    `upload-report <sha> attempt-<N>-run-<id>-<part>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;
    `reportAttemptKey` / `boxReportDir` in `e2e-stage.mjs`): it lands on the box at
@@ -549,7 +564,8 @@ whose changes since the newest green candidate reach neither production nor this
    and passed. It reads the names and outcomes of the tests from the outputs of the parts and
    judges the key journeys over all of them together. A part that is missing, cancelled, out
    of time or without a report is a failure that names it
-   (`; no verdict of part doors (cancelled)`). The status carries the suite and
+   (`; no verdict of part doors (cancelled)`); one that no machine could run reads
+   `stage unreachable from 2 machines`. The status carries the suite and
    live-tier counts (`412 passed, 3 failed (live/academy/default), 12 skipped`), then
    every red verdict the counts cannot show, read from the run's `status-verdict.json`:
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus

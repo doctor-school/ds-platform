@@ -34,6 +34,14 @@ name: Stage main
 #   unstable-issues — after the verdict, only when a test passed on its second try: opens or
 #              updates one Issue per such test (tools/staging/unstable-issues.mjs).
 #
+# A machine without a path to the box (#5284): GitHub's machines sometimes cannot reach it
+# while it serves everybody else. A `converge` whose ssh made no connection, or a part that
+# got no reply from the edge before its first test, did nothing on the box: it ends green
+# with the output `unreachable`, and its `<job>-again` does the same work on another
+# machine, once. In a healthy run the `-again` jobs are skipped and take no machine. The
+# first job must not be red: the release gate reads every check-run of the commit
+# (tools/deploy/ci-gate.mjs). A second machine without an answer is red.
+#
 # Commit status `stage-suite` on the SHA: pending when the converge starts, then ONE
 # success / failure with counts only, written by `verdict`: success only if every part ran
 # and passed. It is the check the release gate requires; the end
@@ -149,16 +157,24 @@ jobs:
     environment: stage
     # The poll below gives up after 45 min; the job limit only backs it up.
     timeout-minutes: 55
-    outputs:
+    outputs: &converge-outputs
       start-by: ${{ steps.golden.outputs.start-by }}
       repeat: ${{ steps.golden.outputs.repeat }}
-    permissions:
+      unreachable: ${{ steps.start.outputs.unreachable }}
+    permissions: &converge-permissions
       contents: read
       # Unused by the steps (`gh api …/statuses` only); kept because the
       # `workflow-auth` guard requires it on every job that runs `gh`.
       pull-requests: read
       statuses: write
-    steps:
+    steps: &converge-steps
+      - &machine
+        name: The region of this machine
+        run: |
+          # What «Set up job» prints; the runner reads it from this file.
+          region=$(find /home/runner -maxdepth 4 -name .setup_info -exec grep -ohE 'Region: [a-z0-9-]+' {} + 2>/dev/null | head -n 1) || true
+          region=${region#Region: }
+          echo "MACHINE=machine: region ${region:-unknown}" >> "$GITHUB_ENV"
       - name: Check the SHA
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full sha: $SHA"; exit 1; }
@@ -202,6 +218,7 @@ jobs:
           chmod 600 "$dir/key" "$dir/known_hosts"
 
       - name: Start the release driver
+        id: start
         run: |
           # Sent again only while no connection to the box was made, by the rule of the
           # production release (#5242). 4 attempts of 20 s and their pauses: 140 s.
@@ -220,11 +237,21 @@ jobs:
           answer=$({ grep -v "$again" <<<"$out" || true; printf '%s\n' "$err"; } | tr -d '\r')
           first=$(grep -m 1 '^ds-release-driver: ' <<<"$answer" || grep -m 1 . <<<"$answer" || true)
           echo "release: rc=$rc $first"
+          echo "$MACHINE; stage box over ssh: $([ "$rc" -eq 255 ] && echo "${first:-no answer}" || echo answered)"
           case "$rc" in
             0) ;;
             3) echo "::error::release refused: $first"; exit 1 ;;
             255)
               if prod_ssh_never_connected "$err"; then
+                # No session, so the driver was not asked and nothing started: another
+                # machine may try. A refused key or host key is an error of ours.
+                if ! grep -Eq '^(Host key verification failed|[^ ]+: Permission denied )' <<<"$err"; then
+                  echo "unreachable=true" >> "$GITHUB_OUTPUT"
+                  if [[ "$GITHUB_JOB" != *-again ]]; then
+                    echo "::warning::this machine has no path to the stage box, the converge was not started: it starts on another machine"
+                    exit 0
+                  fi
+                fi
                 echo "::error::no connection to the stage box was made in $PROD_SSH_ATTEMPTS attempts, the converge was not started: $first"
               else
                 echo "::error::release failed (rc=255): the connection broke during the call: ${first:-no answer}"
@@ -234,6 +261,7 @@ jobs:
           esac
 
       - name: Poll the driver until it is terminal
+        if: steps.start.outputs.unreachable != 'true'
         run: |
           # 45 min = 180 polls x 15 s: today's operator converge of the `main` slot
           # (pull, migrate, golden reset, health) runs well under 20 min; the rest
@@ -296,9 +324,11 @@ jobs:
       # its own, which would wait for a machine once more. The box is asked up to 4 times,
       # like the poll above: one lost connection is no stale data.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.start.outputs.unreachable != 'true'
         with: { node-version-file: .nvmrc }
       - name: Golden data are fresh
         id: golden
+        if: steps.start.outputs.unreachable != 'true'
         run: |
           for n in 1 2 3 4; do
             json=$(ssh -i "$RUNNER_TEMP/stage-ssh/key" \
@@ -316,8 +346,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GOLDEN: ${{ steps.golden.outcome }}
+          UNREACHABLE: ${{ steps.start.outputs.unreachable }}
         run: |
           why="stage main converge failed — suite not run"
+          [ "$UNREACHABLE" != "true" ] || why="stage unreachable from 2 machines — converge not started, suite not run"
           [ "$GOLDEN" != "failure" ] || why="suite not run: golden data too old or of unknown age"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
             -f state=failure -f context="$STATUS_CONTEXT" \
@@ -328,11 +360,28 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/stage-ssh"
 
+  # The second machine of the converge (#5284). A finished converge would seed again under
+  # the suite, so it starts only when the first job proved that it started nothing.
+  converge-again:
+    needs: converge
+    if: needs.converge.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    environment: stage
+    timeout-minutes: 55
+    outputs: *converge-outputs
+    permissions: *converge-permissions
+    steps: *converge-steps
+
   # One part of the suite; the part is the job's own name after `suite-`. The jobs below it
   # are the same job under another name (tools/ci/stage-workflow.test.mjs holds the names
   # against tools/staging/suite-parts.mjs).
   suite-staff: &suite
-    needs: converge
+    needs: [converge, converge-again]
+    # `!cancelled()`: a skipped `converge-again` would skip the part. One of the two must
+    # have converged; the first also ends green when it could not start.
+    if: >-
+      !cancelled() && (needs.converge-again.result == 'success' ||
+      needs.converge.result == 'success' && needs.converge.outputs.unreachable != 'true')
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
     environment: stage
@@ -341,15 +390,16 @@ jobs:
     # repeats of the leg that plays a video (#4844) end at about 65 min. The second try of a
     # few failed tests (#5158) adds minutes; a part that would need more is cancelled = red.
     timeout-minutes: 75
-    permissions:
+    permissions: &suite-permissions
       contents: read
       # `e2e-stage.mjs` reads the axe-gate Issue's state (`gh issue view`).
       issues: read
       pull-requests: read
-    outputs:
+    outputs: &suite-outputs
       report: ${{ steps.report.outputs.report }}
       refused: ${{ steps.fresh.outputs.refused }}
-    env:
+      unreachable: ${{ steps.path.outputs.unreachable || steps.suite.outputs.unreachable }}
+    env: &suite-env
       CI: "1"
       E2E_PUBLIC_LOG: "1"
       STAGE_BASE_DOMAIN: stage.doctor.school
@@ -359,14 +409,14 @@ jobs:
       # The workers the stage suite runs on. 4 = the config default; re-set it from
       # the peak memory the «Memory» step summary records on the first live runs.
       E2E_WORKERS: "4"
-    steps:
+    steps: &suite-steps
       # A part that waited too long for a machine, or that is re-run alone hours later,
       # would outlive the golden data (tools/staging/golden-age.mjs).
       - name: The golden data outlast this part
         id: fresh
         env:
-          START_BY: ${{ needs.converge.outputs.start-by }}
-          REPEAT: ${{ needs.converge.outputs.repeat }}
+          START_BY: ${{ needs.converge.outputs.start-by || needs.converge-again.outputs.start-by }}
+          REPEAT: ${{ needs.converge.outputs.repeat || needs.converge-again.outputs.repeat }}
         run: |
           [[ "$START_BY" =~ ^[0-9]+$ ]] && [ "$(date +%s)" -le "$START_BY" ] && exit 0
           echo "refused=golden data too old" >> "$GITHUB_OUTPUT"
@@ -376,9 +426,39 @@ jobs:
           exit 1
       - name: Name the part and its report dir
         run: |
-          echo "PART=${GITHUB_JOB#suite-}" >> "$GITHUB_ENV"
+          part=${GITHUB_JOB#suite-}
+          echo "PART=${part%-again}" >> "$GITHUB_ENV"
           echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
+      - *machine
+      # Before the checkout and the install, so that a machine without a path gives up
+      # within a minute. Any HTTP status is an answer: a 401 without the password is the
+      # usual one. What is neither an answer nor a lost request (a bad certificate) is left
+      # to the health read of e2e-stage.mjs, which also catches a path lost later.
+      - &path
+        name: The stage answers this machine
+        id: path
+        run: |
+          url="https://api-main.$STAGE_BASE_DOMAIN/v1/health"
+          for n in 1 2 3 4; do
+            rc=0
+            code=$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 10 "$url") || rc=$?
+            case "$rc" in
+              0) echo "$MACHINE; stage: HTTP $code (attempt $n)"; exit 0 ;;
+              # No address, no connection, no time, an empty reply, a reset.
+              6 | 7 | 28 | 52 | 56) ;;
+              *) echo "$MACHINE; stage: curl error $rc, left to the health read"; exit 0 ;;
+            esac
+            [ "$n" -eq 4 ] || sleep "$((n < 3 ? 2 : 5))"
+          done
+          echo "$MACHINE; stage: no answer in 4 attempts (curl error $rc)"
+          echo "unreachable=true" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_JOB" == *-again ]]; then
+            echo "::error::the stage gives no answer to a second machine either: this part did not run"
+            exit 1
+          fi
+          echo "::warning::this machine has no path to the stage: the part runs on another machine"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.path.outputs.unreachable != 'true'
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -386,17 +466,23 @@ jobs:
           sparse-checkout: .github/actions/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/checkout-tree
+        if: steps.path.outputs.unreachable != 'true'
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.path.outputs.unreachable != 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.path.outputs.unreachable != 'true'
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+        if: steps.path.outputs.unreachable != 'true'
       # `chrome`: Google Chrome for the 024 V-27 lesson-video player — the stage
       # Kinescope project is Widevine-encrypted and Playwright's Chromium has no CDM
       # (`apps/doctor/e2e/learning-video-kinescope-live.spec.ts`, tools/staging/README.md).
       - uses: ./.github/actions/playwright-install
+        if: steps.path.outputs.unreachable != 'true'
         with: { package: "@ds/e2e", browsers: chromium chrome }
 
       - name: Mask the suite secrets
+        if: steps.path.outputs.unreachable != 'true'
         env:
           E2E_HTTP_PASS: ${{ secrets.STAGE_BASIC_AUTH_PASS }}
           E2E_CAPTCHA_TEST_TOKEN: ${{ secrets.E2E_CAPTCHA_TEST_TOKEN }}
@@ -430,6 +516,7 @@ jobs:
           chmod 600 "$dir/key" "$dir/known_hosts"
 
       - name: Stage suite
+        if: steps.path.outputs.unreachable != 'true'
         id: suite
         env:
           E2E_HTTP_PASS: ${{ secrets.STAGE_BASIC_AUTH_PASS }}
@@ -481,6 +568,11 @@ jobs:
             echo "- max RSS of the largest process: $(awk -F': ' '/Maximum resident set size/ {printf "%d MiB", $2/1024}' "$RUNNER_TEMP/time.log")"
             echo "- peak runner memory used (free -m, 5 s samples): $(sort -n "$mem" | tail -n 1) MiB of $(free -m | awk '/^Mem:/ {print $2}') MiB"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          # The health read got no reply in any attempt, so no test ran.
+          if [ "$rc" -eq 2 ] && jq -e '.unreachable == true' "$RUNNER_TEMP/part.json" > /dev/null 2>&1; then
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+            [[ "$GITHUB_JOB" == *-again ]] || { echo "::warning::this machine lost its path to the stage before the first test: the part runs on another machine"; exit 0; }
+          fi
           exit "$rc"
 
       # Test names and outcomes only: a job output of a public repository can be read.
@@ -550,11 +642,54 @@ jobs:
   suite-doors: *suite
   suite-content: *suite
 
+  # The second machine of a part (#5284): the same steps, inputs, limit and freshness check.
+  suite-staff-again:
+    needs: [converge, converge-again, suite-staff]
+    if: "!cancelled() && needs.suite-staff.result == 'success' && needs.suite-staff.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-doors-again:
+    needs: [converge, converge-again, suite-doors]
+    if: "!cancelled() && needs.suite-doors.result == 'success' && needs.suite-doors.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-content-again:
+    needs: [converge, converge-again, suite-content]
+    if: "!cancelled() && needs.suite-content.result == 'success' && needs.suite-content.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+
   # The one writer of the suite's status. `always()`: a part that was cancelled, never got
   # a machine or left no report is a red part here, never a pending status.
   verdict:
-    needs: [converge, suite-staff, suite-doors, suite-content]
-    if: always() && needs.converge.result == 'success'
+    needs:
+      - converge
+      - converge-again
+      - suite-staff
+      - suite-staff-again
+      - suite-doors
+      - suite-doors-again
+      - suite-content
+      - suite-content-again
+    # A converge that failed, on either machine, has written the status itself.
+    if: >-
+      always() && needs.converge.result == 'success' &&
+      (needs.converge.outputs.unreachable != 'true' || needs.converge-again.result != 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -581,13 +716,28 @@ jobs:
         env:
           PART_STAFF: ${{ needs.suite-staff.result }}
           REPORT_STAFF: ${{ needs.suite-staff.outputs.report }}
+          UNREACHABLE_STAFF: ${{ needs.suite-staff.outputs.unreachable }}
+          REFUSED_STAFF: ${{ needs.suite-staff.outputs.refused }}
+          PART_STAFF_AGAIN: ${{ needs.suite-staff-again.result }}
+          REPORT_STAFF_AGAIN: ${{ needs.suite-staff-again.outputs.report }}
+          UNREACHABLE_STAFF_AGAIN: ${{ needs.suite-staff-again.outputs.unreachable }}
+          REFUSED_STAFF_AGAIN: ${{ needs.suite-staff-again.outputs.refused }}
           PART_DOORS: ${{ needs.suite-doors.result }}
           REPORT_DOORS: ${{ needs.suite-doors.outputs.report }}
+          UNREACHABLE_DOORS: ${{ needs.suite-doors.outputs.unreachable }}
+          REFUSED_DOORS: ${{ needs.suite-doors.outputs.refused }}
+          PART_DOORS_AGAIN: ${{ needs.suite-doors-again.result }}
+          REPORT_DOORS_AGAIN: ${{ needs.suite-doors-again.outputs.report }}
+          UNREACHABLE_DOORS_AGAIN: ${{ needs.suite-doors-again.outputs.unreachable }}
+          REFUSED_DOORS_AGAIN: ${{ needs.suite-doors-again.outputs.refused }}
           PART_CONTENT: ${{ needs.suite-content.result }}
           REPORT_CONTENT: ${{ needs.suite-content.outputs.report }}
-          REFUSED_STAFF: ${{ needs.suite-staff.outputs.refused }}
-          REFUSED_DOORS: ${{ needs.suite-doors.outputs.refused }}
+          UNREACHABLE_CONTENT: ${{ needs.suite-content.outputs.unreachable }}
           REFUSED_CONTENT: ${{ needs.suite-content.outputs.refused }}
+          PART_CONTENT_AGAIN: ${{ needs.suite-content-again.result }}
+          REPORT_CONTENT_AGAIN: ${{ needs.suite-content-again.outputs.report }}
+          UNREACHABLE_CONTENT_AGAIN: ${{ needs.suite-content-again.outputs.unreachable }}
+          REFUSED_CONTENT_AGAIN: ${{ needs.suite-content-again.outputs.refused }}
         run: node tools/staging/suite-verdict.mjs --expect-sha "$SHA" --out "$RUNNER_TEMP/verdict.json"
       - name: Commit status — the suite verdict
         if: always()
@@ -730,14 +880,11 @@ jobs:
     runs-on: ubuntu-24.04
     environment: stage-pr
     timeout-minutes: 75
-    permissions:
-      contents: read
-      # `e2e-stage.mjs` reads the axe-gate Issue's state (`gh issue view`).
-      issues: read
-      pull-requests: read
-    outputs:
+    permissions: *suite-permissions
+    outputs: &slot-suite-outputs
       report: ${{ steps.report.outputs.report }}
-    env:
+      unreachable: ${{ steps.path.outputs.unreachable || steps.suite.outputs.unreachable }}
+    env: &slot-suite-env
       SLOT: ${{ inputs.slot }}
       SHA: ${{ inputs.sha }}
       CI: "1"
@@ -745,12 +892,16 @@ jobs:
       STAGE_BASE_DOMAIN: stage.doctor.school
       E2E_HTTP_USER: stage
       E2E_WORKERS: "4"
-    steps:
+    steps: &slot-suite-steps
       - name: Name the part and its report dir
         run: |
-          echo "PART=${GITHUB_JOB#slot-suite-}" >> "$GITHUB_ENV"
+          part=${GITHUB_JOB#slot-suite-}
+          echo "PART=${part%-again}" >> "$GITHUB_ENV"
           echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
+      - *machine
+      - *path
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.path.outputs.unreachable != 'true'
         with:
           ref: ${{ inputs.sha }}
           persist-credentials: false
@@ -758,19 +909,25 @@ jobs:
           sparse-checkout: .github/actions/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/checkout-tree
+        if: steps.path.outputs.unreachable != 'true'
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.path.outputs.unreachable != 'true'
       # No Actions cache in this job, restore or save: the run's cache scope is the PR
       # branch (never main's), and a saved entry would only cost the branch's quota.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.path.outputs.unreachable != 'true'
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile
+        if: steps.path.outputs.unreachable != 'true'
       # `chrome`: Google Chrome for the 024 V-27 lesson-video player — the stage
       # Kinescope project is Widevine-encrypted and Playwright's Chromium has no CDM
       # (`apps/doctor/e2e/learning-video-kinescope-live.spec.ts`, tools/staging/README.md).
       - uses: ./.github/actions/playwright-install
+        if: steps.path.outputs.unreachable != 'true'
         with: { package: "@ds/e2e", browsers: chromium chrome }
 
       - name: Mask the suite secrets
+        if: steps.path.outputs.unreachable != 'true'
         env:
           E2E_HTTP_PASS: ${{ secrets.STAGE_BASIC_AUTH_PASS }}
           E2E_CAPTCHA_TEST_TOKEN: ${{ secrets.E2E_CAPTCHA_TEST_TOKEN }}
@@ -793,6 +950,7 @@ jobs:
       # prints the `--local` command that runs them. `--slot-sha` refuses the run
       # before any scenario when the slot does not serve the dispatched head.
       - name: Stage suite
+        if: steps.path.outputs.unreachable != 'true'
         id: suite
         env:
           E2E_HTTP_PASS: ${{ secrets.STAGE_BASIC_AUTH_PASS }}
@@ -833,6 +991,11 @@ jobs:
           rc=$?
           unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp
           set -e
+          # The health read got no reply in any attempt, so no test ran.
+          if [ "$rc" -eq 2 ] && jq -e '.unreachable == true' "$RUNNER_TEMP/part.json" > /dev/null 2>&1; then
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+            [[ "$GITHUB_JOB" == *-again ]] || { echo "::warning::this machine lost its path to the stage before the first test: the part runs on another machine"; exit 0; }
+          fi
           exit "$rc"
 
       # Test names and outcomes only: a job output of a public repository can be read.
@@ -851,13 +1014,52 @@ jobs:
   slot-suite-doors: *slot-suite
   slot-suite-content: *slot-suite
 
+  # The second machine of a part, as for `main` (#5284).
+  slot-suite-staff-again:
+    needs: [slot-gate, slot-suite-staff]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-staff.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-doors-again:
+    needs: [slot-gate, slot-suite-doors]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-doors.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-content-again:
+    needs: [slot-gate, slot-suite-content]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-content.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+
   # slot-verdict — the branch's code, treated as PR code: no environment, no secret,
   # only `GITHUB_TOKEN` with `pull-requests: write` (+ `contents: read` for its
   # checkout). It renders the comment from the outputs of all parts (data, escaped to
   # plain text) and posts it on PR N. PASS only when every part succeeded; a refused
   # gate or a run that stopped early is a FAIL naming why.
   slot-verdict:
-    needs: [slot-gate, slot-suite-staff, slot-suite-doors, slot-suite-content]
+    needs:
+      - slot-gate
+      - slot-suite-staff
+      - slot-suite-staff-again
+      - slot-suite-doors
+      - slot-suite-doors-again
+      - slot-suite-content
+      - slot-suite-content-again
     if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -884,10 +1086,22 @@ jobs:
           PROJECT: ${{ inputs.project }}
           PART_STAFF: ${{ needs.slot-suite-staff.result }}
           REPORT_STAFF: ${{ needs.slot-suite-staff.outputs.report }}
+          UNREACHABLE_STAFF: ${{ needs.slot-suite-staff.outputs.unreachable }}
+          PART_STAFF_AGAIN: ${{ needs.slot-suite-staff-again.result }}
+          REPORT_STAFF_AGAIN: ${{ needs.slot-suite-staff-again.outputs.report }}
+          UNREACHABLE_STAFF_AGAIN: ${{ needs.slot-suite-staff-again.outputs.unreachable }}
           PART_DOORS: ${{ needs.slot-suite-doors.result }}
           REPORT_DOORS: ${{ needs.slot-suite-doors.outputs.report }}
+          UNREACHABLE_DOORS: ${{ needs.slot-suite-doors.outputs.unreachable }}
+          PART_DOORS_AGAIN: ${{ needs.slot-suite-doors-again.result }}
+          REPORT_DOORS_AGAIN: ${{ needs.slot-suite-doors-again.outputs.report }}
+          UNREACHABLE_DOORS_AGAIN: ${{ needs.slot-suite-doors-again.outputs.unreachable }}
           PART_CONTENT: ${{ needs.slot-suite-content.result }}
           REPORT_CONTENT: ${{ needs.slot-suite-content.outputs.report }}
+          UNREACHABLE_CONTENT: ${{ needs.slot-suite-content.outputs.unreachable }}
+          PART_CONTENT_AGAIN: ${{ needs.slot-suite-content-again.result }}
+          REPORT_CONTENT_AGAIN: ${{ needs.slot-suite-content-again.outputs.report }}
+          UNREACHABLE_CONTENT_AGAIN: ${{ needs.slot-suite-content-again.outputs.unreachable }}
           BRANCH: ${{ github.ref_name }}
         run: |
           if ! [[ "$SLOT" =~ ^pr-[1-9][0-9]{0,9}$ ]]; then
@@ -903,7 +1117,9 @@ jobs:
             const merged = JSON.parse(readFileSync(process.argv[2], "utf8"));
             const results = `${e.PART_STAFF}, ${e.PART_DOORS}, ${e.PART_CONTENT}`;
             const reason = e.GATE_REASON ||
-              (merged.tally ? undefined : suiteStoppedReason({ suiteResult: results, branch: e.BRANCH }));
+              (merged.tally ? undefined
+                : merged.unreachable ? merged.description
+                : suiteStoppedReason({ suiteResult: results, branch: e.BRANCH }));
             writeFileSync(process.argv[1], renderPrVerdictComment({
               runId: e.GITHUB_RUN_ID,
               runUrl: `${e.GITHUB_SERVER_URL}/${e.GITHUB_REPOSITORY}/actions/runs/${e.GITHUB_RUN_ID}`,

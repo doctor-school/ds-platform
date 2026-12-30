@@ -953,7 +953,7 @@ describe("runE2eStage", () => {
 
   describe("the health read before the tests (#5251)", () => {
     const good = { status: 200, body: JSON.stringify({ version: SHA }) };
-    const noAnswer = { status: 0, body: "", error: "fetch failed: ECONNRESET" };
+    const noAnswer = { status: 0, body: "", lost: true, error: "fetch failed: ECONNRESET" };
 
     /** Answers in order, the last one repeats; counts the requests and the pauses. */
     async function run(answers, args = ["main"]) {
@@ -1012,6 +1012,69 @@ describe("runE2eStage", () => {
         assert.deepEqual(r.waits, []);
         assert.equal(r.calls.length, 0);
       });
+
+    /** What the part hands over (#5284): `unreachable` is what starts the second machine. */
+    const handedOver = async (answers, args = ["main", "--expect-sha", SHA]) => {
+      let part;
+      const h = harness({
+        fetchHealth: async () => (answers.length > 1 ? answers.shift() : answers[0]),
+        sleep: async () => {},
+        writeFile: (file, text) => {
+          if (file === "part.json") part = JSON.parse(text);
+        },
+      });
+      const code = await runE2eStage(
+        [...args, "--part", "doors", "--part-result", "part.json"],
+        { env: { STAGE_BASIC_AUTH_PASS: "s3cret", CI: "true" }, effects: h.effects },
+      );
+      return { code, part };
+    };
+
+    it("5284: no answer in any attempt is `unreachable`", async () => {
+      const { code, part } = await handedOver([noAnswer]);
+      assert.equal(code, 2);
+      assert.equal(part.unreachable, true);
+      assert.match(part.refusal, /4 attempts/);
+    });
+
+    for (const [label, answers] of [
+      ["a 401", [{ status: 401, body: "" }]],
+      ["a 404", [{ status: 404, body: "" }]],
+      ["a 500", [{ status: 500, body: "" }]],
+      ["a 502 that stays", [{ status: 502, body: "" }]],
+      ["one 503 among lost requests", [noAnswer, { status: 503, body: "" }, noAnswer]],
+      ["another SHA", [{ status: 200, body: JSON.stringify({ version: "d".repeat(40) }) }]],
+      ["a failure that is not the network's", [{ status: 0, body: "", lost: false, error: "CERT_HAS_EXPIRED" }]],
+    ])
+      it(`5284: ${label} is a refusal, never \`unreachable\``, async () => {
+        const { code, part } = await handedOver(answers);
+        assert.equal(code, 2);
+        assert.equal(part.unreachable, undefined);
+        assert.ok(part.refusal);
+      });
+
+    it("5284: only a request that got no reply counts as lost", async (t) => {
+      const server = createServer((req, res) => {
+        if (req.url === "/hangs-up") return req.socket.destroy();
+        res.writeHead(200);
+        // A reply that breaks off is a reply.
+        res.write("{", () => res.destroy());
+      }).listen(0, "127.0.0.1");
+      t.after(() => server.close().closeAllConnections());
+      await once(server, "listening");
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const lost = async (url) => {
+        const { status, lost } = await realEffects.fetchHealth(url, {});
+        assert.equal(status, 0);
+        return lost;
+      };
+      assert.equal(await lost(`${base}/hangs-up`), true);
+      assert.equal(await lost(`${base}/breaks-off`), false);
+      server.close().closeAllConnections();
+      await once(server, "close");
+      assert.equal(await lost(base), true, "nothing listens");
+      assert.equal(await lost("no-url"), false, "an error of ours");
+    });
 
     it("the real request names the cause of its failure", async () => {
       const server = createServer().listen(0, "127.0.0.1");

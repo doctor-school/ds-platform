@@ -87,7 +87,9 @@ describe("4765: workflows install Playwright browsers through the shared action"
       "public-feed-entry.yml public-feed-entry: @ds/e2e chromium",
       ...PART_NAMES.flatMap((part) => [
         `stage.yml slot-suite-${part}: @ds/e2e chromium chrome`,
+        `stage.yml slot-suite-${part}-again: @ds/e2e chromium chrome`,
         `stage.yml suite-${part}: @ds/e2e chromium chrome`,
+        `stage.yml suite-${part}-again: @ds/e2e chromium chrome`,
       ]),
     ].sort());
   });

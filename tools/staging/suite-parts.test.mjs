@@ -23,7 +23,7 @@ import {
   SUITE_PARTS,
   WHOLE_LEGS,
 } from "./suite-parts.mjs";
-import { mergeParts } from "./suite-verdict.mjs";
+import { mergeParts, partsFromEnv } from "./suite-verdict.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const LEGS = ["suite", "axe/academy", "axe/doctor", ...LIVE_TIERS.map((tier) => tier.name)];
@@ -391,6 +391,87 @@ describe("5178: one verdict over all parts", () => {
       () => encodePartResult({ part: "doors", reports: { suite: slimReport(noise) } }),
       /the result of part doors is \d+ bytes/,
     );
+  });
+
+  describe("5284: a part whose first machine had no path to the stage", () => {
+    const report = (name) => encodePartResult(part(name).data);
+    const env = (over) => ({
+      ...Object.fromEntries(
+        PART_NAMES.flatMap((name) => [
+          [`PART_${name.toUpperCase()}`, "success"],
+          [`REPORT_${name.toUpperCase()}`, report(name)],
+          [`PART_${name.toUpperCase()}_AGAIN`, "skipped"],
+        ]),
+      ),
+      ...over,
+    });
+    const verdict = (over) => mergeParts({ parts: partsFromEnv(env(over)), sha: SHA });
+    const lost = { UNREACHABLE_DOORS: "true", REPORT_DOORS: "" };
+    const red = encodePartResult({
+      ...part("doors").data,
+      legs: [{ name: "suite", ok: false }],
+    });
+
+    it("no second machine was needed", () => assert.equal(verdict({}).ok, true));
+
+    it("the second passed: green, on its report", () => {
+      const merged = verdict({ ...lost, PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: report("doors") });
+      assert.equal(merged.ok, true, merged.description);
+      assert.equal(merged.unreachable, false);
+      const late = encodePartResult({ part: "doors", refusal: "no answer", unreachable: true });
+      assert.equal(
+        verdict({ ...lost, REPORT_DOORS: late, PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: report("doors") }).ok,
+        true,
+      );
+    });
+
+    for (const [label, again, why] of [
+      ["failed", { PART_DOORS_AGAIN: "failure", REPORT_DOORS_AGAIN: red }, /./],
+      ["had no path either", { PART_DOORS_AGAIN: "failure", UNREACHABLE_DOORS_AGAIN: "true" }, /doors \(stage unreachable from 2 machines\)/],
+      ["was cancelled", { PART_DOORS_AGAIN: "cancelled" }, /doors \(cancelled\)/],
+      ["was skipped", { PART_DOORS_AGAIN: "skipped" }, /doors \(not run\)/],
+      ["is missing", { PART_DOORS_AGAIN: "" }, /doors \(not run\)/],
+      ["ended without a report", { PART_DOORS_AGAIN: "success" }, /doors \(no report\)/],
+      ["came too late for the data", { PART_DOORS_AGAIN: "failure", REFUSED_DOORS_AGAIN: "golden data too old" }, /doors \(golden data too old\)/],
+      ["ran another commit", { PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: encodePartResult({ ...part("doors").data, sha: "b".repeat(40) }) }, /doors \(another commit\)/],
+    ])
+      it(`the second ${label}: red, and named`, () => {
+        const merged = verdict({ ...lost, ...again });
+        assert.equal(merged.ok, false);
+        assert.match(merged.description, why);
+      });
+
+    it("a green second job never covers a first one that failed, was cancelled or did run", () => {
+      const again = { PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: report("doors") };
+      for (const first of [
+        { PART_DOORS: "failure", REPORT_DOORS: red },
+        { PART_DOORS: "cancelled", ...lost },
+        { PART_DOORS: "failure", ...lost },
+        { PART_DOORS: "success", REPORT_DOORS: "" },
+      ])
+        assert.equal(verdict({ ...first, ...again }).ok, false, JSON.stringify(first));
+    });
+
+    it("no machine reached the stage for any part: one reason", () => {
+      const merged = verdict(
+        Object.fromEntries(
+          PART_NAMES.flatMap((name) => [
+            [`UNREACHABLE_${name.toUpperCase()}`, "true"],
+            [`REPORT_${name.toUpperCase()}`, ""],
+            [`PART_${name.toUpperCase()}_AGAIN`, "failure"],
+            [`UNREACHABLE_${name.toUpperCase()}_AGAIN`, "true"],
+          ]),
+        ),
+      );
+      assert.equal(merged.ok, false);
+      assert.equal(merged.description, "suite not run: stage unreachable from 2 machines");
+      assert.equal(merged.unreachable, true);
+    });
+
+    it("both jobs of every part skipped is red", () => {
+      const skipped = Object.fromEntries(PART_NAMES.map((name) => [`PART_${name.toUpperCase()}`, "skipped"]));
+      assert.equal(mergeParts({ parts: partsFromEnv(skipped), sha: SHA }).ok, false);
+    });
   });
 
   it("the command reads the parts from its env and writes the file, red without any part", () => {

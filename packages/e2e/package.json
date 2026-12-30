@@ -35,6 +35,7 @@
     "./expert-portrait": "./lib/expert-portrait.ts",
     "./lesson-video": "./lib/lesson-video.ts",
     "./page-ready": "./lib/page-ready.ts",
+    "./keyboard-walk": "./lib/keyboard-walk.ts",
     "./provider-evidence": "./lib/provider-evidence.ts"
   },
   "scripts": {

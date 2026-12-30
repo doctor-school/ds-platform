@@ -737,7 +737,9 @@ environment:
 
 The runner forwards the staff keys only to the admin leg, and the admin's keys alone
 (never the committee member's) to a tier marked `staffAdmin` — `live/doctor/learning`,
-whose interactive-series journey (#4517) and lesson-video journey (#4582) author their courses as the stage agent admin. The specs disable
+whose journeys author their courses and change their rules as the stage agent admin, which
+holds `learning_rules_editor` for that (#4950). `openRulesEditor` of `@ds/e2e/admin-events`
+signs it in once per worker: the account has one code per 30 seconds. The specs disable
 trace, screenshot and video capture. The runner sets
 `PLAYWRIGHT_NO_COPY_PROMPT=1` to keep the MFA form out of Playwright's error-time
 accessibility snapshot.
@@ -766,6 +768,11 @@ published one-lesson course under that school and nothing retires it: one course
 25 s videos per `stage-suite` run on `main` — small beside D15's whole school per run, but
 unbounded: an operator `reset main` re-clones the slot's rows (the courses go), while the
 videos stay in Kinescope.
+
+The five journeys of #4950 leave on slot `main` per run, all under names of their own: 7
+directions, experts, projects and schools, 7 unpublished courses, 6 hidden events and one
+cancelled event, which the listings keep until its start 7 days ahead. An operator
+`reset main` takes them away.
 
 The doctor's player runs in **Google Chrome**, not Playwright's Chromium: the stage
 project's videos are Widevine-encrypted and the bundled Chromium has no CDM (Shaka 6001

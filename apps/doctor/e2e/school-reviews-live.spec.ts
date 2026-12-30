@@ -1,9 +1,8 @@
-import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
+import { openRulesEditor } from "@ds/e2e/admin-events";
 import {
   provisionConfirmedAccount,
   signInPageThroughHost,
 } from "@ds/e2e/host-sign-in";
-import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Page } from "@playwright/test";
 import { requireLiveStandEnv } from "./support/live-stand-env";
 import {
@@ -151,17 +150,7 @@ test.describe("023 — the graduate reviews of a school", () => {
     await expect(published.first()).toBeVisible();
     await expect(guest.locator(REVIEWS)).not.toContainText(RUN);
 
-    const staff = await browser.newContext({
-      baseURL: ADMIN_ORIGIN,
-      viewport: DESKTOP,
-      httpCredentials: standHttpCredentials(),
-    });
-    const admin = await staff.newPage();
-    await signInAsAdmin(admin, {
-      email: process.env.E2E_STAGE_ADMIN_EMAIL ?? "",
-      password: process.env.DS_STAGE_AGENT_ADMIN_PASSWORD ?? "",
-      totpSecret: process.env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET ?? "",
-    });
+    const { page: admin } = await openRulesEditor(browser);
     /** The review in the queue: the longest waiting stand first, so it is on the last page. */
     const inQueue = async (marker: string) => {
       await admin.goto("/learning");
@@ -245,7 +234,7 @@ test.describe("023 — the graduate reviews of a school", () => {
     await page.reload();
     await expect(section.getByText("Не опубликован", { exact: true })).toBeVisible();
 
-    await staff.close();
+    await admin.context().close();
     await guests.close();
     await context.close();
   });

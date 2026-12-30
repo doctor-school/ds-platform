@@ -1585,8 +1585,9 @@ export async function convergeGoldenIdentities({
  * from the session's claims in the same pass, which is also what makes the sign-in
  * survive a `sync` that re-seeds the slot database.
  *
- * The golden admin's staff roles without `learning_rules_editor` (the admin
- * learning-rules spec provisions its own editor); its own username and its own secrets file. The
+ * The golden admin's staff roles, `learning_rules_editor` included: the course journeys
+ * of the slot suite change the rules of a published course as this account (#4950). Its
+ * own username and its own secrets file. The
  * golden `admin` and `doctorMfa` factors belong to the owner's authenticator and are
  * never read, removed or enrolled by this file.
  */
@@ -1594,7 +1595,7 @@ export const STAGE_AGENT_ADMIN = Object.freeze({
   key: "agentAdmin",
   username: "golden.admin.agent@example.test",
   role: "platform_admin",
-  roleKeys: Object.freeze(["doctor_guest", "platform_admin"]),
+  roleKeys: Object.freeze(["doctor_guest", "platform_admin", "learning_rules_editor"]),
   emailVerified: true,
   mfaEnrolled: true,
   idpAccountExpected: true,

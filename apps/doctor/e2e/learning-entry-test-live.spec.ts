@@ -1,10 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
-import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
 import {
-  provisionConfirmedAccount,
-  signInPageThroughHost,
-} from "@ds/e2e/host-sign-in";
+  deleteJourneyAccounts,
+  openRulesEditor,
+  retireRequiredEventsCourse,
+} from "@ds/e2e/admin-events";
+import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -38,14 +40,19 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * `E2E_THEME=dark` runs the same journey in the dark theme.
  *
  * ENV SET (`requireLiveStandEnv`: bare → skip, partial → loud failure):
- * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER, IDP_SERVICE_TOKEN.
+ * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER, and the staff member of
+ * `openRulesEditor` (`@ds/e2e/admin-events`): the stage agent admin on a slot,
+ * an account granted with IDP_SERVICE_TOKEN and IDP_PROJECT_ID on a local stand.
  * Harness: the `learning-path-live.spec.ts` stand (api, doctor host, sign-in
  * host) plus the admin host at `E2E_ADMIN_URL`.
  *   E2E_SHOT_DIR=.github/ui-evidence/4014 pnpm --filter @ds/doctor exec \
  *   playwright test --config=playwright.learning-live.config.ts learning-entry-test
  */
 
-requireLiveStandEnv(["E2E_DOCTOR_URL", "E2E_ADMIN_URL", "MAILPIT_URL", "IDP_ISSUER", "IDP_SERVICE_TOKEN"]);
+requireLiveStandEnv(["E2E_DOCTOR_URL", "E2E_ADMIN_URL", "MAILPIT_URL", "IDP_ISSUER"]);
+
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
@@ -102,6 +109,7 @@ async function evidence(page: Page, name: string) {
   );
   expect(spilled, `${name}: a fact value spills out of its box at the phone width`).toEqual([]);
   await axeClean(page);
+  await expectPhoneKeyboardReach(page, name);
   await shoot(page, `${name}-390`);
   await page.setViewportSize(DESKTOP);
 }
@@ -158,18 +166,36 @@ const ENTRY_QUESTIONS = [
 const VIDEO = { title: "Разбор травмы ПКС у бегуньи", durationMin: 12 };
 
 interface Course {
+  id: string;
   slug: string;
   entryId: string;
   videoId: string;
 }
 
+/** The staff member of the file; its courses are taken off the storefront at the end (a course has no delete). */
+let editor: Page | undefined;
+const courses: Course[] = [];
+const emails: string[] = [];
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  const staff = await openRulesEditor(browser);
+  editor = staff.page;
+  emails.push(...staff.emails);
+});
+test.afterAll(async () => {
+  test.setTimeout(120_000);
+  try {
+    for (const course of courses) await retireRequiredEventsCourse(editor!, course);
+  } finally {
+    await editor?.context().close();
+    await deleteJourneyAccounts(emails);
+  }
+});
+
 /** One published course of one lesson: entry test → video → exit test; the entry test required, counting as asked. */
-async function authorCourse(browser: Browser, counts: boolean): Promise<Course> {
+async function authorCourse(page: Page, counts: boolean): Promise<Course> {
   const run = `${RUN}${counts ? "c" : "n"}`;
   const slug = `entry-${run}`;
-  const admin = await browser.newContext({ baseURL: ADMIN_ORIGIN, viewport: DESKTOP });
-  const page = await admin.newPage();
-  await signInAsAdmin(page);
   const A = "/v1/admin";
   const direction = await ok(api(page, "POST", `${A}/directions`, { title: `Спортивная медицина ${run}` }), "direction");
   const expert = await ok(
@@ -261,17 +287,17 @@ async function authorCourse(browser: Browser, counts: boolean): Promise<Course> 
   await ok(api(page, "POST", `${A}/learning/lessons/${lesson.json.id}/publish`, undefined, read.etag), "lesson publish");
   const c = await ok(api(page, "GET", `${A}/learning/courses/${courseId}`), "course read");
   await ok(api(page, "POST", `${A}/learning/courses/${courseId}/publish`, undefined, c.etag), "course publish");
-  await admin.close();
-  return { slug, entryId: entry.json.id as string, videoId: video.json.id as string };
+  const made = { id: courseId, slug, entryId: entry.json.id as string, videoId: video.json.id as string };
+  courses.push(made);
+  return made;
 }
 
 async function signedInDoctor(browser: Browser, tag: string): Promise<Page> {
   const doctor = { email: `e2e-4014-${tag}-${RUN}@ds.test`, password: `Doc-${RUN}-aA1!` };
-  await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
-  const context = await browser.newContext({ locale: "ru-RU", viewport: DESKTOP });
-  if (DARK) await context.addInitScript(DARK_INIT);
-  const page = await context.newPage();
-  await signInPageThroughHost(page, DOCTOR_URL, doctor);
+  emails.push(doctor.email);
+  const page = await registerSignedInAccount(browser, "doctor", DOCTOR_URL, doctor);
+  if (DARK) await page.context().addInitScript(DARK_INIT);
+  await page.setViewportSize(DESKTOP);
   return page;
 }
 
@@ -296,7 +322,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
 
   test("024 EARS-15/18/19: the other steps wait for the entry test; one that does not count, failed, opens them with a blind result — the score only", async ({ browser }) => {
     test.setTimeout(240_000);
-    const c = await authorCourse(browser, false);
+    const c = await authorCourse(editor!, false);
     const page = await signedInDoctor(browser, "n");
 
     // Reject: the video opened directly shows the reason and the way to the entry test — no player.
@@ -368,11 +394,12 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     await result.getByRole("link", { name: "Перейти к шагу 2 — видео" }).click();
     await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeVisible();
     await expect(page.getByTestId("entry-locked-step")).toHaveCount(0);
+    await page.context().close();
   });
 
   test("EARS-8/18: an entry test that counts names the pass mark; a fail asks for a retake, a retry passes it", async ({ browser }) => {
     test.setTimeout(240_000);
-    const c = await authorCourse(browser, true);
+    const c = await authorCourse(editor!, true);
     const page = await signedInDoctor(browser, "c");
     await page.goto(`${DOCTOR_URL}/courses/${c.slug}/steps/${c.entryId}`);
     const intro = page.getByTestId("entry-test-intro");
@@ -398,5 +425,6 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
       page.getByText("Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с видео.", { exact: true }),
     ).toBeVisible();
     await evidence(page, "entry-result-passed");
+    await page.context().close();
   });
 });

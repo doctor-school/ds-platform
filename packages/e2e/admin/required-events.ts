@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { stageStaff } from "./rules-editor-session";
 
 /**
  * 024 V-36 (#4880) — what the two required-events journeys (the doctor's and
@@ -107,7 +108,11 @@ const PATH_TO: Record<JourneyEventState, readonly string[]> = {
   cancelled: ["publish", "cancel"],
 };
 
-/** An event for doctors, of the seeded «Эфир» kind, brought to `state`. */
+/**
+ * An event for doctors, of the seeded «Эфир» kind, brought to `state`. It is
+ * added to `made` as soon as it exists, so that a lifecycle step that throws
+ * leaves it to {@link retireRequiredEventsCourse}.
+ */
 export async function authorJourneyEvent(
   page: Page,
   input: {
@@ -116,6 +121,7 @@ export async function authorJourneyEvent(
     durationMin?: number;
     state?: JourneyEventState;
   },
+  made: JourneyEvent[],
 ): Promise<JourneyEvent> {
   const kinds = await done<{ data: { id: string; title: string }[] }>(
     page,
@@ -123,7 +129,7 @@ export async function authorJourneyEvent(
     "/v1/admin/event-kinds?pageSize=100",
   );
   const startsAt = Date.now() + (input.startsInMs ?? 7 * DAY_MS);
-  const event = await done<JourneyEvent>(page, "POST", EVENTS, {
+  const { id, slug } = await done<JourneyEvent>(page, "POST", EVENTS, {
     multipart: true,
     body: {
       title: input.title,
@@ -138,8 +144,10 @@ export async function authorJourneyEvent(
       audience: "doctors",
     },
   });
-  await moveJourneyEvent(page, event.id, PATH_TO[input.state ?? "published"]);
-  return { id: event.id, slug: event.slug, title: input.title };
+  const event = { id, slug, title: input.title };
+  made.push(event);
+  await moveJourneyEvent(page, id, PATH_TO[input.state ?? "published"]);
+  return event;
 }
 
 /** Runs the 007 lifecycle commands in turn. */
@@ -157,14 +165,15 @@ export async function moveJourneyEvent(
     );
 }
 
-/** A published copy that stands as the replacement of a cancelled event (007 EARS-23). */
+/** A published copy that stands as the replacement of a cancelled event (007 EARS-23), added to `made` as above. */
 export async function replaceJourneyEvent(
   page: Page,
   cancelled: JourneyEvent,
+  made: JourneyEvent[],
   startsInMs = 9 * DAY_MS,
 ): Promise<JourneyEvent> {
   const { version } = await done(page, "GET", `${EVENTS}/${cancelled.id}`);
-  const copy = await done<JourneyEvent>(
+  const { id, slug } = await done<JourneyEvent>(
     page,
     "POST",
     `${EVENTS}/${cancelled.id}/copy`,
@@ -176,8 +185,10 @@ export async function replaceJourneyEvent(
       },
     },
   );
-  await moveJourneyEvent(page, copy.id, ["publish"]);
-  return { id: copy.id, slug: copy.slug, title: cancelled.title };
+  const copy = { id, slug, title: cancelled.title };
+  made.push(copy);
+  await moveJourneyEvent(page, id, ["publish"]);
+  return copy;
 }
 
 /** The desk's «Присутствовал» of a registered doctor on the event's first day (044 EARS-34). */
@@ -320,33 +331,58 @@ export async function addJourneyLessonEvent(
   });
 }
 
-/** Takes the course and its events off the storefronts: neither has a delete, so both leave by their own lifecycle. */
+/**
+ * Takes the events and the course off the storefronts: neither has a delete, so
+ * both leave by their own lifecycle. The events go first, a live one is on every
+ * doctor's screen; what fails is reported once the rest has been tried.
+ */
 export async function retireRequiredEventsCourse(
   page: Page,
-  course: JourneyCourse | undefined,
-  events: readonly JourneyEvent[],
+  course: { id: string } | undefined,
+  events: readonly JourneyEvent[] = [],
 ): Promise<void> {
+  const errors: unknown[] = [];
+  const attempt = async (step: () => Promise<void>) => {
+    try {
+      await step();
+    } catch (error) {
+      errors.push(error);
+    }
+  };
+  const verbs: Record<string, string[]> = {
+    published: ["open", "close", "hide"],
+    live: ["close", "hide"],
+    ended: ["hide"],
+  };
+  for (const { id } of events)
+    await attempt(async () => {
+      const { state } = await done<{ state: string }>(
+        page,
+        "GET",
+        `${EVENTS}/${id}`,
+      );
+      await moveJourneyEvent(page, id, verbs[state] ?? []);
+    });
   if (course)
-    await command(page, `${LEARNING}/courses/${course.id}`, "unpublish");
-  for (const { id } of events) {
-    const { state } = await done<{ state: string }>(
-      page,
-      "GET",
-      `${EVENTS}/${id}`,
+    await attempt(() =>
+      command(page, `${LEARNING}/courses/${course.id}`, "unpublish"),
     );
-    const verbs: Record<string, string[]> = {
-      published: ["open", "close", "hide"],
-      live: ["close", "hide"],
-      ended: ["hide"],
-    };
-    await moveJourneyEvent(page, id, verbs[state] ?? []);
-  }
+  if (errors.length > 0)
+    throw new AggregateError(
+      errors,
+      `not taken off the storefronts: ${errors.map(String).join("; ")}`,
+    );
 }
 
-/** Deletes the journey's own accounts at the stand's IdP, each found by its exact email. */
+/**
+ * Deletes the journey's own accounts at the stand's IdP, each found by its exact
+ * email. On a slot they stay, as every live journey's do: their names are unique
+ * and the IdP service token never reaches that run.
+ */
 export async function deleteJourneyAccounts(
   emails: readonly string[],
 ): Promise<void> {
+  if (stageStaff()) return;
   const issuer = process.env.IDP_ISSUER!.replace(/\/$/, "");
   const headers = {
     authorization: `Bearer ${process.env.IDP_SERVICE_TOKEN}`,

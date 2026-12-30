@@ -516,65 +516,65 @@ export const LIVE_TIERS = Object.freeze([
         // 024 EARS-34 (#4272): the exit test in the six question formats,
         // authored by staff on the admin host and answered on the doctor host.
         file: "e2e/learning-question-formats-live.spec.ts",
-        slotReason:
-          "the spec grants staff through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
           ...IDP_MAIL,
-          "IDP_SERVICE_TOKEN",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
       {
         // 024 EARS-8/15/18 (#4014): the lesson's entry test, authored by staff
         // on the admin host and taken on the doctor host.
         file: "e2e/learning-entry-test-live.spec.ts",
-        slotReason:
-          "the spec grants staff through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
           ...IDP_MAIL,
-          "IDP_SERVICE_TOKEN",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
       {
         // 024 EARS-20 (#4014): a lesson's test-out, authored by a rules editor
         // on the admin host, failed and passed on the doctor host.
         file: "e2e/learning-test-out-live.spec.ts",
-        slotReason:
-          "the spec grants `learning_rules_editor` through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
           ...IDP_MAIL,
-          "IDP_SERVICE_TOKEN",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
       {
         // 024 EARS-24 (#4012): the rule-change reason, authored by a rules
         // editor on the admin host and read on the doctor host.
         file: "e2e/learning-rule-change-live.spec.ts",
-        slotReason:
-          "the spec grants `learning_rules_editor` through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
           ...IDP_MAIL,
-          "IDP_SERVICE_TOKEN",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
       {
         // 024 V-36 (#4880): a course that waits for its required events, authored
         // by a rules editor on the admin host and read on the doctor host.
         file: "e2e/learning-required-events-live.spec.ts",
-        slotReason:
-          "the spec grants `learning_rules_editor` through the IdP management API, whose service token is kept out of a public repo's Actions env",
         requires: [
           URL_DOCTOR,
           "E2E_ADMIN_URL",
           ...IDP_MAIL,
-          "IDP_SERVICE_TOKEN",
+          "E2E_STAGE_ADMIN_EMAIL",
+          "DS_STAGE_AGENT_ADMIN_PASSWORD",
+          "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         ],
       },
     ],

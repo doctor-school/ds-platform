@@ -82,8 +82,8 @@
       "gap": null
     },
     "D20": {
-      "status": "NONE",
-      "gap": 4950
+      "status": "FULL",
+      "gap": null
     },
     "D21": {
       "status": "FULL",
@@ -94,14 +94,26 @@
       "gap": null
     },
     "D23": {
-      "status": "NONE",
-      "gap": 4950
+      "status": "FULL",
+      "gap": null
     },
     "D24": {
       "status": "FULL",
       "gap": null
     },
     "D25": {
+      "status": "FULL",
+      "gap": null
+    },
+    "D26": {
+      "status": "FULL",
+      "gap": null
+    },
+    "D27": {
+      "status": "FULL",
+      "gap": null
+    },
+    "D28": {
       "status": "FULL",
       "gap": null
     },
@@ -2507,6 +2519,115 @@
         [
           "023 — the graduate reviews of a school",
           "023 EARS-18, EARS-19, EARS-20: a graduate's review is absent until staff publish it, then stands on the school page with the specialty and without the name; a changed one leaves the page and is refused"
+        ]
+      ]
+    },
+    {
+      "rows": ["D20"],
+      "leg": "live/doctor/learning",
+      "file": "learning-required-events-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 V-36 EARS-62, EARS-64, EARS-65: a doctor who passed every lesson waits for the required events; a replacement and a substitute meet them, and the course and its document turn done"
+        ],
+        [
+          "024 V-36 EARS-17, EARS-64: a course names its required events only while it has one, and one that leads to no document waits without a word about it"
+        ]
+      ]
+    },
+    {
+      "rows": ["D23"],
+      "leg": "live/doctor/learning",
+      "file": "learning-test-out-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 EARS-20, EARS-22: a guest who opens the test-out address gets the registration gate that leads back to it, and no question"
+        ],
+        [
+          "024 EARS-20: a failed test-out leaves the path as it was and names the pause"
+        ],
+        [
+          "024 EARS-20: a passed test-out credits the lesson and the one skipped before it, and «Вы здесь» moves on"
+        ]
+      ]
+    },
+    {
+      "rows": ["D26"],
+      "leg": "live/doctor/learning",
+      "file": "learning-path-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 — the doctor's course path and step screens",
+          "EARS-14/15/16/17/18/21/25: a doctor watches, downloads, fails the exit test below the threshold, passes it, and the next lesson opens; a repeat that fails leaves the lesson done"
+        ]
+      ]
+    },
+    {
+      "rows": ["D26"],
+      "leg": "live/doctor/learning",
+      "file": "learning-question-formats-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 EARS-34/19/18, EARS-14 — a doctor answers an exit test of the six question formats wrong, sees every question's result, then passes it; the course whose only lesson staff take back says its lessons will appear"
+        ]
+      ]
+    },
+    {
+      "rows": ["D26"],
+      "leg": "live/doctor/learning",
+      "file": "learning-entry-test-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 EARS-8/15/18 — the lesson's entry test",
+          "024 EARS-15/18/19: the other steps wait for the entry test; one that does not count, failed, opens them with a blind result — the score only"
+        ],
+        [
+          "024 EARS-8/15/18 — the lesson's entry test",
+          "EARS-8/18: an entry test that counts names the pass mark; a fail asks for a retake, a retry passes it"
+        ]
+      ]
+    },
+    {
+      "rows": ["D27"],
+      "leg": "live/doctor/learning",
+      "file": "learning-path-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 — the doctor's course path and step screens",
+          "023 EARS-4/5/8/11: a guest enters from the school screen, opens a course card and reaches its path under the course header"
+        ],
+        [
+          "024 — the doctor's course path and step screens",
+          "023 EARS-8: a guest gated on the school signs in and lands back on the school screen"
+        ],
+        [
+          "024 — the doctor's course path and step screens",
+          "EARS-14/15: a guest sees the path with its states and meets the registration gate on a step"
+        ],
+        [
+          "024 — the doctor's course path and step screens",
+          "EARS-22: a guest gated on a step or the course signs in and lands back on it, not on the feed"
+        ],
+        [
+          "024 — the doctor's course path and step screens",
+          "EARS-22: a guest who registers from a step's gate lands back on that step, open"
+        ]
+      ]
+    },
+    {
+      "rows": ["D28"],
+      "leg": "live/doctor/learning",
+      "file": "learning-rule-change-live.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the doctor sees why, until they pass it again; with repeat switched off a done lesson is only read"
         ]
       ]
     },

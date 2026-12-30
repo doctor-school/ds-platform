@@ -675,13 +675,22 @@ export const { requireLiveStandEnv, requireShortHeartbeat } = liveStandGate({
 });
 ```
 
+## The phone from the keyboard: `@ds/e2e/keyboard-walk` (#4016)
+
+`expectPhoneKeyboardReach(page, name)` checks one state of a page at 390 px: no sideways
+scroll, and the Tab key alone reaches every visible enabled control of `<main>` (or of the
+dialog open over it), each on screen and visibly marked WHILE focused. Call it beside the axe
+scan of that state. Its failing cases are in `apps/doctor/e2e/learning-path-states.spec.ts`.
+
 ## Admin-side writers: `@ds/e2e/admin-events` (#2751)
 
 `admin/` holds what an e2e flow needs to produce admin-side state through the real
 admin screens: `bootstrapAdminSession` (a fresh `platform_admin` granted on the
 stand's IdP; the registrar/committee variants alongside), `signInAsAdmin` (the
 browser login with its TOTP enrollment/challenge, `totp.ts` being the independent
-RFC 6238 generator), the event writers `createPublishedEvent`, `retireEventFromStorefronts`,
+RFC 6238 generator), `openRulesEditor` (the staff member of the 024 course journeys: the
+stage agent admin on a slot, signed in once per worker; a granted new account on a local
+stand), the event writers `createPublishedEvent`, `retireEventFromStorefronts`,
 `openEventLive`, the kind writers `createPublishedEventKind` / `retireEventKind` and the slug read-backs `eventSlugFromDetail` /
 `eventSlugFromRoster`. The admin flow specs consume them, and so does a
 storefront spec that needs an event in a given state — it drives them on the

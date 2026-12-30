@@ -1,19 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import {
-  ADMIN_ORIGIN,
-  bootstrapRulesEditorAccount,
-  signInAsAdmin,
+  deleteJourneyAccounts,
+  openRulesEditor,
+  retireRequiredEventsCourse,
 } from "@ds/e2e/admin-events";
-import {
-  provisionConfirmedAccount,
-  signInPageThroughHost,
-} from "@ds/e2e/host-sign-in";
+import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
+import { waitForClientReady } from "@ds/e2e/page-ready";
 import {
   expect,
   test,
   type Browser,
-  type BrowserContext,
   type Page,
 } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -42,7 +39,10 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *  - the third doctor had passed lesson 2 at 50 % too, so the change reopens
  *    two lessons: lesson 2, locked behind lesson 1, carries its reason in the
  *    summary; once the doctor re-passes lesson 1, lesson 2 opens and keeps the
- *    reason — on its path line and in the summary — until it is passed again.
+ *    reason — on its path line and in the summary — until it is passed again;
+ *  - the editor switches repeat off (EARS-21): the first doctor's done lesson
+ *    stays done, its steps offer «Открыть» in place of «Повторить», and its
+ *    test has no start and no retake.
  *
  * Canvas state `причина = правило изменилось` of `design-source/doctor-course.dc.html`
  * and `design-source/doctor-lesson.dc.html`. Every row is written by the
@@ -50,8 +50,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  * 390 px, axe clean; `E2E_THEME=dark` runs it in the dark theme.
  *
  * Harness: the `learning-path-live.spec.ts` stand (api, doctor host, sign-in
- * host) plus the admin host at `E2E_ADMIN_URL`; IdP service token for the role
- * grant (`IDP_SERVICE_TOKEN`).
+ * host) plus the admin host at `E2E_ADMIN_URL`; the staff member of
+ * `openRulesEditor` (`@ds/e2e/admin-events`): the stage agent admin on a slot,
+ * an account granted with IDP_SERVICE_TOKEN and IDP_PROJECT_ID on a local stand.
  *   pnpm --filter @ds/doctor exec playwright test --config=playwright.learning-live.config.ts learning-rule-change
  */
 
@@ -60,8 +61,10 @@ requireLiveStandEnv([
   "E2E_ADMIN_URL",
   "MAILPIT_URL",
   "IDP_ISSUER",
-  "IDP_SERVICE_TOKEN",
 ]);
+
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({ trace: "off", screenshot: "off", video: "off" });
 
 const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
 const SHOT_DIR = process.env.E2E_SHOT_DIR;
@@ -174,6 +177,26 @@ const twoQuestions = {
   })),
 };
 
+/** The staff member of the file; its course is taken off the storefront at the end (a course has no delete). */
+let editor: Page | undefined;
+let course: { id: string } | undefined;
+const emails: string[] = [];
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  const staff = await openRulesEditor(browser);
+  editor = staff.page;
+  emails.push(...staff.emails);
+});
+test.afterAll(async () => {
+  test.setTimeout(120_000);
+  try {
+    if (editor) await retireRequiredEventsCourse(editor, course);
+  } finally {
+    await editor?.context().close();
+    await deleteJourneyAccounts(emails);
+  }
+});
+
 /** The course of MODULES × LESSONS_PER_MODULE lessons at a 50 % pass mark, published. */
 async function authorCourse(page: Page): Promise<string> {
   const A = "/v1/admin";
@@ -262,15 +285,6 @@ async function authorCourse(page: Page): Promise<string> {
   return courseId;
 }
 
-async function doctorContext(browser: Browser): Promise<BrowserContext> {
-  const context = await browser.newContext({ locale: "ru-RU", viewport: DESKTOP });
-  if (DARK) await context.addInitScript(DARK_INIT);
-  await context.route("https://www.youtube.com/embed/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/html", body: YOUTUBE_FIXTURE }),
-  );
-  return context;
-}
-
 /** Answer the open exit test: the first `right` questions right, the rest wrong. */
 async function takeTest(page: Page, right: number, start = true) {
   // «Повторить тест» starts the next attempt itself; only a fresh test needs «Начать тест».
@@ -289,10 +303,13 @@ const testNode = (page: Page) => page.getByRole("button", { name: /^Урок 1, 
 /** A fresh doctor watches lesson 1's video and passes its test at 50 % on the doctor host. */
 async function doctorPassesAtHalf(browser: Browser, n: number): Promise<Page> {
   const doctor = { email: `e2e-4012-${RUN}-${n}@ds.test`, password: `Doc-${RUN}-${n}-aA1!` };
-  await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
-  const context = await doctorContext(browser);
-  const page = await context.newPage();
-  await signInPageThroughHost(page, DOCTOR_URL, doctor);
+  emails.push(doctor.email);
+  const page = await registerSignedInAccount(browser, "doctor", DOCTOR_URL, doctor);
+  if (DARK) await page.context().addInitScript(DARK_INIT);
+  await page.context().route("https://www.youtube.com/embed/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: YOUTUBE_FIXTURE }),
+  );
+  await page.setViewportSize(DESKTOP);
   await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
   await page.getByRole("link", { name: "Начать курс" }).click();
   await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeEnabled();
@@ -326,12 +343,11 @@ async function expectReasonAlert(scope: ReturnType<Page["getByTestId"]> | Page, 
   await expect(title.locator("xpath=ancestor::*[@role='status'][1]")).toContainText(body);
 }
 
-test("024 EARS-24 — a rule change reopens a finished lesson and the doctor sees why, until they pass it again", async ({ browser }) => {
+test("024 EARS-24, EARS-21 — a rule change reopens a finished lesson and the doctor sees why, until they pass it again; with repeat switched off a done lesson is only read", async ({ browser }) => {
   test.setTimeout(480_000);
-  const admin = await browser.newContext({ baseURL: ADMIN_ORIGIN, viewport: DESKTOP });
-  const editor = await admin.newPage();
-  await signInAsAdmin(editor, await bootstrapRulesEditorAccount(ADMIN_ORIGIN));
-  const courseId = await authorCourse(editor);
+  const staff = editor!;
+  const courseId = await authorCourse(staff);
+  course = { id: courseId };
 
   const doctors: Page[] = [];
   for (let n = 1; n <= DOCTORS; n++) doctors.push(await doctorPassesAtHalf(browser, n));
@@ -342,18 +358,18 @@ test("024 EARS-24 — a rule change reopens a finished lesson and the doctor see
   await expect(third.getByText(/^Пройдено 2 урока из 6/).first()).toBeVisible();
 
   // The editor raises the pass mark 50 → 80 and lets the new rules decide.
-  await editor.goto(`/learning/rules/course/${courseId}`);
-  const threshold = editor.getByTestId("setting-test.threshold");
+  await staff.goto(`/learning/rules/course/${courseId}`);
+  const threshold = staff.getByTestId("setting-test.threshold");
   await expect(threshold).toContainText("50 %");
   await threshold.getByRole("button", { name: "Изменить: Порог теста" }).click();
   await threshold.getByRole("spinbutton", { name: "Порог теста" }).fill("80");
-  await editor.getByRole("button", { name: "Сохранить правила" }).click();
-  const dialog = editor.getByTestId("rule-change-dialog");
+  await staff.getByRole("button", { name: "Сохранить правила" }).click();
+  const dialog = staff.getByTestId("rule-change-dialog");
   await expect(dialog).toContainText(`перестанут быть пройденными: ${DOCTORS}.`);
   await dialog.getByLabel("Потребовать заново").locator("xpath=ancestor::label[1]").click();
   await expect(dialog.getByLabel("Потребовать заново")).toBeChecked();
   await dialog.getByRole("button", { name: "Применить изменение" }).click();
-  await expect(editor.getByTestId("rules-editor").getByText("Правила сохранены.")).toBeVisible();
+  await expect(staff.getByTestId("rules-editor").getByText("Правила сохранены.")).toBeVisible();
 
   // Every doctor: lesson 1 is open again with the reason; the progress leaves it out.
   for (const page of doctors) {
@@ -459,6 +475,41 @@ test("024 EARS-24 — a rule change reopens a finished lesson and the doctor see
   await expect(third.getByText(TITLE)).toHaveCount(0);
   await expect(third.getByText(/^Пройдено 2 урока из 6/).first()).toBeVisible();
 
+  // EARS-21 — repeat is allowed: each done step of the done lesson offers it.
+  await first.goto(`${DOCTOR_URL}/courses/${SLUG}`);
+  const offers = (action: string) =>
+    expect(first.getByTestId("node-summary").getByRole("link")).toHaveText([action]);
+  const videoNode = first.getByRole("button", { name: /^Урок 1, шаг 1\. Серия\. .*Пройден$/ });
+  await videoNode.click();
+  await offers("Повторить");
+  await testNode(first).click();
+  await offers("Повторить");
+  // The editor switches it off: the lesson stays done and is only read.
+  const rules = await ok(api(staff, "GET", `/v1/admin/learning/rules/course/${courseId}`), "course rules");
+  await ok(
+    api(
+      staff,
+      "PUT",
+      `/v1/admin/learning/rules/course/${courseId}`,
+      { values: { ...rules.json.values, "repeat.allowed": false } },
+      rules.etag,
+    ),
+    "repeat off",
+  );
+  await first.goto(`${DOCTOR_URL}/courses/${SLUG}`);
+  await expect(first.getByText(/^Пройдено 1 урок из 6/).first()).toBeVisible();
+  await videoNode.click();
+  await offers("Открыть");
+  await testNode(first).click();
+  await offers("Открыть");
+  await axeClean(first);
+  await shoot(first, "doctor-path-repeat-off-1280");
+  await first.getByTestId("node-summary").getByRole("link", { name: "Открыть" }).click();
+  await expect(first.getByText("Тест сдан: 100 % при пороге 80 %")).toBeVisible();
+  await waitForClientReady(first);
+  await expect(first.getByRole("button", { name: /^(Начать|Повторить) тест$/ })).toHaveCount(0);
+  await axeClean(first);
+  await shoot(first, "step-repeat-off-1280");
+
   for (const page of doctors) await page.context().close();
-  await admin.close();
 });

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
 import { provisionConfirmedAccount, signInPageThroughHost } from "@ds/e2e/host-sign-in";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
 import { settleClientTurn, waitForClientReady } from "@ds/e2e/page-ready";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
@@ -76,6 +77,7 @@ async function state(page: Page, name: string) {
       .exclude('[data-testid="footer-giant"]')
       .analyze();
     expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    if (size === PHONE) await expectPhoneKeyboardReach(page, name);
     if (!SHOT_DIR) continue;
     mkdirSync(SHOT_DIR, { recursive: true });
     await page.screenshot({ path: join(SHOT_DIR, `steps-${name}-${tag}-${DARK ? "dark" : "light"}.png`), fullPage: true });

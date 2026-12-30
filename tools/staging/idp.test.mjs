@@ -1061,7 +1061,8 @@ test("agentAdminCode prints the current code and how long it stays valid", () =>
 
 test("the agent admin is its own account, never one of the golden five", () => {
   assert.equal(STAGE_AGENT_ADMIN.username, "golden.admin.agent@example.test");
-  assert.deepEqual(STAGE_AGENT_ADMIN.roleKeys, ["doctor_guest", "platform_admin"]);
+  // #4950: the course journeys of the slot suite change learning rules as this account.
+  assert.deepEqual(STAGE_AGENT_ADMIN.roleKeys, ["doctor_guest", "platform_admin", "learning_rules_editor"]);
   assert.ok(!GOLDEN_IDP_ACCOUNTS.some((a) => a.username === STAGE_AGENT_ADMIN.username));
   assert.ok(!GOLDEN_IDP_ACCOUNTS.some((a) => a.key === STAGE_AGENT_ADMIN.key));
   assert.equal(AGENT_ADMIN_SECRETS_PATH, "/etc/ds-platform/stage-agent-admin.env");
@@ -1101,7 +1102,7 @@ function agentRoutes({ factorReads, extra = {} }) {
     },
     "POST /management/v1/users/grants/_search": {
       body: {
-        result: [{ id: "g-1", projectId: "p1", roleKeys: ["doctor_guest", "platform_admin"] }],
+        result: [{ id: "g-1", projectId: "p1", roleKeys: [...STAGE_AGENT_ADMIN.roleKeys] }],
       },
     },
     "POST /v2/users/id-agent/password": { body: {} },

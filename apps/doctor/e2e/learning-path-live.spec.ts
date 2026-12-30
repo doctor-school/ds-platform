@@ -6,6 +6,7 @@ import {
   registerOnHostForm,
   signInPageThroughHost,
 } from "@ds/e2e/host-sign-in";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
 import { prepareCaptchaForJourney } from "@ds/e2e/captcha-stub";
 import { signInWithPassword } from "@ds/e2e/sign-in";
 import { mkdirSync } from "node:fs";
@@ -221,6 +222,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
         expect(value).toMatch(/^— /);
       }
       await axeClean(page);
+      if (size === PHONE) await expectPhoneKeyboardReach(page, "guest-path");
       await shoot(page, `guest-path-${tag}`);
     }
     await page.setViewportSize(DESKTOP);
@@ -233,6 +235,10 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(page.getByRole("link", { name: "Зарегистрироваться" })).toHaveAttribute("href", /\/register\?returnTo=%2Fcourses%2F/);
     await axeClean(page);
     await shoot(page, "guest-gate-1280");
+    await page.setViewportSize(PHONE);
+    await axeClean(page);
+    await expectPhoneKeyboardReach(page, "guest-gate");
+    await shoot(page, "guest-gate-390");
   });
 
   test("EARS-22: a guest gated on a step or the course signs in and lands back on it, not on the feed", async ({ browser }) => {
@@ -302,7 +308,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await shoot(page, "academy-courses-not-found");
   });
 
-  test("EARS-14/15/16/17/18: a doctor watches, downloads, fails the exit test below the threshold, passes it, and the next lesson opens", async ({ browser }) => {
+  test("EARS-14/15/16/17/18/21/25: a doctor watches, downloads, fails the exit test below the threshold, passes it, and the next lesson opens; a repeat that fails leaves the lesson done", async ({ browser }) => {
     test.setTimeout(240_000);
     const doctor = { email: newEmail(), password: livePassword() };
     await provisionConfirmedAccount(browser, "doctor", DOCTOR_URL, doctor);
@@ -338,10 +344,12 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await shoot(page, "doctor-path-start-1280");
     await page.setViewportSize(PHONE);
     await axeClean(page);
+    await expectPhoneKeyboardReach(page, "doctor-path-start");
     await shoot(page, "doctor-path-start-390");
     await page.getByRole("button", { name: /Урок 1, шаг 2\./ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await axeClean(page);
+    await expectPhoneKeyboardReach(page, "doctor-path-sheet");
     await shoot(page, "doctor-path-sheet-390");
     await page.keyboard.press("Escape");
     await page.setViewportSize(DESKTOP);
@@ -419,6 +427,11 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(strip.getByRole("link", { name: /Вы здесь$/ })).toHaveCount(1);
     await axeClean(page);
     await shoot(page, "step-download-opened-1280");
+    await page.setViewportSize(PHONE);
+    await axeClean(page);
+    await expectPhoneKeyboardReach(page, "step-download-opened");
+    await shoot(page, "step-download-opened-390");
+    await page.setViewportSize(DESKTOP);
 
     // Exit test: reject below the threshold, then accept.
     await page.getByRole("link", { name: "Дальше" }).click();
@@ -508,9 +521,16 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await expect(star(1)).toBeEnabled();
     await expectRated(5);
     await axeClean(page);
+    await expectPhoneKeyboardReach(page, "step-rating");
     await shoot(page, "step-rating-390");
     await page.setViewportSize(DESKTOP);
 
+    // EARS-21 — the done lesson is repeated from the path: «Повторить» opens its test.
+    await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
+    const doneTest = page.getByRole("button", { name: /^Урок 1, шаг 3\. .*Пройден$/ });
+    await doneTest.click();
+    await page.getByTestId("node-summary").getByRole("link", { name: "Повторить", exact: true }).click();
+    await expect(page.getByText(/^Шаг 3 из 3 · Тест/)).toBeVisible();
     // EARS-23 — a failed retake: its result has no rating, the next visit has it back.
     await page.getByRole("button", { name: "Начать тест" }).click();
     for (let i = 0; i < 2; i++) {
@@ -530,9 +550,9 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await shoot(page, "step-rating-after-retake-390");
     await page.setViewportSize(DESKTOP);
 
-    // The path: lesson 1 done, lesson 2 is «Вы здесь».
+    // The path: lesson 1 done whatever the repeat showed (EARS-21), lesson 2 is «Вы здесь».
     await page.goto(`${DOCTOR_URL}/courses/${SLUG}`);
-    await expect(page.getByRole("button", { name: /Урок 1, шаг 3\. .*Пройден/ })).toBeVisible();
+    await expect(doneTest).toBeVisible();
     await expect(page.getByRole("button", { name: /Урок 2, шаг 1\. .*Вы здесь/ })).toBeVisible();
     await expect(page.getByText("Пройдено 1 урок из 2").first()).toBeVisible();
     await expect(page.getByText("Откроется после предыдущего шага", { exact: true })).toHaveCount(1);
@@ -540,6 +560,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     await shoot(page, "doctor-path-next-lesson-1280");
     await page.setViewportSize(PHONE);
     await axeClean(page);
+    await expectPhoneKeyboardReach(page, "doctor-path-next-lesson");
     await shoot(page, "doctor-path-next-lesson-390");
     await page.getByRole("link", { name: /Продолжить — урок 2/ }).click();
     // On the phone the jump selects the node; its Sheet opens the step.
@@ -550,6 +571,7 @@ test.describe("024 — the doctor's course path and step screens", () => {
     // Hydrated: the action is armed (it ships disabled from the server render).
     await expect(page.getByRole("button", { name: "Смотреть видео" })).toBeEnabled();
     await axeClean(page);
+    await expectPhoneKeyboardReach(page, "step-video");
     await shoot(page, "step-video-390");
     await context.close();
   });

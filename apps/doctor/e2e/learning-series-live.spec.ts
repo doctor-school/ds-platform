@@ -1,11 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { MAIN_LANDMARK_RULES } from "@ds/e2e";
-import { ADMIN_ORIGIN, signInAsAdmin } from "@ds/e2e/admin-events";
+import { openRulesEditor } from "@ds/e2e/admin-events";
 import { provisionConfirmedAccount, signInPageThroughHost } from "@ds/e2e/host-sign-in";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
 import { requireLiveStandEnv } from "./support/live-stand-env";
 import { EXPERT_PORTRAIT_PNG_BASE64 } from "@ds/e2e/expert-portrait";
 
@@ -144,6 +145,7 @@ async function evidence(page: Page, name: string) {
   const spill = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   expect(spill, `${name}: the phone width side-scrolls`).toBe(false);
   await axeClean(page);
+  await expectPhoneKeyboardReach(page, name);
   await shoot(page, `${name}-390`);
   await page.setViewportSize(DESKTOP);
 }
@@ -208,17 +210,7 @@ interface Course {
 
 /** One published course of one lesson: the interactive series → an exit test. */
 async function authorCourse(browser: Browser): Promise<Course> {
-  const admin = await browser.newContext({
-    baseURL: ADMIN_ORIGIN,
-    viewport: DESKTOP,
-    httpCredentials: standHttpCredentials(),
-  });
-  const page = await admin.newPage();
-  await signInAsAdmin(page, {
-    email: process.env.E2E_STAGE_ADMIN_EMAIL ?? "",
-    password: process.env.DS_STAGE_AGENT_ADMIN_PASSWORD ?? "",
-    totpSecret: process.env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET ?? "",
-  });
+  const { page } = await openRulesEditor(browser);
   const A = "/v1/admin";
   const direction = await ok(api(page, "POST", `${A}/directions`, { title: `Спортивная медицина ${RUN}` }), "direction");
   const person = async (familyName: string, givenName: string, patronymic: string) => {
@@ -317,7 +309,7 @@ async function authorCourse(browser: Browser): Promise<Course> {
   await ok(api(page, "POST", `${A}/learning/lessons/${lesson.json.id}/publish`, undefined, read.etag), "lesson publish");
   const c = await ok(api(page, "GET", `${A}/learning/courses/${courseId}`), "course read");
   await ok(api(page, "POST", `${A}/learning/courses/${courseId}/publish`, undefined, c.etag), "course publish");
-  await admin.close();
+  await page.context().close();
   return { slug, seriesId: series.json.id as string, names: [a.name, b.name] };
 }
 

@@ -392,10 +392,12 @@ by both storefronts). A free-text reason is a finding.
 The runner builds `@ds/e2e`'s workspace dependencies before BDD generation, so a clean
 worktree needs no hand-built `packages/db/dist` or `packages/legal-content/dist` artifact.
 
-**It never raises a slot.** A converged slot is the PRECONDITION: the command makes one
-`/v1/health` read of `api-<slot>.<base domain>` and **exits 2** naming that URL when it
-does not answer — a suite pointed at a half-raised slot reports topology as product
-regressions. Raise the slot with `pnpm stage:slot up <slot> --ref <sha>` first.
+**It never raises a slot.** A converged slot is the PRECONDITION: the command reads
+`/v1/health` of `api-<slot>.<base domain>` and **exits 2** naming that URL when it does not
+serve — a suite pointed at a half-raised slot reports topology as product regressions. No
+answer, or a 502, 503 or 504 of the edge, is asked again: 4 attempts within about a minute,
+and the refusal names the cause and the number of attempts (#5251). Every other answer (a
+401, a 404, another SHA) decides at once. Raise the slot with `pnpm stage:slot up <slot> --ref <sha>` first.
 
 ### Storefront sign-in entry unavailability (#4128)
 

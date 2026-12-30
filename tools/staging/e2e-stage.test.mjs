@@ -8,12 +8,15 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ATTEMPT_TIMEOUT_MS } from "../deploy/lib/retrying-fetch.mjs";
 import {
   assertShellInert,
   axeDecision,
@@ -727,6 +730,7 @@ function harness(overrides = {}) {
     issueState: () => "OPEN",
     log: (line) => lines.push(line),
     now: () => new Date("2026-09-14T10:11:12Z"),
+    sleep: async () => {},
     ...FREE_SLOT_HOLD,
     ...overrides,
   };
@@ -945,6 +949,80 @@ describe("runE2eStage", () => {
         l.includes("https://api-main.stage.doctor.school/v1/health"),
       ),
     );
+  });
+
+  describe("the health read before the tests (#5251)", () => {
+    const good = { status: 200, body: JSON.stringify({ version: SHA }) };
+    const noAnswer = { status: 0, body: "", error: "fetch failed: ECONNRESET" };
+
+    /** Answers in order, the last one repeats; counts the requests and the pauses. */
+    async function run(answers, args = ["main"]) {
+      const waits = [];
+      let requests = 0;
+      const h = harness({
+        fetchHealth: async () => answers[Math.min(requests++, answers.length - 1)],
+        sleep: async (ms) => waits.push(ms),
+      });
+      const code = await runE2eStage(args, {
+        env: { STAGE_BASIC_AUTH_PASS: "s3cret", CI: "true" },
+        effects: h.effects,
+      });
+      return { ...h, code, waits, requests, out: h.lines.join("\n") };
+    }
+
+    for (const first of [
+      noAnswer,
+      { status: 502, body: "" },
+      { status: 503, body: "" },
+      { status: 504, body: "" },
+    ])
+      it(`HTTP ${first.status} and then a good answer: the tests run`, async () => {
+        const r = await run([first, good]);
+        assert.equal(r.code, 0);
+        assert.equal(r.requests, 2);
+        assert.equal(r.waits.length, 1);
+        assert.ok(r.calls.length > 0, "the suite ran");
+        assert.match(r.out, new RegExp(`HTTP ${first.status}.*attempt 1 of 4`));
+        if (first.error) assert.match(r.out, /ECONNRESET/);
+      });
+
+    it("a slot that never answers is refused with the reason and the number of attempts, in about a minute", async () => {
+      const r = await run([noAnswer]);
+      assert.equal(r.code, 2);
+      assert.equal(r.calls.length, 0);
+      assert.equal(r.requests, 4);
+      assert.match(r.lines.at(-1), /refuses: .*HTTP 0 \(fetch failed: ECONNRESET\), 4 attempts\./);
+      const pauses = r.waits.reduce((sum, ms) => sum + ms, 0);
+      const total = pauses + r.requests * ATTEMPT_TIMEOUT_MS;
+      assert.ok(total >= 45_000 && total <= 65_000, `${total} ms in all`);
+    });
+
+    for (const [label, answer, args] of [
+      ["401", { status: 401, body: "" }],
+      ["404", { status: 404, body: "" }],
+      ["500", { status: 500, body: "" }],
+      ["a body without a SHA", { status: 200, body: "{}" }],
+      ["another SHA", { status: 200, body: JSON.stringify({ version: "d".repeat(40) }) }, ["main", "--expect-sha", SHA]],
+      ["another SHA than the PR head", { status: 200, body: JSON.stringify({ version: "d".repeat(40) }) }, ["pr-7", "--local", "--slot-sha", SHA]],
+    ])
+      it(`${label} is refused after one request`, async () => {
+        const r = await run([answer, good], args);
+        assert.equal(r.code, 2);
+        assert.equal(r.requests, 1);
+        assert.deepEqual(r.waits, []);
+        assert.equal(r.calls.length, 0);
+      });
+
+    it("the real request names the cause of its failure", async () => {
+      const server = createServer().listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const { port } = server.address();
+      server.close();
+      await once(server, "close");
+      const health = await realEffects.fetchHealth(`http://127.0.0.1:${port}/v1/health`, {});
+      assert.equal(health.status, 0);
+      assert.match(health.error, /ECONNREFUSED/);
+    });
   });
 
   it("skips the axe leg while #1692 is open and still runs the suite", async () => {

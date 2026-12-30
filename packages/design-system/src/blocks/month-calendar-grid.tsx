@@ -124,60 +124,29 @@ function LiveDot() {
 const NBSP = "\u00a0";
 
 /**
- * The pill's visible run, `time zone · title`. The first letters of the title
- * must stand on a line the clamp shows, at the narrowest pill too (the grid's
- * `min-w`), so each part of the run is tied to the next one exactly where it
- * could otherwise break away and push the title down. A no-break space ties;
- * a tied word that does not fit its line is split there by `break-words`.
- *
- * - No zone (in person), or «МСК» with nothing before the time: line 1 holds
- *   `time zone ·`, so the run is plain text.
- * - A pin or the live dot narrows line 1, and a zone of five characters
- *   («МСК+7») fills it: «·» is tied to the title.
- * - Where the zone itself can wrap — a difference beside a pin or the dot,
- *   «МСК» beside both — it is tied to the title as well.
- * - A cancelled pill and a zone of six characters or more («МСК−10»,
- *   «МСК+2:30») have a line more ({@link pillLines}), so only «·» is tied: such a
- *   zone leaves its line no room for the title, and how much is left of it
- *   differs between browser versions.
- *
- * The label itself never breaks: neither «+» nor the minus sign U+2212 opens a
- * line break, as a hyphen would.
+ * The pill's visible run, `time zone · title` (004 EARS-24). A no-break space
+ * keeps «·» with the title where a zone label stands before it, so the dot never
+ * opens a line alone. The label itself never breaks: neither «+» nor the minus
+ * sign U+2212 opens a line break, as a hyphen would.
  */
-function pillRun({
-  time,
-  title,
-  live,
-  cancelled,
-  format,
-  formatLabel,
-}: MonthGridPill) {
-  const pin = format && formatLabel && format !== "online";
-  const [, zone = ""] = time.split(" ");
-  const longZone = zone.length > "МСК".length;
-  if (zone === "" || (!longZone && !pin)) return `${time} · ${title}`;
-  if (cancelled || fillsLine(zone)) return `${time} ·${NBSP}${title}`;
-  const zoneCanWrap = longZone ? Boolean(pin) || live === true : live === true;
-  return `${time}${zoneCanWrap ? NBSP : " "}·${NBSP}${title}`;
+function pillRun({ time, title }: MonthGridPill): string {
+  return `${time} ·${hasZone(time) ? NBSP : " "}${title}`;
 }
 
-/** «МСК−10», «МСК+2:30» — a zone that takes a line of a narrow pill by itself. */
-function fillsLine(zone: string): boolean {
-  return zone.length > "МСК+7".length;
+/** An in-person pill gives the time alone; any other one adds the zone label. */
+function hasZone(time: string): boolean {
+  return time.includes(" ");
 }
 
 /**
- * The most lines the pill shows: two, plus one for a zone that fills a line by
- * itself, plus the ones the word «Отменено» before the title takes — so the
- * title is readable in every cell, not only its marks. A shorter run takes
- * fewer.
+ * The most lines the pill shows: two, one more for a zone label and one more for
+ * the word «Отменено» before the title. How much of the run a line holds differs
+ * between browsers, so the title is given a line for each part that may stand
+ * before it instead of being fitted beside them. A shorter run takes fewer.
  */
 function pillLines({ time, cancelled }: MonthGridPill): string {
-  const [, zone = ""] = time.split(" ");
-  if (cancelled) {
-    return zone.length > "МСК".length ? "line-clamp-4" : "line-clamp-3";
-  }
-  return fillsLine(zone) ? "line-clamp-3" : "line-clamp-2";
+  if (hasZone(time)) return cancelled ? "line-clamp-4" : "line-clamp-3";
+  return cancelled ? "line-clamp-3" : "line-clamp-2";
 }
 
 function LegendSwatch({ className }: { className?: string }) {
@@ -278,7 +247,7 @@ const MonthCalendarGrid = React.forwardRef<
                         )}
                       >
                         {/* Canvas `clamp2`: the pill's whole inline run clamps at
-                          two lines ({@link pillLines}) inside an inner span (the `<a>` keeps its
+                          two to four lines ({@link pillLines}) inside an inner span (the `<a>` keeps its
                           padding/bg); the live dot + sr-only label stay IN the
                           run so wrapped text flows around the glyph. */}
                         <span className={cn(pillLines(pill), "break-words")}>

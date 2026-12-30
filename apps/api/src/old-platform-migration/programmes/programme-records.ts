@@ -1,4 +1,3 @@
-import { UpdateEventRequestSchema } from "@ds/schemas";
 import type pg from "pg";
 
 import {
@@ -11,6 +10,7 @@ import {
   type BubbleExport,
 } from "../cleansing/source-dates.js";
 import { emailKey, whitespace } from "../cleansing/value-rules.js";
+import { isCarriedEvent } from "../events/event-records.js";
 import { addressesIn } from "../files/old-files.js";
 import { ImportRefusal } from "../import-run.js";
 import { bubbleUserFinder } from "../people/source-records.js";
@@ -364,11 +364,7 @@ export function buildProgrammes(raw: RawProgrammes): OldProgrammes {
         const mirror = events.mirrorOf(r);
         return {
           ...fromBubble("events", r, eventZone),
-          expected:
-            UpdateEventRequestSchema.shape.title.safeParse(
-              whitespace(cell(r, "title")).result,
-            ).success &&
-            parseBubbleDate(cell(r, "start_date"), eventZone) !== null,
+          expected: isCarriedEvent(r, eventZone),
           ...own,
           people:
             own.people.length > 0

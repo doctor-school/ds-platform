@@ -17,6 +17,7 @@ export * from "./specialties.js";
 export * from "./doctor-specialties.js";
 export * from "./event-role-grants.js";
 export * from "./registration-attendance.js";
+export * from "./participation-outcomes.js";
 export * from "./congress-submission-settings.js";
 export * from "./congress-submissions.js";
 export * from "./sign-in-host-records.js";

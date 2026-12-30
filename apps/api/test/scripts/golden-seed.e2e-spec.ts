@@ -142,6 +142,11 @@ describe("golden seed re-pinning (#2262)", () => {
           },
           {
             conname:
+              "participation_outcomes_registration_id_registrations_id_fk",
+            confdeltype: "r",
+          },
+          {
+            conname:
               "registration_attendance_registration_id_registrations_id_fk",
             confdeltype: "r",
           },

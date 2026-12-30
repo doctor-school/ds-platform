@@ -4,7 +4,7 @@ Issue #4612, PR 2 of 3. The events of the old Doctor.School platform → `events
 
 Run `old-platform:cleanse` and `old-platform:projects` before it: the run refuses while an old partner or project with a title is not carried, or no old specialty is matched. One transaction reads, plans and writes everything: a run is whole or leaves nothing. If an editor changes a row the run writes, the run fails with a serialization error and is run again. The same input a second time writes nothing.
 
-Not here: speakers, the programme and its files, photos and posters (`../programmes/`, run after this one), registrations (#4491), НМО values.
+Not here: speakers, the programme and its files, photos and posters (`../programmes/`, run after this one), registrations (`../registrations/`), НМО values.
 
 ## Files
 

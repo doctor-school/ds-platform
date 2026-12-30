@@ -47,6 +47,7 @@ import {
   congressSubmissionSettings,
 } from "../../schema/congress-submission-settings.js";
 import { congressSubmissions } from "../../schema/congress-submissions.js";
+import { participationOutcomes } from "../../schema/participation-outcomes.js";
 import { registrationAttendance } from "../../schema/registration-attendance.js";
 import { registrations } from "../../schema/registrations.js";
 import {
@@ -550,6 +551,12 @@ export function buildGoldenSeedPlan(
         {
           name: "registration_attendance",
           table: registrationAttendance,
+          parentKey: "registrationId",
+        },
+        // ADR-0016 design §2.19 (#4491): the seed writes no outcome yet.
+        {
+          name: "participation_outcomes",
+          table: participationOutcomes,
           parentKey: "registrationId",
         },
         {

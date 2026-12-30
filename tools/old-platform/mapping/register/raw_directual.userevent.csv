@@ -2,12 +2,12 @@ raw_column,decision,target,rule,reason
 id,map,migration_crosswalk.source_id,"the 1500 Directual-only rows: as is; source_system Directual, source_entity userevent, target_table registrations, target_id = the new uuid; mirrored rows: equals Bubble user_events.unique id of the same row, whose crosswalk row carries it",ADR-0016 design §2.20; owner 2026-12-08 (#4544 comment 7502402219)
 end_date,park,,,mirror of raw_bubble.user_events.end_date (same row id; Bubble is the system of record and wins)
 event,map,registrations.event_id,"fallback for Directual-only rows and for mirrored rows whose Bubble event is empty: through migration_crosswalk (Bubble events.unique id, else raw_directual.event.id -> events.id); 368 rows (2 of them Directual-only) resolve through 43 events of raw_directual.event that Bubble deleted, 8 of which repeat a Bubble event and share its DS row",
-offlinePresence,model-change,participation_outcomes.attended,fallback for Directual-only rows: boolean text; the rule of raw_bubble.user_events.offlinePresence,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
+offlinePresence,map,participation_outcomes.attended,fallback for Directual-only rows: boolean text; the rule of raw_bubble.user_events.offlinePresence,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
 postponed,park,,,mirror of raw_bubble.user_events.postponed (same row id; Bubble is the system of record and wins)
 start_date,park,,,mirror of raw_bubble.user_events.start_date (same row id; Bubble is the system of record and wins)
-time,model-change,participation_outcomes.minutes,fallback for Directual-only rows: integer minutes; basis = migrated; never recomputed or topped up; no 025 points accrue for old events,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
-user,map,registrations.user_id,fallback for Directual-only rows: person lookup through migration_crosswalk (Directual WebUser id -> users.id; people domain #4455),
+time,map,participation_outcomes.minutes,fallback for Directual-only rows: integer minutes; basis = migrated; never recomputed or topped up; no 025 points accrue for old events,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
+user,map,registrations.user_id,fallback for Directual-only rows: through migration_crosswalk (Directual WebUser id -> users.id),
 presences,park,,,mirror of raw_bubble.user_events.присутствия (same row id; Bubble is the system of record and wins)
-status,model-change,participation_outcomes.completed,fallback for Directual-only rows: the map of raw_bubble.user_events.статус; basis = migrated; never recomputed or topped up; no 025 points accrue for old events,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
-@dateCreated,map,registrations.registered_at,fallback for Directual-only rows (mirrored rows carry the 2024-05 sync time); Directual date text -> timestamptz (UTC),
+status,map,participation_outcomes.completed,fallback for Directual-only rows: the map of raw_bubble.user_events.статус; basis = migrated; never recomputed or topped up; no 025 points accrue for old events,ADR-0016 design §2.19; owner 2026-12-08 (#4544 comment 7505398142)
+@dateCreated,map,registrations.registered_at,"fallback for Directual-only rows (mirrored rows carry the 2024-05 sync time); Directual date text -> timestamptz (UTC); the instant in a Bubble id wins when it is earlier, because the date can be that of the sync here too",
 @dateChanged,park,,,technical change time of the Directual row; no product reader

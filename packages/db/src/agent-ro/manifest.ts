@@ -250,6 +250,16 @@ export const AGENT_RO_VIEWS = {
     day: "timestamp",
     present: "boolean",
   },
+  participation_outcomes: {
+    id: "internal-id",
+    registration_id: "internal-id",
+    attended: "boolean",
+    minutes: "number",
+    completed: "boolean",
+    basis: "enum",
+    rule_version: "number",
+    computed_at: "timestamp",
+  },
   presence_beats: {
     id: "internal-id",
     user_id: "internal-id",
@@ -1216,6 +1226,16 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     registration_id: "internal-id",
     day: "timestamp",
     present: "boolean",
+  },
+  participation_outcomes: {
+    id: "internal-id",
+    registration_id: "internal-id",
+    attended: "boolean",
+    minutes: "number",
+    completed: "boolean",
+    basis: "enum",
+    rule_version: "number",
+    computed_at: "timestamp",
   },
   presence_beats: {
     id: "internal-id",

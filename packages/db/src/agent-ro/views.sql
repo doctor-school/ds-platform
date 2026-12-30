@@ -191,6 +191,15 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, registration_id, attended, minutes, completed, basis, rule_version, computed_at) ON public.participation_outcomes TO agent_ro_owner;
+  CREATE VIEW agent_ro.participation_outcomes AS
+    SELECT id, registration_id, attended, minutes, completed, basis, rule_version, computed_at
+    FROM public.participation_outcomes;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.participation_outcomes is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, user_id, event_id, beat_at) ON public.presence_beats TO agent_ro_owner;
   CREATE VIEW agent_ro.presence_beats AS
     SELECT id, user_id, event_id, beat_at

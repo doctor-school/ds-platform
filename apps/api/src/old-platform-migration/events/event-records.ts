@@ -15,6 +15,7 @@ import {
   parseBubbleDate,
   parseDirectualDate,
   parseIsoDate,
+  type BubbleExport,
 } from "../cleansing/source-dates.js";
 import { comparisonKey, whitespace } from "../cleansing/value-rules.js";
 import { ImportRefusal } from "../import-run.js";
@@ -338,6 +339,12 @@ const kinds = closedList<OldKind>(
   ]),
   (text) => comparisonKey(whitespace(text).result).value,
 );
+
+/** The events import carries every such row of Bubble. */
+export const isCarriedEvent = (r: RawCells, zone: BubbleExport) =>
+  UpdateEventRequestSchema.shape.title.safeParse(
+    whitespace(cell(r, "title")).result,
+  ).success && parseBubbleDate(cell(r, "start_date"), zone) !== null;
 
 /** The raw rows → cleansed records. Pure. */
 export function buildEvents(

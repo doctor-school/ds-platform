@@ -1,8 +1,14 @@
 import type pg from "pg";
 
+const RAW_SCHEMAS = ["bubble", "directual", "supabase"] as const;
+/** `supabase` holds the presence log alone. */
+export type RawSchema = (typeof RAW_SCHEMAS)[number];
+
 /** The raw layer of the old platform: which columns of which table a transform reads. */
-export interface RawTable {
-  readonly schema: "bubble" | "directual";
+export interface RawTable<
+  Schema extends RawSchema = Exclude<RawSchema, "supabase">,
+> {
+  readonly schema: Schema;
   readonly table: string;
   readonly columns: readonly string[];
   /** Top-level fields read out of a column of JSON text, as the cell `<column>.<field>`. */
@@ -19,20 +25,20 @@ const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
 const literal = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 /** `<prefix><schema>.<table>`, quoted. */
-export const rawTableName = (prefix: string, t: RawTable) =>
+export const rawTableName = (prefix: string, t: RawTable<RawSchema>) =>
   `${ident(prefix + t.schema)}.${ident(t.table)}`;
 
 /** The columns of `tables` the raw layer does not hold, as `raw_<schema>.<table>.<column>`. */
 export async function missingRawColumns(
   client: pg.ClientBase,
   prefix: string,
-  tables: readonly RawTable[],
+  tables: readonly RawTable<RawSchema>[],
 ): Promise<string[]> {
   const { rows } = await client.query<{ s: string; t: string; c: string }>(
     `SELECT table_schema AS s, table_name AS t, column_name AS c
        FROM information_schema.columns
       WHERE table_schema = ANY($1::text[])`,
-    [[`${prefix}bubble`, `${prefix}directual`]],
+    [RAW_SCHEMAS.map((s) => prefix + s)],
   );
   const present = new Set(rows.map((r) => `${r.s}.${r.t}.${r.c}`));
   return tables.flatMap((t) =>

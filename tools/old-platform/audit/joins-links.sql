@@ -102,6 +102,8 @@ r as materialized (
   union all select 'programms', "unique id" from raw_bubble.programms
   union all select 'program', id from raw_directual.program
   union all select 'eventprogramfiles', "unique id" from raw_bubble.eventprogramfiles
+  union all select 'user_events', "unique id" from raw_bubble.user_events
+  union all select 'userevent', id from raw_directual.userevent
 )
 select 'I1.9 crosswalk row whose source record is not in raw: ' || ent, count(*) filter (where r.sid is null), '0'
 from cw left join r using (ent, sid)
@@ -392,6 +394,136 @@ select 'I1.49 first programme file whose key the old column does not hold', coun
 from (select distinct on (event_id) event_id, file_id from event_programme_files order by event_id, position) l
 join files f on f.id = l.file_id join events e on e.id = l.event_id
 where e.program_pdf_ref is distinct from f.storage_key;
+
+-- The old registrations and their outcomes.
+with cw as materialized (
+  select source_system::text sys, source_entity ent, source_id sid, target_table tt, target_id tid
+  from migration_crosswalk
+  where target_table in ('users', 'events', 'registrations')
+),
+-- Raw rows as the import reads them: a row Bubble has is Bubble's, and Directual fills its empty event.
+r as materialized (
+  select 'bubble' sys, 'user_events' ent, b."unique id" sid, coalesce(nullif(btrim(b.event), ''), btrim(d.event)) event,
+    coalesce(nullif(btrim(b."user"), ''), btrim(b."emailUser")) person, btrim(b."статус") status, lower(btrim(b."offlinePresence")) hall,
+    btrim(b.time) minutes
+  from raw_bubble.user_events b left join raw_directual.userevent d on d.id = b."unique id"
+  union all
+  select 'directual', 'userevent', id, btrim(event), btrim("user"), btrim(status), lower(btrim("offlinePresence")), btrim(time)
+  from raw_directual.userevent where id not in (select "unique id" from raw_bubble.user_events)
+),
+v as materialized (
+  select sys, ent, sid, event, person,
+    status in ('Присутствовал', 'Прошел', 'Прошёл') or coalesce(hall, '') in ('да', 'true') attended,
+    status in ('Прошел', 'Прошёл') completed, case when minutes ~ '^\d{1,9}$' then minutes::int end minutes
+  from r
+),
+-- The keys that are certain: the id of an old user, or the address of exactly one of them.
+p as materialized (
+  select 'bubble' sys, "unique id" key, "unique id" sid from raw_bubble.users
+  union all
+  select 'bubble', lower(btrim(email)), min("unique id") from raw_bubble.users where btrim(email) <> '' group by 2 having count(*) = 1
+  union all select 'directual', id, id from raw_directual.webuser
+),
+open_user as materialized (
+  select sys, sid, tid from cw join users u on u.id = tid
+  where tt = 'users' and u.record_status = 'active' and u.deactivated_at is null
+),
+open_event as materialized (
+  select sid, min(tid::text)::uuid tid from cw join events e on e.id = tid
+  where tt = 'events' and e.record_status = 'active' group by sid
+),
+-- The moved registrations with what all their rows say together.
+m as materialized (
+  select g.*, count(*) n, bool_or(v.attended) attended, bool_or(v.completed) completed, max(v.minutes) minutes
+  from cw join registrations g on g.id = tid join v using (sys, ent, sid)
+  where tt = 'registrations'
+  group by g.id
+),
+o as materialized (select * from participation_outcomes),
+-- The dates of the raw rows. The zone of the Bubble export is the offset most ids give, on quarter hours.
+bd as materialized (
+  select "unique id" sid, to_timestamp("Creation Date", 'Mon DD, YYYY HH12:MI am') at time zone current_setting('TimeZone') clock,
+    to_timestamp(left("unique id", 13)::bigint / 1000.0) at time zone 'UTC' made
+  from raw_bubble.user_events where "unique id" ~ '^\d{13}x' and "Creation Date" ~ '^[A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} [ap]m$'
+),
+zone as materialized (
+  select mode() within group (order by round(extract(epoch from clock - made) / 900)) * interval '15 minutes' shift from bd
+),
+rd as materialized (
+  select 'bubble' sys, sid, (clock - shift) at time zone 'UTC' at from bd, zone
+  union all
+  select 'directual', id, least(
+    case when id ~ '^\d{13}x' then to_timestamp(left(id, 13)::bigint / 1000.0) end,
+    case when "@dateCreated" ~ '^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} [\d:]{8} UTC \d{4}$'
+      then to_timestamp(substr("@dateCreated", 5, 15) || right("@dateCreated", 5), 'Mon DD HH24:MI:SS YYYY')::timestamp at time zone 'UTC' end)
+  from raw_directual.userevent
+),
+-- The moved registrations beside the person, the event and the date of each old row.
+w as materialized (
+  select g.id, g.user_id, g.event_id, g.registered_at, v.sys, v.sid, v.event,
+    case when v.person like '%@%' then lower(v.person) else v.person end person
+  from cw join registrations g on g.id = tid join v using (sys, ent, sid)
+  where tt = 'registrations'
+)
+select 'I1.50 crosswalk row -> no registration', count(*), '0'
+from cw left join registrations g on g.id = tid
+where tt = 'registrations' and g.id is null
+union all
+select 'I1.51 old registration of a moved event by the old user of an open account, not carried', count(*), '0'
+from v
+join open_event e on e.sid = v.event
+join p on p.sys = v.sys and p.key = case when v.person like '%@%' then lower(v.person) else v.person end
+join open_user u on u.sys = p.sys and u.sid = p.sid
+where not exists (select 1 from cw where tt = 'registrations' and cw.sys = v.sys and cw.ent = v.ent and cw.sid = v.sid)
+union all
+select 'I1.52 moved registration', count(*), 'track; about 44,271 after the first run' from m
+union all
+select 'I1.53   of them made from several old ones', count(*), 'track; about 980 after the first run' from m where n > 1
+union all
+select 'I1.54 moved registration, not retired, without an outcome', count(*), '0'
+from m where record_status = 'active' and not exists (select 1 from o where o.registration_id = m.id)
+union all
+select 'I1.55 migrated outcome that says something else than the old rows', count(*), '0 until one is changed, its registration retired or an old row gone from raw'
+from m join o on o.registration_id = m.id
+where o.basis = 'migrated' and (o.attended, o.completed, o.minutes) is distinct from (m.attended, m.completed, m.minutes)
+union all
+select 'I1.56 migrated outcome of a registration without a crosswalk row', count(*), '0'
+from o where basis = 'migrated' and registration_id not in (select tid from cw where tt = 'registrations')
+union all
+select 'I1.57 moved registration dated before 2015 or later than now', count(*), '0'
+from m where registered_at < '2015-01-01' or registered_at > now()
+union all
+select 'I1.58 moved registration dated after the end of its event', count(*), 'track'
+from m join events e on e.id = m.event_id where m.registered_at > e.starts_at + make_interval(mins => e.duration_min)
+union all
+select 'I1.59 moved registration of a retired or deactivated account', count(*), '0 until an account is closed'
+from m join users u on u.id = m.user_id where u.record_status <> 'active' or u.deactivated_at is not null
+union all
+select 'I1.60 moved registration with answers, a letter or another origin than the default', count(*), '0; more where DS had the registration'
+from m where answers is not null or confirmation_mail_status is not null or intake_origin <> 'platform'
+union all
+select 'I1.61 presence beat of a moved person at a moved event', count(*), '0'
+from presence_beats b join m on m.user_id = b.user_id and m.event_id = b.event_id
+union all
+select 'I1.62 learning fact or points of a moved registration', count(*), '0'
+from m
+where exists (select 1 from learning_facts f where f.person_id = m.user_id and f.item_ref = m.event_id)
+  or exists (select 1 from points_facts f where f.person_id = m.user_id and f.ref_id = m.event_id::text)
+  or exists (select 1 from points_obligations b where b.registration_id = m.id)
+  or exists (select 1 from points_reserves h where h.registration_id = m.id)
+union all
+select 'I1.63 moved registration of another event than its old row names', count(distinct w.id), '0 until the source changes'
+from w join open_event e on e.sid = w.event where e.tid <> w.event_id
+union all
+select 'I1.64 moved registration of another account than the old user of its row', count(distinct w.id), '0 until the source changes'
+from w join p on p.sys = w.sys and p.key = w.person join open_user u on u.sys = p.sys and u.sid = p.sid
+where u.tid <> w.user_id
+union all
+select 'I1.65 moved registration dated otherwise than its earliest old row', count(*), '0; more where DS had the registration or an old row is gone from raw'
+from (
+  select w.id from w join rd using (sys, sid) group by w.id, w.registered_at having min(rd.at) <> w.registered_at
+) z
+order by 1;
 
 -- The recipient is certain, so the letter should have been carried.
 with cw as materialized (

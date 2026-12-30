@@ -5,17 +5,17 @@ makes sense. The import's own report proves that it wrote what its plan says; th
 queries compare the result with the raw tables (`../raw-load/`) and look for what the
 plan missed (#4855).
 
-| File              | Question     | Checks                                                                                                                                                                                                                     |
-| ----------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `values.sql`      | Completeness | `C1`, `C2`: filled and empty per target field. `L1`: the source holds a value and DS does not                                                                                                                              |
-|                   | Sense        | `N1`–`N5` names (placeholders, wrong field, frequent values), `D1`–`D6` dates, `G1` gender, `T1`, `T2` phones, `E1`, `E2` e-mails, `S1` settlement texts, `W1`–`W3` workplaces                                             |
-| `joins-links.sql` | Joins        | `J1.*` records per person and records that contradict each other, `P1.*` possible duplicates in and outside `merge_candidates`, `N1.2`, `N1.3` exchanged names that the intake payload proves and that hide duplicates     |
-|                   | Links        | `I3.*` links against the books and `value_crosswalk`, `M1` workplaces without a link                                                                                                                                       |
-|                   | Integrity    | `I1.*` crosswalk, people, experts, files, old letters, support requests, old partners, projects and events with their people, programmes, files and pictures, `L2` letters not carried, `I2.*` primary rows and duplicates |
+| File              | Question     | Checks                                                                                                                                                                                                                                                            |
+| ----------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `values.sql`      | Completeness | `C1`, `C2`: filled and empty per target field. `L1`: the source holds a value and DS does not                                                                                                                                                                     |
+|                   | Sense        | `N1`–`N5` names (placeholders, wrong field, frequent values), `D1`–`D6` dates, `G1` gender, `T1`, `T2` phones, `E1`, `E2` e-mails, `S1` settlement texts, `W1`–`W3` workplaces                                                                                    |
+| `joins-links.sql` | Joins        | `J1.*` records per person and records that contradict each other, `P1.*` possible duplicates in and outside `merge_candidates`, `N1.2`, `N1.3` exchanged names that the intake payload proves and that hide duplicates                                            |
+|                   | Links        | `I3.*` links against the books and `value_crosswalk`, `M1` workplaces without a link                                                                                                                                                                              |
+|                   | Integrity    | `I1.*` crosswalk, people, experts, files, old letters, support requests, old partners, projects and events with their people, programmes, files and pictures, old registrations with their outcomes, `L2` letters not carried, `I2.*` primary rows and duplicates |
 
 ## When
 
-After every import that writes people, their links, speakers, files, old letters, support requests, partners, projects, events or programmes, on stage and in the
+After every import that writes people, their links, speakers, files, old letters, support requests, partners, projects, events, programmes or registrations, on stage and in the
 production run (#4453): run both files, compare them with the previous output, and
 post the result to the Issue of that import. A new domain adds its own checks here.
 
@@ -95,6 +95,10 @@ An attachment with an address in no raw cell is right, so `I1.15` alone no longe
 failed to read: its file would be an attachment too. `I1.16` finds it. It counts the addresses of attachments
 that are in a cell the import reads; there the file should have the kind of that column. A cell that got the
 address only in a later raw load is the one other cause, because a stored file keeps its kind.
+
+`I1.51` and `I1.64` count only what is certain: a row that names an old user by id or by an address only one of them has. A
+row that the import finds through the address of an account is not asked. `I1.55` works the outcome out again from
+the raw rows, all rows of a registration together. `I1.58` is no defect by itself: people registered for a recording.
 
 `N4` and `I2.11` leave nothing out; they print a split by cause. Expected to stay in `N4`: a name with two
 patronymics (`name-shift` in the people README). In `I2.11`: a complete number of another country beside a

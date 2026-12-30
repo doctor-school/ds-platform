@@ -210,7 +210,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       method: "POST" | "PATCH",
       url: string,
       payload: Record<string, unknown>,
-      options: { field?: string; file?: Buffer; version?: number } = {},
+      options: {
+        field?: string;
+        file?: Buffer;
+        version?: number;
+        /** The status of the refusal the caller expects. */
+        refused?: number;
+      } = {},
     ) {
       const boundary = `----ds4606${tag()}`;
       // Without a file the request is JSON: a multipart body has to carry one.
@@ -246,7 +252,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         },
         payload: options.file ? Buffer.concat(parts) : payload,
       });
-      expect(res.statusCode, res.payload).toBeLessThan(300);
+      if (options.refused) {
+        expect(res.statusCode, res.payload).toBe(options.refused);
+      } else {
+        expect(res.statusCode, res.payload).toBeLessThan(300);
+      }
       return { body: res.json<Record<string, string>>(), idempotencyKey };
     }
 
@@ -815,6 +825,132 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           poster_ref: "https://example.test/typed.jpg",
           poster_file_id: poster.id,
         });
+        expect(await jobsFor(poster.key)).toEqual([]);
+      });
+    });
+
+    describe("014 EARS-20: an editor removes the linked poster of a recording", () => {
+      const TYPED = "https://example.test/typed.jpg";
+
+      async function linked() {
+        const poster = await storedFile("poster");
+        const { eventId, id } = await recordingWithPoster(poster.id);
+        const url = `/v1/admin/events/${eventId}/recordings/${id}`;
+        return { poster, eventId, id, url };
+      }
+
+      async function stored(id: string) {
+        const { rows } = await pool.query<{
+          poster_ref: string | null;
+          poster_file_id: string | null;
+          version: number;
+        }>(
+          "SELECT poster_ref, poster_file_id, version FROM event_recordings WHERE id = $1",
+          [id],
+        );
+        return rows[0]!;
+      }
+
+      async function listed(eventId: string) {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/admin/events/${eventId}/recordings`,
+          headers: { ...device, ...adminHeaders(adminSid) },
+        });
+        expect(res.statusCode, res.payload).toBe(200);
+        const { data, slots } = res.json<
+          Record<"data" | "slots", { posterFileUrl: string | null }[]>
+        >();
+        return [...data, ...slots].map((row) => row.posterFileUrl);
+      }
+
+      it("014 EARS-20: the admin read shall carry the signed address of the linked file, and null without one", async () => {
+        const { poster, eventId, url } = await linked();
+        const signed = await storage.urlFor(poster.key);
+        expect(await listed(eventId)).toEqual([signed, signed]);
+        const { body } = await send(
+          "PATCH",
+          url,
+          { durationSec: 60 },
+          { version: 1 },
+        );
+        expect(body.posterFileUrl).toBe(signed);
+
+        const bare = await recordingWithPoster();
+        expect(await listed(bare.eventId)).toEqual([null, null]);
+      });
+
+      it("014 EARS-20: a removal shall free the file, enqueue its cleanup once and leave the typed poster", async () => {
+        const { poster, eventId, id, url } = await linked();
+        const { body } = await send(
+          "PATCH",
+          url,
+          { posterAction: "clear" },
+          { version: 1 },
+        );
+        expect(body.posterFileUrl).toBeNull();
+        expect(await stored(id)).toEqual({
+          poster_ref: TYPED,
+          poster_file_id: null,
+          version: 2,
+        });
+        expect(await fileExists(poster.id)).toBe(false);
+        expect(await listed(eventId)).toEqual([null, null]);
+        const { posterUrl } = await app
+          .get(RecordingsProjectionService)
+          .resolveRecordingProjection(eventId);
+        expect(posterUrl).toBe(TYPED);
+
+        // The second removal finds nothing linked: a plain edit, no second job.
+        await send("PATCH", url, { posterAction: "clear" }, { version: 2 });
+        expect(await jobsFor(poster.key)).toMatchObject([
+          { cleanup_kind: "clear" },
+        ]);
+      });
+
+      it("014 EARS-20: a removal on a stale version shall be refused and change nothing", async () => {
+        const { poster, id, url } = await linked();
+        await send("PATCH", url, { durationSec: 60 }, { version: 1 });
+        await send(
+          "PATCH",
+          url,
+          { posterAction: "clear" },
+          { version: 1, refused: 412 },
+        );
+        expect(await stored(id)).toEqual({
+          poster_ref: TYPED,
+          poster_file_id: poster.id,
+          version: 2,
+        });
+        expect(await fileExists(poster.id)).toBe(true);
+        expect(await jobsFor(poster.key)).toEqual([]);
+      });
+
+      it("014 EARS-20: a removal with a new typed address shall store the address and replace the file", async () => {
+        const { poster, id, url } = await linked();
+        const posterRef = "https://example.test/new.jpg";
+        await send(
+          "PATCH",
+          url,
+          { posterAction: "clear", posterRef },
+          { version: 1 },
+        );
+        expect(await stored(id)).toMatchObject({
+          poster_ref: posterRef,
+          poster_file_id: null,
+        });
+        expect(await jobsFor(poster.key)).toMatchObject([
+          { cleanup_kind: "replace" },
+        ]);
+      });
+
+      it("014 EARS-20: a file another recording links to shall stay after the removal", async () => {
+        const { poster, id, url } = await linked();
+        const other = await recordingWithPoster(poster.id);
+        await send("PATCH", url, { posterAction: "clear" }, { version: 1 });
+        expect((await stored(id)).poster_file_id).toBeNull();
+        expect((await stored(other.id)).poster_file_id).toBe(poster.id);
+        expect(await fileExists(poster.id)).toBe(true);
         expect(await jobsFor(poster.key)).toEqual([]);
       });
     });

@@ -53,6 +53,7 @@ export function RecordingSourceFieldSet<T extends FieldValues>({
   provider,
   idPrefix,
   fields = "full",
+  posterRefHint,
 }: {
   control: Control<T>;
   names: RecordingSourceFieldNames<T>;
@@ -69,6 +70,8 @@ export function RecordingSourceFieldSet<T extends FieldValues>({
    * duration. Defaulted to `"full"` so the attach dialog reads unchanged.
    */
   fields?: "source" | "full";
+  /** The poster hint when a file is linked to the recording (EARS-20). */
+  posterRefHint?: string;
 }) {
   const t = useTranslations();
 
@@ -140,7 +143,7 @@ export function RecordingSourceFieldSet<T extends FieldValues>({
                   />
                 </FormControl>
                 <FormMessage>
-                  {t("recordings.fields.posterRefHint")}
+                  {posterRefHint ?? t("recordings.fields.posterRefHint")}
                 </FormMessage>
               </FormItem>
             )}

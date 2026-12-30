@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   AttachRecordingRequestSchema,
+  EventPlaybackSchema,
+  POSTER_REF_MAX,
+  POSTER_URL_MAX,
   RECORDING_COMMANDS,
   RECORDING_ERROR_CODES,
   RECORDING_TRANSITIONS,
+  RecordingAdminDetailSchema,
   RecordingAdminListQuerySchema,
+  RecordingProjectionSchema,
   UpdateRecordingRequestSchema,
   validRecordingCommands,
 } from "./index.js";
@@ -115,6 +120,76 @@ describe("014 event recordings — admin contract (SSOT)", () => {
     expect(
       UpdateRecordingRequestSchema.safeParse({ kind: "raw" }).success,
     ).toBe(false);
+  });
+
+  describe("014 EARS-20: the address of a linked poster", () => {
+    const signed = (length: number) =>
+      "https://s3.example.test/".padEnd(length, "a");
+    const projection = {
+      state: "raw-only",
+      primaryKind: "raw",
+      secondaryKind: null,
+      expectedBy: null,
+      durationSec: null,
+    };
+    const playback = (posterRef: string) => ({
+      primary: { ...valid, posterRef, durationSec: null },
+      secondary: null,
+    });
+
+    it.each([POSTER_REF_MAX + 1, POSTER_URL_MAX])(
+      "014 EARS-20: both read models shall accept a signed address of %i characters",
+      (length) => {
+        const posterUrl = signed(length);
+        expect(
+          RecordingProjectionSchema.parse({ ...projection, posterUrl })
+            .posterUrl,
+        ).toBe(posterUrl);
+        expect(
+          EventPlaybackSchema.parse(playback(posterUrl)).primary?.posterRef,
+        ).toBe(posterUrl);
+      },
+    );
+
+    it("014 EARS-20: both read models shall refuse an address over their own limit", () => {
+      const posterUrl = signed(POSTER_URL_MAX + 1);
+      expect(
+        RecordingProjectionSchema.safeParse({ ...projection, posterUrl })
+          .success,
+      ).toBe(false);
+      expect(EventPlaybackSchema.safeParse(playback(posterUrl)).success).toBe(
+        false,
+      );
+    });
+
+    it("014 EARS-20: the typed poster shall keep its limit of 500 characters", () => {
+      const update = (length: number) =>
+        UpdateRecordingRequestSchema.safeParse({ posterRef: signed(length) })
+          .success;
+      expect(update(500)).toBe(true);
+      expect(update(501)).toBe(false);
+    });
+
+    it("014 EARS-20: an update shall take the removal of the linked file as `clear` and nothing else, and an attach shall take none", () => {
+      const update = (posterAction: unknown) =>
+        UpdateRecordingRequestSchema.safeParse({ posterAction }).success;
+      expect(update("clear")).toBe(true);
+      expect(update("replace")).toBe(false);
+      expect(update(null)).toBe(false);
+      expect(
+        AttachRecordingRequestSchema.safeParse({
+          ...valid,
+          posterAction: "clear",
+        }).success,
+      ).toBe(false);
+    });
+
+    it("014 EARS-20: the admin read shall always say whether a file is linked", () => {
+      const field = RecordingAdminDetailSchema.shape.posterFileUrl;
+      expect(field.safeParse(signed(POSTER_URL_MAX)).success).toBe(true);
+      expect(field.safeParse(null).success).toBe(true);
+      expect(field.safeParse(undefined).success).toBe(false);
+    });
   });
 
   it("014 EARS-2: the transition table shall hold exactly the §3 edges", () => {

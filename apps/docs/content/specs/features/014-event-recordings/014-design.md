@@ -320,7 +320,7 @@ Rules the mechanism must satisfy:
 
 ## 7. Operator surface (`wave: core`)
 
-Recording poster and existing Event program-PDF authoring use shared file uploaders. Both support upload, replace and explicit remove, submit bytes rather than storage references, and atomically enqueue retained cleanup for superseded objects. Recording duration is extracted and validated from provider/file metadata after ingestion; it is read-only and never operator-authored.
+Recording poster and existing Event program-PDF authoring use shared file uploaders. Both support upload, replace and explicit remove, submit bytes rather than storage references, and atomically enqueue retained cleanup for superseded objects. Recording duration is extracted and validated from provider/file metadata after ingestion; it is read-only and never operator-authored. Until the uploader ships ([#1611](https://github.com/doctor-school/ds-platform/issues/1611)), the panel shows the picture of an already linked poster, and the source dialog removes it with «Убрать постер» ([#5213](https://github.com/doctor-school/ds-platform/issues/5213)).
 
 All recording lists/selectors use the shared paginated combobox/list contract: every filter including text search applies immediately, active values render as chips, one Reset all clears them, and a control with no possible state change is disabled or absent.
 

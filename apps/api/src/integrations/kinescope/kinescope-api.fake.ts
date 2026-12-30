@@ -49,6 +49,8 @@ export class FakeKinescopeApi implements KinescopeApi {
     /** Accepted, and {@link releaseLateDuplicates} makes a second one appear. */
     | "late-duplicate"
   )[] = [];
+  /** The live list never comes to rest, so a lookup fails instead of answering. */
+  listKeepsChanging = false;
   /** Which project's DRM callback Kinescope does not confirm. */
   failingDrmAuth: "video" | "live" | null = null;
   private readonly lateDuplicates: KinescopeLiveCreateInput[] = [];
@@ -146,6 +148,9 @@ export class FakeKinescopeApi implements KinescopeApi {
     creationId: string,
   ): Promise<KinescopeLiveEvent[]> {
     this.live("live.event.list", creationId);
+    if (this.listKeepsChanging) {
+      throw new KinescopeApiError("live.event.list", "list_changed", null);
+    }
     // Insertion order is creation order.
     return [...this.liveEvents.values()]
       .filter((e) => e.name.endsWith(`[${creationId}]`))

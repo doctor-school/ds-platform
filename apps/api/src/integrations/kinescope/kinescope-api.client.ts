@@ -38,6 +38,8 @@ const LIST_PAGE_SIZE = 100;
 const LIST_MAX_PAGES = 20;
 /** A live lookup must see every page: past this it fails instead of answering short. */
 const LIVE_LIST_MAX_PAGES = 200;
+/** Reads of a live list that keeps changing before the lookup gives up. */
+const LIVE_LIST_MAX_READS = 4;
 const LIVE_NAME_MAX = 140;
 /** «live stream not started» — HTTP 400 or 409 (#4987, «Measured on Kinescope»). */
 const NOTHING_TO_END = 400223;
@@ -343,11 +345,35 @@ export class KinescopeApiClient implements KinescopeApi {
     creationId: string,
   ): Promise<KinescopeLiveEvent[]> {
     const operation = "live.event.list";
+    let before: Set<string> | null = null;
+    for (let read = 1; read <= LIVE_LIST_MAX_READS; read += 1) {
+      const list = await this.readLiveList(operation, creationId);
+      if (list === null) {
+        before = null;
+        continue;
+      }
+      // Pages shift when an event is deleted between them, and one can be
+      // missed even while the total stays the same: two reads must agree.
+      if (list.inOneAnswer || (before && sameIds(before, list.ids))) {
+        return list.found;
+      }
+      before = list.ids;
+    }
+    throw new KinescopeApiError(operation, "list_changed", null);
+  }
+
+  /** One pass over every page; `null` when it met fewer events than a page counted. */
+  private async readLiveList(
+    operation: string,
+    creationId: string,
+  ): Promise<{
+    ids: Set<string>;
+    found: KinescopeLiveEvent[];
+    inOneAnswer: boolean;
+  } | null> {
     const projectId = this.requireLiveProject(operation);
+    const ids = new Set<string>();
     const found = new Map<string, KinescopeLiveEvent>();
-    // Pages move when an event is deleted meanwhile, and a row can then be
-    // missed: the ids read must reach the largest total any page named.
-    const seen = new Set<string>();
     let expected: number | null = null;
     for (let page = 1; page <= LIVE_LIST_MAX_PAGES; page += 1) {
       const query = new URLSearchParams({
@@ -372,7 +398,7 @@ export class KinescopeApiClient implements KinescopeApi {
       }
       const { data, meta } = parsed.data;
       for (const item of data) {
-        seen.add(item.id);
+        ids.add(item.id);
         if (!item.name.endsWith(`[${creationId}]`)) continue;
         // Skipping it would read as «not found» too.
         if (item.parent_id !== projectId) {
@@ -382,13 +408,15 @@ export class KinescopeApiClient implements KinescopeApi {
       }
       const total = meta?.pagination?.total;
       if (total !== undefined) expected = Math.max(expected ?? 0, total);
-      if (expected !== null && seen.size >= expected) {
-        return [...found.values()];
+      const whole = expected !== null && ids.size >= expected;
+      if (whole || (data.length === 0 && expected === null)) {
+        return {
+          ids,
+          found: [...found.values()],
+          inOneAnswer: whole && page === 1,
+        };
       }
-      if (data.length === 0) {
-        if (expected === null) return [...found.values()];
-        throw new KinescopeApiError(operation, "incomplete_list", null);
-      }
+      if (data.length === 0) return null;
     }
     throw new KinescopeApiError(operation, "too_many_pages", null);
   }
@@ -623,6 +651,10 @@ function errorCode(payload: unknown): number | null {
   const parsed = ErrorCodeBody.safeParse(payload);
   if (!parsed.success) return null;
   return parsed.data.error?.code ?? parsed.data.code ?? null;
+}
+
+function sameIds(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
 }
 
 function liveEventOf(

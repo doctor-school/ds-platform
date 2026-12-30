@@ -196,7 +196,7 @@ describe("the live-event calls of the Kinescope client", () => {
     const found = await client.listLiveEventsByCreationId(creationId);
     expect(found.map((e) => e.id)).toEqual([first.id, late.id]);
     expect(Object.keys(found[0]!).sort()).toEqual(["createdAt", "id", "name"]);
-    expect(seen).toHaveLength(2);
+    expect(seen).toHaveLength(4);
     const query = new URL(seen[0]!.url);
     expect(query.pathname).toBe("/v2/live/events");
     expect(Object.fromEntries(query.searchParams)).toEqual({
@@ -210,10 +210,11 @@ describe("the live-event calls of the Kinescope client", () => {
 
   it("007 EARS-30: without a total the lookup goes on to an empty page, and a list it cannot read whole is a failure, never «not found»", async () => {
     const wanted = liveEvent({ name: `Эфир [${creationId}]` });
+    const other = liveEvent();
     const short = setup((req) => {
       const page = Number(new URL(req.url).searchParams.get("page"));
       return json(200, {
-        data: page === 1 ? [liveEvent()] : page === 2 ? [wanted] : [],
+        data: page === 1 ? [other] : page === 2 ? [wanted] : [],
       });
     });
     expect(
@@ -242,24 +243,77 @@ describe("the live-event calls of the Kinescope client", () => {
     expectNoSecret(printed(error) + broken.lines.join("\n"));
   });
 
-  it("007 EARS-30: a lookup that missed a row, because an event was deleted between two pages or a row came twice, is a failure", async () => {
-    const first = Array.from({ length: 100 }, () => liveEvent());
+  describe("a list that changes while it is read", () => {
     const wanted = liveEvent({ name: `Эфир [${creationId}]` });
-    const paged = (second: unknown[], secondTotal: number) =>
-      setup((req) => {
+    const old = Array.from({ length: 100 }, () => liveEvent());
+    /** A project of 101 events, the wanted one last; `between` runs after each first page. */
+    const project = (between: (rows: unknown[]) => void, total = true) => {
+      const rows: unknown[] = [...old, wanted];
+      return setup((req) => {
         const page = Number(new URL(req.url).searchParams.get("page"));
-        return json(200, {
-          data: page === 1 ? first : page === 2 ? second : [],
-          meta: { pagination: { total: page === 1 ? 101 : secondTotal } },
-        });
-      }).client.listLiveEventsByCreationId(creationId);
-    expect(await caught(paged([], 100))).toMatchObject({
-      outcome: "incomplete_list",
+        const answer = {
+          data: rows.slice((page - 1) * 100, page * 100),
+          ...(total ? { meta: { pagination: { total: rows.length } } } : {}),
+        };
+        if (page === 1) between(rows);
+        return json(200, answer);
+      });
+    };
+    const once = (change: (rows: unknown[]) => void) => {
+      let done = false;
+      return (rows: unknown[]) => {
+        if (!done) change(rows);
+        done = true;
+      };
+    };
+
+    it("007 EARS-30: is read again, so a deletion between two pages never reads as «not found»", async () => {
+      for (const [change, total] of [
+        [(rows: unknown[]) => void rows.shift(), true],
+        [(rows: unknown[]) => void rows.shift(), false],
+        // The number of events stays the same.
+        [
+          (rows: unknown[]) => {
+            rows.shift();
+            rows.push(liveEvent());
+          },
+          true,
+        ],
+      ] as [(rows: unknown[]) => void, boolean][]) {
+        const { client } = project(once(change), total);
+        const found = await client.listLiveEventsByCreationId(creationId);
+        expect(found.map((e) => e.id)).toEqual([wanted.id]);
+      }
     });
-    expect(await caught(paged([first[99]], 101))).toMatchObject({
-      outcome: "incomplete_list",
+
+    it("007 EARS-30: that never comes to rest, or keeps less than it counts, is a failure after a bounded number of reads", async () => {
+      const restless = project((rows) => {
+        rows.shift();
+        rows.push(liveEvent());
+      });
+      expect(
+        await caught(restless.client.listLiveEventsByCreationId(creationId)),
+      ).toMatchObject({ outcome: "list_changed" });
+      expect(restless.seen.length).toBeLessThanOrEqual(10);
+
+      const short = setup((req) =>
+        json(200, {
+          data: new URL(req.url).searchParams.get("page") === "1" ? old : [],
+          meta: { pagination: { total: 101 } },
+        }),
+      );
+      expect(
+        await caught(short.client.listLiveEventsByCreationId(creationId)),
+      ).toMatchObject({ outcome: "list_changed" });
     });
-    expect((await paged([wanted], 101)).map((e) => e.id)).toEqual([wanted.id]);
+
+    it("007 EARS-30: the fake fails the same way", async () => {
+      const fake = new FakeKinescopeApi(PROJECT, LIVE);
+      fake.listKeepsChanging = true;
+      expect(
+        await caught(fake.listLiveEventsByCreationId(creationId)),
+      ).toMatchObject({ outcome: "list_changed" });
+    });
   });
 
   it("007 EARS-33: the log line of a call about one event names that event", async () => {

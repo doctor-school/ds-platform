@@ -144,7 +144,10 @@ export interface KinescopeApi {
   ): Promise<KinescopeLiveCreateOutcome>;
   /** `GET /v2/live/events/{id}`; `null` when absent or of another project. */
   getLiveEvent(eventId: string): Promise<KinescopeLiveEvent | null>;
-  /** Every event whose name ends with `[<creationId>]`, the earliest-created first. */
+  /**
+   * Every event whose name ends with `[<creationId>]`, the earliest-created
+   * first. Rejects when the list cannot be read whole, so `[]` means «not found».
+   */
   listLiveEventsByCreationId(creationId: string): Promise<KinescopeLiveEvent[]>;
   /** The only method that returns the server and the key; `null` as {@link getLiveEvent}. */
   getLiveIngest(eventId: string): Promise<KinescopeLiveIngest | null>;

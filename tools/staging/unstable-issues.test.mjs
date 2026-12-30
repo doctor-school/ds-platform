@@ -175,7 +175,8 @@ describe("5158: an Issue for a test that passed on its second try", () => {
     assert.ok(skill.includes(UNSTABLE_MARKER));
   });
 
-  it("the command talks to `gh` alone, with the body on stdin", () => {
+  // Windows would start the real `gh.exe`, not this script without an extension.
+  it("the command talks to `gh` alone, with the body on stdin", { skip: process.platform === "win32" }, () => {
     const dir = mkdtempSync(path.join(tmpdir(), "unstable-"));
     writeFileSync(
       path.join(dir, "gh"),

@@ -563,7 +563,8 @@ replaced by a newer push while it waited gets no `stage-suite` at all.
    Issue by the hidden marker `<!-- unstable-stage-test:… -->` and counts only Issues by
    members or by `github-actions[bot]`, because the repository is public. A closed Issue stays
    closed: a new one names it. Its steps tolerate a failure, since the release gate reads every
-   check-run of the commit; a failure is a warning of the run. A PR-slot run opens no Issue.
+   check-run of the commit; a failure is a warning of the run. If GitHub does not list the Issues or the milestones, no
+   test of that run is recorded, and its Issue comes only with its next unstable run. A PR-slot run opens no Issue.
 
 #### The second try of a failed test (#5158)
 

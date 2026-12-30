@@ -3291,7 +3291,14 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
     }
   });
 
-  it("5158: a test repeated over an outage gets no second try when it fails on the outage again", async () => {
+  it("5158: a test repeated over an outage gets no second try, whatever it fails on afterwards", async () => {
+    // The same test each time: two failures and a pass are still two failures.
+    const plain = leg(["expected"], ["unexpected"]);
+    for (const attempts of [[OUTAGE, plain, BOTH], [OUTAGE, OUTAGE, plain, BOTH]]) {
+      const r = await run(attempts);
+      assert.equal(r.code, 1, r.out);
+      assert.deepEqual([r.launches, r.secondTries], [attempts.length - 1, []]);
+    }
     const down = await run([OUTAGE, OUTAGE, OUTAGE, BOTH]);
     assert.deepEqual([down.launches, down.secondTries], [3, []]);
     const beside = await run([OUTAGE, leg(["unexpected"], ["unexpected", evidence("RuTube")]), BOTH]);

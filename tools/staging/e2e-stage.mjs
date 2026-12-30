@@ -1947,7 +1947,7 @@ export async function runE2eStage(
  *   repeats the whole leg, at most PROVIDER_REPEATS_MAX times;
  * - any other failure gets one second try: the failed tests alone, one worker, the same
  *   env. Never for more than SECOND_TRY_MAX failed tests in the run (`tally.failed` adds
- *   up its legs), and never for a test that failed on the outage it was repeated for.
+ *   up its legs), and never when a test that already failed on an outage failed again.
  *
  * The report file ends as the one that stands: the last attempt, or the first with the
  * outcomes of the second try folded in, whose own report is `second-try.json`.
@@ -1998,7 +1998,7 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
   const failed = reportTests(report).filter(isFailed);
   tally.failed += failed.length;
   const plan = secondTryPlan(report);
-  const spent = failed.some((t) => repeated.has(testKey(t)) && namedProviders(t).length > 0);
+  const spent = failed.some((t) => repeated.has(testKey(t)));
   if (down || spent || plan === null) return ended();
   if (tally.failed > SECOND_TRY_MAX) {
     effects.log(

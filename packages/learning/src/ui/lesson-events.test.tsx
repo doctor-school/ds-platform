@@ -24,7 +24,10 @@ beforeEach(() => {
   stubMatchMedia(false);
   stubFetch({});
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("024 EARS-59 — the events of a lesson on the path", () => {
   const show = (path: LearningCoursePath, registeredSlugs: string[] = []) =>
@@ -71,7 +74,6 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
       expect(title).not.toHaveClass("lg:text-left");
       expect(title).not.toHaveClass("text-left");
     }
-    vi.restoreAllMocks();
   });
 
   it("024 EARS-25: on a phone the time has a line of its own, so the viewer's zone added after hydration grows no row", () => {

@@ -399,11 +399,12 @@ sequenceDiagram
 
 `RoomConfig` gains two things (`packages/schemas/src/events/room.schema.ts`):
 
-| Field                | Value                                                                                                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `stream.viewerToken` | `{ value, expiresAt }` for `kinescope`, `null` for every other provider and where the environment has no signing key |
-| `streamVersion`      | a whole number; `0` for an event whose stream was never set                                                          |
+| Field                | Value                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `stream.viewerToken` | `{ value, expiresInSec }` for `kinescope`, `null` for every other provider and where the environment has no signing key |
+| `streamVersion`      | a whole number; `0` for an event whose stream was never set                                                             |
 
+- The token's lifetime is `KINESCOPE_LIVE_DRM_TOKEN_TTL_SEC`, 43 200 (12 hours) by default; `KINESCOPE_DRM_TOKEN_TTL_SEC` stays for lessons. The answer gives the seconds left, not an instant: the room counts them on its own monotonic clock from the moment of the read, so a wrong clock on the viewer's device changes nothing.
 - The token is the one of 024 §10.4: HS256 with `KINESCOPE_DRM_JWT_KEY`, `vid` = the Kinescope event id, a random `pid`, `iat`, `exp`. The same signer signs it (`apps/api/src/integrations/kinescope/drm-token.ts`), after `RoomService.admit` has let the caller in. No new claim is needed: Kinescope events, their recordings and lesson videos have different ids, so `vid` alone separates them.
 - The event id is in no public read: `StreamConfig` leaves the API only through `RoomConfig` and the admin reads.
 - `drm-auth` does not change. Kinescope asks about a live broadcast with `type: live` and the event id, and about its recording with `type: vod` and the recording's own video id, so the token of a broadcast never opens its recording.
@@ -419,12 +420,12 @@ The Kinescope code of the lesson player, `kinescope-iframe-api.ts` and `Kinescop
 stateDiagram-v2
   [*] --> Loading: player is being created
   Loading --> Answered: create resolved (the handshake)
-  Loading --> Confirmed: create refused, or its budget ran out
+  Loading --> Confirmed: create refused, or its budget ran out (no answer yet)
   Answered --> Playing: Loaded, live true
   Answered --> Waiting: no Loaded within the settle time
   Answered --> Confirmed: Error
   Waiting --> Playing: Loaded, live true
-  Waiting --> Loading: re-created at the interval, no retry spent
+  Waiting --> Waiting: re-created at the interval, failed or not, no retry spent
   Waiting --> Confirmed: Error
   Playing --> Waiting: Ended, and the room is not closed
   Playing --> Confirmed: Error
@@ -451,6 +452,8 @@ stateDiagram-v2
 
 - **Why the player is created again.** After `Ended` a player that was already open did not come back by itself within the 18 seconds it was watched, although the same link was live again. Whether a player opened before the first signal starts by itself was not measured. Creating it again works in both cases. If the trial shows that it starts by itself, the interval before the first signal can grow; the requirement stays.
 - **Why the room does not ask the platform whether there is a signal.** With `auto_start` the status of the stream in the Kinescope API read `on-air` before anything was sent, so it proves nothing. The player is the only one that knows.
+- **Waiting does not blink.** The settle time of 8 s belongs to the first player only. While the room waits, a new player is created under the same plate, which leaves the screen only for a live picture, a confirmed failure (`Error`) or the end card. An attempt that fails to create a player, for example because the network is down for a moment, keeps the room waiting until the next one.
+- **The retry budget comes back.** Today `playerReducer` keeps `attempt` after `playing`, so the third break of a long broadcast would end in «Перезапустить плеер». For `kinescope` a minute of live picture sets it to 0; a minute, so that a player that starts and fails at once does not retry for ever. The other providers keep their rule.
 - **SUSPECTED does not arise.** That grade is for an embed that is silent and may still be healthy. Here `create` always ends within its budget, with a player or with a refusal, so a silent player and a missing one are told apart.
 - **Automatic start.** The room asks for it, so that a picture that appears after waiting plays by itself. A browser that forbids it leaves the player loaded with its own start button; that is `Playing` in this machine, and nothing covers the button.
 - **The end of a broadcast.** The studio usually stops the encoder a little before the director closes the room. In between the room waits, which is true: the room is open and there is no signal. The close then brings the end card through the status question of EARS-7.
@@ -463,19 +466,21 @@ sequenceDiagram
   participant A as API
   participant K as Kinescope
   R->>A: GET /room
-  A-->>R: event id, token T1 (15 min)
+  A-->>R: event id, token T1 (12 h)
   R->>K: create the player with T1
   K->>A: drm-auth (live, id, T1)
   A-->>K: 200
-  Note over R,K: the broadcast plays, T1 expires, nobody notices
+  Note over R,K: the encryption key changes during the broadcast
+  K->>A: drm-auth (live, id, T1)
+  A-->>K: 200, T1 is still valid
   K-->>R: Ended (signal lost beyond the window)
-  R->>A: GET /room (T1 has less than 2 min left)
+  R->>A: GET /room (only if T1 has less than 2 min left)
   A-->>R: token T2
   R->>K: create the player with T2, again at the interval
   K-->>R: Loaded, live true
 ```
 
-The room keeps no timer for the token: it looks at the expiry only when it is about to create a player. A read that fails for network reasons is repeated at the next interval.
+The room keeps no timer for the token: it looks at the time left only when it is about to create a player. A read that fails for network reasons is repeated at the next interval.
 
 ### A change of the stream (EARS-25)
 
@@ -485,7 +490,7 @@ The room keeps no timer for the token: it looks at the expiry only when it is ab
 - `packages/room` holds the current stream in one place (`use-room-stream`): it hears the version, repeats the read after a random 0–3 s, and hands `PlayerFrame` the new stream. The player is keyed by provider and reference, so the same config does not restart a playing video.
 - A page opened before this release ignores a message type it does not know and keeps its player until it is reloaded.
 
-**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets a repeated read from each viewer about once in 13 minutes. When the signal appears, about 30 `drm-auth` questions a second arrive; each is answered from the request alone.
+**Load.** 1 000 viewers read the room within 3 seconds after a change, about 330 reads a second; the poll of 052 spreads its reads the same way. While 1 000 viewers wait, Kinescope gets about 30 new players a second and our API gets no repeated read, because the token lasts. When the signal appears, about 30 `drm-auth` questions a second arrive; each is answered from the request alone.
 
 ### Seams
 
@@ -497,11 +502,11 @@ The room keeps no timer for the token: it looks at the expiry only when it is ab
 
 ### What is still open
 
-| Open                                                                                                                                              | The step that closes it                                                                                                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| DRM on a live broadcast: that Kinescope asks `drm-auth` with `type: live`, that a refusal stops playback, and whether it asks again mid-broadcast | The first implementation step, on a staging slot, with a broadcast longer than the token. If it asks again with the old token, live tokens get a lifetime of their own that covers a broadcast, so that EARS-22 needs no break |
-| The look and the words of the waiting state, before and after the scheduled start                                                                 | Drawn on the canvas (`unit-room-frame`, values `before-start` and `no-signal`); the owner picks it before the build, then it is vendored                                                                                       |
-| Whether 8 s and 30 s hold on a slow connection, and whether a player opened before the signal starts by itself                                    | The trial broadcast from the studio, watched on a computer, on a phone and on a slow connection, before the first real broadcast                                                                                               |
-| The live projects on stage and production and their settings                                                                                      | Created before the release that needs them (007 design, «Environments»)                                                                                                                                                        |
+| Open                                                                                                                                                                             | The step that closes it                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DRM on a live broadcast: that Kinescope asks `drm-auth` with `type: live`, that a refusal stops playback, and that it asks again when the key changes, as its documentation says | The first implementation step, on a staging slot, with a token lifetime set short on purpose and a broadcast longer than it: this shows the repeated question and the way back of EARS-22 |
+| The look and the words of the waiting state, before and after the scheduled start                                                                                                | Drawn on the canvas (`unit-room-frame`, values `before-start` and `no-signal`); the owner picks it before the build, then it is vendored                                                  |
+| Whether 8 s and 30 s hold on a slow connection, and whether a player opened before the signal starts by itself                                                                   | The trial broadcast from the studio, watched on a computer, on a phone and on a slow connection, before the first real broadcast                                                          |
+| The live projects on stage and production and their settings                                                                                                                     | Created before the release that needs them (007 design, «Environments»)                                                                                                                   |
 
 **Tests.** The rows EARS-20…EARS-26 of the requirements verification table. The state machine is driven on a fake clock with a fake player, one test per arrow of the diagram. The browser journey runs against a fake Kinescope factory in CI; real playback under DRM is a check on the staging slot, because CI has no Kinescope.

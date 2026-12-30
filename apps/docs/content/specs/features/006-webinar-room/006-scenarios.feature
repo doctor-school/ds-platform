@@ -480,11 +480,16 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     Then the answer is 403
 
   @EARS-22 @rule @happy
-  Scenario: A broadcast goes on after the viewer token has expired
-    Given a registered doctor watching a Kinescope broadcast
-    When the viewer token expires while the player is playing
-    Then the broadcast goes on without a page reload
-    And the room does not create the player again because of the token
+  Scenario: Kinescope asks again during a long broadcast and the picture stays
+    Given a registered doctor who has been watching a Kinescope broadcast for three hours
+    When the encryption key changes and Kinescope asks drm-auth again with the same viewer token
+    Then the answer is 200 and the broadcast goes on without a break
+
+  @EARS-22 @rule @edge
+  Scenario: A wrong clock on the doctor's device does not spoil the token
+    Given a doctor whose device clock is a day ahead
+    When the room reads the room config and creates the player
+    Then it uses the token it has just read and does not read again
 
   @EARS-22 @rule @edge
   Scenario: A player is created again only with a fresh token
@@ -511,6 +516,19 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     When a minute passes without a signal
     Then the room still shows the waiting state
     And no automatic retry has been spent
+
+  @EARS-23 @rule @edge
+  Scenario: The waiting state stays on the screen while the player is created again
+    Given a room in the waiting state
+    When the room creates the player again and the attempt fails or brings no picture
+    Then the waiting state never leaves the screen
+    And no automatic retry has been spent
+
+  @EARS-24 @rule @edge
+  Scenario: Separate breaks in a long broadcast do not add up
+    Given a doctor whose Kinescope player has failed and recovered twice during the broadcast
+    When the picture has played for a minute and the player fails again
+    Then the room retries by itself and does not ask the doctor to restart the player
 
   @EARS-23 @EARS-10 @rule @edge
   Scenario: The waiting text changes at the scheduled start

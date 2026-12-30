@@ -749,6 +749,14 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
       | one event with the creation id           | that event becomes the broadcast and nothing is sent       |
       | two events with the creation id          | the earlier one becomes the broadcast, the other is deleted |
 
+  @EARS-29 @EARS-30 @rule @edge
+  Scenario: A late confirmation does not replace the stream chosen meanwhile
+    Given a published event whose Kinescope broadcast is being created without an answer
+    And an operator who has since saved another provider as the stream
+    When the system finds the created Kinescope event
+    Then the broadcast is ready and the stream is still the provider the operator saved
+    And the card offers to switch the stream to Kinescope
+
   @EARS-31 @rule @failure
   Scenario Outline: The server and the key are refused to everyone who may not edit the stream
     Given an event with a ready Kinescope broadcast
@@ -851,6 +859,13 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     Given a production environment whose DRM callback or token signing key is not configured
     When an operator creates a Kinescope broadcast
     Then the command is refused with 409 and Kinescope is not called
+
+  @EARS-34 @rule @failure
+  Scenario: No broadcast is created when Kinescope does not confirm the viewer check
+    Given a production environment whose DRM callback settings are complete
+    When an operator creates a broadcast and Kinescope does not confirm the callback of the live project
+    Then no Kinescope event is created
+    And the card shows the reason and «Повторить»
 
   @EARS-34 @rule @edge
   Scenario: Kinescope is not offered where there is no live project

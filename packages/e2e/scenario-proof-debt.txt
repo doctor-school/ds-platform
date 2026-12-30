@@ -147,7 +147,6 @@
 006 | A YouTube embed whose handshake never arrives is treated as suspected, not a false confirmed failure
 006 | A YouTube error is a confirmed failure that distinguishes embedding-disabled from unavailable
 006 | A backgrounded tab pauses the heartbeat and resumes when visible again
-006 | A broadcast goes on after the viewer token has expired | #4987
 006 | A chat message carries the poster's own display name to every participant
 006 | A client cannot publish to the room channel without the gated command
 006 | A closed room gets no new player | #4987
@@ -176,6 +175,7 @@
 006 | A viewer sees the live count while the event's setting is on
 006 | A vk embed is parent-observable through its js_api handshake
 006 | A vk embed whose handshake never arrives is treated as suspected, not a false confirmed failure
+006 | A wrong clock on the doctor's device does not spoil the token | #4987
 006 | Absolute room times render in МСК regardless of the viewer's timezone
 006 | An empty or whitespace-only name is rejected
 006 | An unadmissible caller is routed truthfully, never shown a soft wall
@@ -184,11 +184,13 @@
 006 | Changing the heartbeat cadence changes config, not spec or code
 006 | Closing the room stops heartbeat and chat acceptance
 006 | Concurrent tabs do not inflate a doctor's presence minutes
+006 | Kinescope asks again during a long broadcast and the picture stays | #4987
 006 | Kinescope is allowed to play the broadcast for a valid token | #4987
 006 | Kinescope is refused for every other token | #4987
 006 | On a confirmed failure the room retries in-room and offers a restart, never a page reload or off-platform link
 006 | Presence is captured immediately on entry or visible resume, then every N seconds while visible
 006 | Recovery clears the truthful status
+006 | Separate breaks in a long broadcast do not add up | #4987
 006 | The captured data yields per-doctor minutes sufficient for the manual sponsor export
 006 | The counter degrades to the heartbeat-ack cadence when the realtime channel is down
 006 | The ended room shows the end card and keeps the chat history readable
@@ -206,6 +208,7 @@
 006 | The self-profile display-name read is served only to its owner
 006 | The token of a broadcast does not open its recording | #4987
 006 | The viewer token names no person | #4987
+006 | The waiting state stays on the screen while the player is created again | #4987
 006 | The waiting text changes at the scheduled start | #4987
 006 | Turning the setting off during the broadcast removes the count from an open room
 006 | Turning the setting on during the broadcast shows the count in an open room at once
@@ -227,6 +230,7 @@
 007 | A creation without an answer is looked up before it is repeated | #4987
 007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
 007 | A form opened before the broadcast does not change a live room | #4987
+007 | A late confirmation does not replace the stream chosen meanwhile | #4987
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
 007 | A legacy эфир is copied into a platform draft | #4412
 007 | A non-admin caller cannot author or transition an event
@@ -256,6 +260,7 @@
 007 | Kinescope cannot be chosen before its broadcast is ready | #4987
 007 | Kinescope is not offered where there is no live project | #4987
 007 | Moving the start keeps the length | #4986
+007 | No broadcast is created when Kinescope does not confirm the viewer check | #4987
 007 | One operator runs a webinar end to end, from creation to archive
 007 | Opening and closing the room are the live and ended transitions
 007 | Other changes leave the Kinescope event as it is | #4987

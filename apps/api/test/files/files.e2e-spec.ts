@@ -945,9 +945,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
 
       it("014 EARS-20: a file another recording links to shall stay after the removal", async () => {
-        const { poster, url } = await linked();
+        const { poster, id, url } = await linked();
         const other = await recordingWithPoster(poster.id);
         await send("PATCH", url, { posterAction: "clear" }, { version: 1 });
+        expect((await stored(id)).poster_file_id).toBeNull();
         expect((await stored(other.id)).poster_file_id).toBe(poster.id);
         expect(await fileExists(poster.id)).toBe(true);
         expect(await jobsFor(poster.key)).toEqual([]);

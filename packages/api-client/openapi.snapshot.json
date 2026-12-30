@@ -4405,11 +4405,14 @@
                 "label": {
                   "type": "string"
                 },
+                "logoUrl": {
+                  "type": ["string", "null"]
+                },
                 "slug": {
                   "type": ["string", "null"]
                 }
               },
-              "required": ["label", "slug"],
+              "required": ["label", "slug", "logoUrl"],
               "type": "object"
             },
             "type": "array"

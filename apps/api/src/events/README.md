@@ -393,7 +393,8 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   omitting `programPdfUrl` when absent), `eventPartners()` (020 EARS-17, #4985:
   the active `event_organisations` links whose organisation is publicly displayed,
   as `partners[].label` with the `slug` of its partner page or `null` (032
-  EARS-34), the primary one first, then by title; served only to a
+  EARS-34) and `logoUrl`, its logo signed at read time or `null` (032 EARS-5),
+  the primary one first, then by title; served only to a
   signed-in caller by `events.partners.controller.ts` —
   `GET /v1/events/:idOrSlug/partners`, `no-store`, a guest is 401, a draft and an
   unknown event are one 404), and `listUpcoming()` (004 EARS-7: reads the `published`/`live` events,

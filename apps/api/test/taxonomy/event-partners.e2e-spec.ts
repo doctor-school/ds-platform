@@ -7,6 +7,7 @@ import {
 import { VersioningType } from "@nestjs/common";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
+import { EventPartnersSchema } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
@@ -18,6 +19,7 @@ import {
   RELAXED_RATE_LIMIT,
 } from "../setup/rate-limit.js";
 import { deleteUserFixture } from "../setup/fixture-cleanup.js";
+import { mediaFile } from "../setup/media-files.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
 
@@ -594,8 +596,16 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(res.headers["cache-control"]).toBe("no-store");
         expect(json(res)).toEqual({
           partners: [
-            { label: "Яблоко 4609", slug: expect.any(String) as unknown },
-            { label: "Альфа 4609", slug: expect.any(String) as unknown },
+            {
+              label: "Яблоко 4609",
+              slug: expect.any(String) as unknown,
+              logoUrl: null,
+            },
+            {
+              label: "Альфа 4609",
+              slug: expect.any(String) as unknown,
+              logoUrl: null,
+            },
           ],
         });
       }
@@ -654,9 +664,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(res.statusCode, res.payload).toBe(200);
       expect(json(res)).toEqual({
         partners: [
-          { label: "Яблоко 5009", slug: slugs.primary },
-          { label: "Альфа 5009", slug: null },
-          { label: "Берёза 5009", slug: slugs.shown },
+          { label: "Яблоко 5009", slug: slugs.primary, logoUrl: null },
+          { label: "Альфа 5009", slug: null, logoUrl: null },
+          { label: "Берёза 5009", slug: slugs.shown, logoUrl: null },
         ],
       });
 
@@ -669,6 +679,52 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(body).not.toMatch(/ 5009|pt-5009/u);
         expect(JSON.parse(body)).not.toHaveProperty("partners");
       }
+    });
+
+    it("020 EARS-17 (#4310): when a signed-in user reads an event's partners, the system shall give each one the signed address of its logo, or null without a logo or with its logo rule off, and a guest gets a 401 with no address", async () => {
+      const event = await insertEvent();
+      const logo = (name: string) =>
+        mediaFile(pool, "logo", `taxonomy/partners/logos/4310-${name}.webp`);
+      const shown = await insertPartner({
+        title: "Яблоко 4310",
+        logo_file_id: await logo("shown"),
+      });
+      const ruleOff = await insertPartner({
+        title: "Альфа 4310",
+        logo_file_id: await logo("hidden"),
+        public_logo_visible: false,
+      });
+      const bare = await insertPartner({ title: "Берёза 4310" });
+      for (const partnerId of [bare, ruleOff, shown]) {
+        const res = await createLink({
+          eventId: event.id,
+          partnerId,
+          isPrimary: partnerId === shown,
+        });
+        expect(res.statusCode, res.payload).toBe(201);
+      }
+
+      const res = await readPartners(event.slug);
+      expect(res.statusCode, res.payload).toBe(200);
+      expect(res.headers["cache-control"]).toBe("no-store");
+      const body = EventPartnersSchema.parse(json(res));
+      expect(json(res)).toEqual(body);
+      expect(body.partners.map(({ label }) => label)).toEqual([
+        "Яблоко 4310",
+        "Альфа 4310",
+        "Берёза 4310",
+      ]);
+      const [first, ...rest] = body.partners.map(({ logoUrl }) => logoUrl);
+      const address = new URL(first!);
+      expect(address.pathname).toMatch(/4310-shown\.webp$/u);
+      expect(address.search, "a signed address").not.toBe("");
+      expect(rest).toEqual([null, null]);
+      expect(res.payload).not.toContain("4310-hidden");
+
+      const refused = await readPartners(event.slug, null);
+      expect(refused.statusCode).toBe(401);
+      for (const text of [refused.payload, ...(await publicBodies(event.slug))])
+        expect(text).not.toMatch(/ 4310|4310-(?:shown|hidden)/u);
     });
 
     it("020 EARS-17 (#4985): when a guest asks for an event's partners, the system shall answer 401 and name nobody", async () => {

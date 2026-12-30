@@ -266,6 +266,12 @@ export {
   EventFormatSeatsPanel,
 } from "./event-format-block";
 export type { EventFormatBlockProps } from "./event-format-block";
+// 020 EARS-17 — the «Партнёры» block with logos (#4310).
+export { EventPartnersSection } from "./event-partners-section";
+export type {
+  EventPartner,
+  EventPartnersSectionProps,
+} from "./event-partners-section";
 // 020 EARS-2 — the shared left-flow sections + the link-aware hero kicker
 // (#1765). Both storefronts mounted hand-composed copies of these until this
 // slice; they are one implementation now.

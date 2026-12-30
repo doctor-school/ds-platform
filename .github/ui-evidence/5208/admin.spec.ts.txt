@@ -1,0 +1,18 @@
+import { expect, test } from "@playwright/test";
+import { signInAsAdmin } from "../admin/index";
+import { golden } from "@ds/db/seed/golden";
+
+test.use({ baseURL: process.env.E2E_ADMIN_URL! });
+test("admin hint", async ({ page }) => {
+  await signInAsAdmin(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const theme of ["light", "dark"] as const) {
+    await page.evaluate((t) => localStorage.setItem("ds-theme", t), theme);
+    await page.goto(`/events/${golden.events.doctorCongress.id}`);
+    await page.getByTestId("event-copy-open").click();
+    const form = page.getByTestId("event-copy-form");
+    await expect(form).toContainText("экспертами, проектами, партнёрами и направлениями");
+    await form.screenshot({ path: `${process.env.E2E_SHOT_DIR}/admin-copy-hint-${theme}.png` });
+    console.log(theme, await form.innerText());
+  }
+});

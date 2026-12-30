@@ -284,9 +284,27 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
     Scenario: A guest never sees an event's partners
       Given an event linked to a published organisation that shows its name
       When a guest opens the event page on either storefront
-      Then the page renders no partner plate and names no partner
+      Then the page renders no «Партнёры» block and names no partner
       And the public event read names no partner, with or without a session
       And the partners read refuses the guest
+
+    @EARS-17 @rule @happy @proof:app-e2e
+    # Amended 2026-12-29 (#4310): the «Партнёры» block with logos replaces the partner plate. Read under 020 «Amendment — 2026-12-29».
+    Scenario: A signed-in user sees the partners of an event as tiles with logos
+      Given an event linked to several published organisations, some with a logo and some without
+      And one of them has a logo that its logo rule hides
+      When a signed-in user opens the event page on either storefront
+      Then the last section of the main column is «Партнёры» with the mark «Партнёрский материал»
+      And a partner with a shown logo has a tile with the logo, named by the partner
+      And every other partner has a tile with its name
+      And on the Academy the tile of a partner with a public page leads to that page
+      And on doctor.school no tile is a link
+
+    @EARS-17 @rule @failure @proof:unit
+    Scenario: A logo that does not load gives way to the name
+      Given a partner whose logo file is missing from the storage
+      When a signed-in user opens the event page
+      Then the tile of the partner shows its name
 
     # Amended 2026-10-02 (#2537): add to calendar leaves this deferral — the registered card carries «Вы записаны» plus 005 EARS-14's add-to-calendar control (see the amendment scenario at the end of this file); the add-to-calendar absence step below no longer holds once #2545 lands. Read under 020 «Amendment — 2026-10-02».
     @EARS-6 @deferred @failure

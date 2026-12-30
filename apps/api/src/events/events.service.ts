@@ -1708,8 +1708,8 @@ export class EventsService {
 
   /**
    * 020 EARS-17 (#4985) — the partners of one event for a SIGNED-IN caller, a
-   * display label and the partner page (032 EARS-34) per publicly shown
-   * organisation behind an active link. Behind
+   * display label, the partner page (032 EARS-34) and the signed logo address
+   * per publicly shown organisation behind an active link. Behind
    * the same reachability gate as {@link publicEventPage}: a draft and an
    * unknown key are both `null` (the controller's one 404).
    */
@@ -1717,7 +1717,15 @@ export class EventsService {
     const found = await this.repo.findByIdOrSlug(idOrSlug);
     if (!found) return null;
     if (!isPublicEventPageReachable(publicPageGateOf(found.event))) return null;
-    return { partners: await this.repo.publicPartners(found.event.id) };
+    const rows = await this.repo.publicPartners(found.event.id);
+    return {
+      partners: await Promise.all(
+        rows.map(async ({ logoKey, ...partner }) => ({
+          ...partner,
+          logoUrl: logoKey ? await this.storage.urlFor(logoKey) : null,
+        })),
+      ),
+    };
   }
 
   /**

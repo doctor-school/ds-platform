@@ -49,7 +49,10 @@ export function EventPageHero({
   return (
     <div
       data-testid="event-page-hero"
-      className={cn("bg-hero px-4 pb-32 pt-6 layout:px-gutter layout:pt-9", className)}
+      className={cn(
+        "bg-hero px-4 pb-32 pt-6 layout:px-gutter layout:pt-9",
+        className,
+      )}
     >
       <div className="mx-auto max-w-content">
         {breadcrumb ? (
@@ -100,7 +103,10 @@ export function EventPageHero({
             ) : null}
           </div>
           {statusPlate ? (
-            <div data-testid="event-page-hero-status" className="mt-2 flex-none rotate-3">
+            <div
+              data-testid="event-page-hero-status"
+              className="mt-2 flex-none rotate-3"
+            >
               {statusPlate}
             </div>
           ) : null}
@@ -127,7 +133,10 @@ export function EventPageShell({
   className,
 }: EventPageShellProps) {
   return (
-    <div data-testid="event-page-shell" className={cn("bg-background", className)}>
+    <div
+      data-testid="event-page-shell"
+      className={cn("bg-background", className)}
+    >
       {hero}
       {/*
        * The body's OUTER box carries the gutter and the inner box carries
@@ -218,15 +227,22 @@ export function EventPageStateFrame({
 export function EventSectionHeading({
   children,
   className,
+  headingId,
 }: {
   children: React.ReactNode;
   className?: string;
+  /** Makes the label the section's `h2`, for its `aria-labelledby`. */
+  headingId?: string;
 }) {
+  const Label = headingId ? "h2" : "span";
   return (
     <div className={cn("flex items-baseline gap-4", className)}>
-      <span className="text-caption font-extrabold uppercase tracking-micro whitespace-nowrap text-foreground">
+      <Label
+        id={headingId}
+        className="text-caption font-extrabold uppercase tracking-micro whitespace-nowrap text-foreground"
+      >
         {children}
-      </span>
+      </Label>
       <span className="flex-1 border-t-2 border-border" />
     </div>
   );

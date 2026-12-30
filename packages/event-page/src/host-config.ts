@@ -26,7 +26,7 @@ export type EventPageHostConfig = {
   copy: { breadcrumb: string };
   /**
    * Whether this host serves the partner pages (`partnerPath`), so a partner's
-   * name in the plate leads to its page (032 EARS-34).
+   * tile leads to its page (032 EARS-34).
    */
   partnerPages: boolean;
 };

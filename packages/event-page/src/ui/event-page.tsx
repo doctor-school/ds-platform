@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Badge } from "@ds/design-system/badge";
@@ -14,6 +13,7 @@ import {
   EventPageHero,
   EventPageKicker,
   EventPageShell,
+  EventPartnersSection,
   EventProgrammeSection,
   EventSignupCard,
   EventSpeakerCard,
@@ -561,38 +561,18 @@ export async function EventPage({
           />
         ) : null}
 
-        {/* The sponsor plate — the partner-material mark and the event's
-            declared partners, for a signed-in user only: a guest gets no plate
-            at all, the mark included (020 EARS-17, #4985). 020 EARS-19 (gate
-            row 26, D5): no rendered string states who finances the event, so
-            the plate carries the mark and the partner names and nothing else,
-            on both hosts (#2534). Where a name leads: 032 EARS-34. */}
-        {partners && partners.length > 0 ? (
-          <div
-            data-testid="event-partners"
-            className="mt-14 border-2 border-hairline px-7 py-6"
-          >
-            <div className="text-eyebrow font-extrabold uppercase tracking-micro text-foreground">
-              {COPY.page.sponsorEyebrow}
-            </div>
-            <div className="mt-2 text-base font-bold text-foreground">
-              {config.partnerPages
-                ? partners.map(({ label, slug }, i) => (
-                    <Fragment key={i}>
-                      {i > 0 ? " · " : null}
-                      {slug ? (
-                        <Link href={partnerPath(slug)} tone="name">
-                          {label}
-                        </Link>
-                      ) : (
-                        label
-                      )}
-                    </Fragment>
-                  ))
-                : partners.map(({ label }) => label).join(" · ")}
-            </div>
-          </div>
-        ) : null}
+        {/* 020 EARS-17 — no partners read (a guest, a refusal, a failure)
+            means no block and no mark; where a tile leads: 032 EARS-34. */}
+        <EventPartnersSection
+          className="mt-18"
+          heading={COPY.partners.heading(partners?.length ?? 0)}
+          mark={COPY.partners.mark}
+          partners={(partners ?? []).map(({ label, slug, logoUrl }) => ({
+            name: label,
+            logoUrl,
+            href: config.partnerPages && slug ? partnerPath(slug) : null,
+          }))}
+        />
       </EventPageShell>
     </>
   );

@@ -5904,6 +5904,7 @@ export interface components {
         EventPartnersDto: {
             partners: {
                 label: string;
+                logoUrl: string | null;
                 slug: string | null;
             }[];
         };

@@ -1,0 +1,29 @@
+// The two shots of the public note: `public-shot` itself, in a browser signed in as a visitor.
+import { chromium } from "@playwright/test";
+import { mkdir, writeFile } from "node:fs/promises";
+import { signInPageThroughHost } from "./lib/host-sign-in";
+// @ts-expect-error — a plain .mjs tool
+import { parseArgs, publicShot } from "../../tools/public-notes/public-shot.mjs";
+
+const origin = process.env.E2E_DOCTOR_URL!;
+const browser = await chromium.launch();
+const context = await browser.newContext({ locale: "ru-RU", timezoneId: "Europe/Moscow" });
+await signInPageThroughHost(await context.newPage(), origin, {
+  email: process.env.DRIVE_EMAIL!,
+  password: process.env.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED!,
+});
+const storageState = await context.storageState();
+await context.close();
+const common = ["--site", "doctor", "--path", `/events/${process.env.SHOT_EVENT}`, "--at", origin, "--out", process.env.SHOT_OUT!];
+for (const args of [
+  ["--slug", "event-partners-page", "--target", '[data-testid="event-partners"] ul', "--caption", "Партнёры мероприятия", ...common],
+  ["--slug", "event-partners-block", "--target", '[data-testid="event-partners"]', "--close-up", ...common],
+])
+  await publicShot(parseArgs(args), {
+    env: process.env, mkdir, writeFile, log: console.log,
+    launch: async () => ({
+      newContext: (options: object) => browser.newContext({ ...options, storageState }),
+      close: async () => undefined,
+    }),
+  });
+await browser.close();

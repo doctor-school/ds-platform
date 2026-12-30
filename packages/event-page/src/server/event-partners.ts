@@ -19,7 +19,7 @@ const API_BASE = (
  * cookie no request is made, and a 401 (an expired or foreign session) names
  * nobody. Per-user ⇒ `no-store`.
  *
- * `null` means «nothing to name», and the page renders no plate. That covers a
+ * `null` means «nothing to name», and the page renders no block. That covers a
  * failed read too — an unreachable api, a malformed body or an answer not
  * complete within the page's read timeout must not cost the reader the event
  * page.

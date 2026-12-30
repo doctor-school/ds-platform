@@ -18,7 +18,7 @@ export const cookieOf = (session: string) => `__Host-ds_session=${session}`;
 /** `open` is `openPlayerPage` (`@ds/e2e/page-ready`) for an event page (#5116). */
 export async function openIn(
   page: Page,
-  { width, theme }: (typeof VIEWS)[number],
+  { width, theme }: { width: number; theme: "light" | "dark" },
   path: string,
   open: (page: Page, path: string) => Promise<unknown> = (to, address) =>
     to.goto(address),

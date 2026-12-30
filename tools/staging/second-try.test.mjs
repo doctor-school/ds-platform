@@ -16,7 +16,7 @@ import {
   STATUS_VERDICT_FILE,
   suiteStatusDescription,
 } from "./e2e-stage.mjs";
-import { foldSecondTry, SECOND_TRY_MAX, secondTryPlan, testListLine } from "./second-try.mjs";
+import { foldSecondTry, SECOND_TRY_MAX, secondTryPlan, testListLines } from "./second-try.mjs";
 import { decodePartResult, encodePartResult, PART_NAMES } from "./suite-parts.mjs";
 import { mergeParts } from "./suite-verdict.mjs";
 
@@ -269,6 +269,22 @@ describe("5158: the second try, by real Playwright runs", () => {
     assert.deepEqual(r.count(), { marks: 2, odd: 2 });
   });
 
+  it("finds a test that a shared helper declares: the report names the helper, not the spec", async () => {
+    const r = await run({
+      suite: `require("./shared.cjs").declare(); ${GOOD}`,
+      files: {
+        "shared.cjs": `exports.declare = () => test.describe("shared", () => {
+          test.describe.configure({ mode: "serial" });
+          test("first", () => { runs("first"); });
+          test("second", () => { if (runs("second") === 1) fail(); });
+        });`,
+      },
+    });
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.count(), { first: 2, good: 1, second: 2 });
+    assert.equal(r.verdict.unstable[0].file, "shared.cjs", "the name the key-journey register uses");
+  });
+
   it("more than 10 failed tests get no second try; 10 get one", async () => {
     const many = (n) => `for (let i = 0; i < ${n}; i += 1) test("t" + i, () => { if (runs("t" + i) === 1) fail(); });`;
     assert.equal(SECOND_TRY_MAX, 10);
@@ -387,8 +403,9 @@ describe("5158: what is asked for and what is believed", () => {
   });
 
   it("cuts a title the list format cannot hold: its parent runs instead", () => {
-    assert.equal(testListLine({ project: "p", file: "f", title: ["a", "b › c", "d"] }), "[p] › f › a");
-    assert.equal(testListLine({ project: "p", file: "f", title: ["a\nb"] }), "[p] › f");
+    const lines = (title) => testListLines({ project: "p", spec: "f", file: "f", title });
+    assert.deepEqual(lines(["a", "b › c", "d"]), ["[p] › f › a"]);
+    assert.deepEqual(lines(["a\nb"]), ["[p] › f"]);
   });
 
   it("believes only a complete second report", () => {

@@ -61,9 +61,9 @@ import { publicLogEnabled, reportersFor } from "./lib/reporters.js";
  * «not yet written» from «gone».
  *
  * ── Retries ──────────────────────────────────────────────────────────────────
- * `retries: 0` (§6.5): a retry turns a flake into a pass and a real regression
- * into a slow pass. A scenario that needs a retry to go green is a defect in the
- * scenario or in the product, and this suite reports it as one.
+ * `retries: 0` (§6.5): a retry in here would turn a flake into a silent pass. On a slot
+ * `tools/staging/e2e-stage.mjs` runs a failed test once more in a process of its own
+ * and names it: only a test that fails twice holds a release (#5158).
  *
  * Run against a raised slot:
  *   E2E_PORTAL_URL=https://pr-123.stage.doctor.school \

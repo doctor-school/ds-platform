@@ -12,26 +12,31 @@
 /** More failed tests than this in one part are a broad break: no second try. */
 export const SECOND_TRY_MAX = 10;
 
-/** Every test of a report: its identity, and the report's own object. */
+/**
+ * Every test of a report: its identity, and the report's own object. `file` is where the
+ * test is declared, a shared helper for some, and `spec` the file Playwright loaded.
+ */
 export function reportTests(report) {
   const tests = [];
-  const walk = (suite, parents) => {
+  const walk = (suite, parents, loaded) => {
     const titles = !suite?.title || suite.title === suite.file ? parents : [...parents, suite.title];
     for (const spec of suite?.specs ?? [])
       for (const test of spec?.tests ?? [])
         tests.push({
           project: test?.projectName,
+          spec: loaded,
           file: spec.file,
           title: spec.title ? [...titles, spec.title] : titles,
           test,
         });
-    for (const child of suite?.suites ?? []) walk(child, titles);
+    for (const child of suite?.suites ?? []) walk(child, titles, loaded);
   };
-  for (const suite of report?.suites ?? []) walk(suite, []);
+  for (const suite of report?.suites ?? []) walk(suite, [], suite?.title);
   return tests;
 }
 
-export const testKey = ({ project, file, title }) => JSON.stringify([project, file, title]);
+export const testKey = ({ project, spec, file, title }) =>
+  JSON.stringify([project, spec, file, title]);
 
 export const isFailed = ({ test }) => test?.status !== "expected" && test?.status !== "skipped";
 
@@ -40,18 +45,25 @@ const isUnrun = ({ test }) =>
   test?.status === "skipped" && ["passed", "failed"].includes(test.expectedStatus);
 
 /** The outermost serial group of a test (Playwright lists it first), or undefined. */
-function serialGroup({ project, file, test }) {
+function serialGroup({ project, spec, test }) {
   const mark = (test?.annotations ?? []).find((a) => a?.type === "serial");
-  return mark && JSON.stringify([project, file, mark.location?.line, mark.location?.column]);
+  const { file, line, column } = mark?.location ?? {};
+  return mark && JSON.stringify([project, spec, file, line, column]);
 }
 
 /**
- * A line of Playwright's `--test-list`. Its format splits at `›` and trims, so a title it
- * cannot hold is cut there and everything under its parent runs.
+ * The lines of a test in Playwright's `--test-list`. The format splits at `›` and trims, so
+ * a title it cannot hold is cut there and everything under its parent runs. A test is
+ * matched by the file that declares it, but only the files a list names are loaded: for a
+ * shared helper's test one more line names the spec, with a title no test has.
  */
-export function testListLine({ project, file, title }) {
+export function testListLines({ project, spec, file, title }) {
   const cut = title.findIndex((t) => /[›\r\n]/.test(t) || t !== t.trim());
-  return [`[${project}]`, file, ...(cut === -1 ? title : title.slice(0, cut))].join(" › ");
+  const line = (...parts) => [`[${project}]`, ...parts].join(" › ");
+  return [
+    line(file, ...(cut === -1 ? title : title.slice(0, cut))),
+    ...(spec === file ? [] : [line(spec, "(load this file only)")]),
+  ];
 }
 
 /**
@@ -66,11 +78,11 @@ export function secondTryPlan(report) {
   const hit = tests.filter((t) => isFailed(t) || isUnrun(t));
   const groups = new Set(hit.map(serialGroup).filter(Boolean));
   const asked = tests.filter((t) => hit.includes(t) || groups.has(serialGroup(t)));
-  if (asked.some((t) => !t.project || !t.file || t.title.length === 0)) return null;
+  if (asked.some((t) => !t.project || !t.spec || !t.file || t.title.length === 0)) return null;
   return {
     failed: failed.length,
     keys: asked.map(testKey),
-    lines: [...new Set(asked.map(testListLine))],
+    lines: [...new Set(asked.flatMap(testListLines))],
   };
 }
 

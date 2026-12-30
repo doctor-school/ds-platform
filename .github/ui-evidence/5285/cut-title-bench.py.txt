@@ -1,0 +1,12 @@
+import re,glob,shutil,os
+root='apps/doctor/.next/static'
+css=''.join(open(f).read() for f in glob.glob(root+'/chunks/*.css'))
+faces=[f for f in re.findall(r'@font-face\{[^}]*\}',css) if 'Inter' in f and 'Fallback' not in f]
+faces=''.join(re.sub(r'url\([^)]*?/?media/([^)"]+)"?\)',lambda m:f'url({root}/media/{m[1]})',f) for f in faces)
+fam=re.search(r'font-family:([^;]+)',faces)[1]
+T=['Межрегиональный конгресс по травматологии и ортопедии: ортобиологические методы','PRP при повреждении связок коленного сустава: показания, протоколы','Инъекции в коленный сустав под контролем УЗИ','Инъекции в коленный сустав под контролем УЗИ и рентгена','Боль в пятке']
+C={'A gutter':'text-align:right;padding-right:12px;margin-right:-12px','B left':'text-align:left','E justify':'text-align:justify;text-align-last:right','now server':'text-align:right'}
+h=f'<html lang=ru><meta charset=utf-8><style>{faces} body{{margin:8px;font:800 15px/20.625px {fam};letter-spacing:-.15px}} .c{{float:left;margin-right:10px}} .r{{position:relative;width:235px;margin-bottom:10px;min-height:62px}} .l{{width:171px;display:flex;flex-direction:column;align-items:flex-end}} .n{{position:absolute;left:183px;top:3px;width:52px;height:52px;border:2px solid}} .t{{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;hyphens:auto;overflow-wrap:anywhere;text-decoration:underline}}</style>'
+for n,s in C.items():
+    h+=f'<div class=c><div>{n}</div>'+''.join(f'<div class=r><div class=l><span class=t style="{s}">{t}</span></div><div class=n></div></div>' for t in T)+'</div>'
+open(os.path.dirname(__file__)+'/b.html','w').write(h)

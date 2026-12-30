@@ -13,7 +13,7 @@ const THEMES = ["light", "dark"] as const;
 
 const open = async (browser: Browser, role: string, theme: string, o: { js?: boolean; dpr?: number; width?: number; touch?: boolean } = {}) => {
   const context = await browser.newContext({
-    locale: "ru-RU", viewport: { width: o.width ?? 390, height: 844 }, deviceScaleFactor: o.dpr ?? 1, javaScriptEnabled: o.js ?? true, hasTouch: o.touch ?? false,
+    locale: "ru-RU", timezoneId: "Europe/Moscow", viewport: { width: o.width ?? 390, height: 844 }, deviceScaleFactor: o.dpr ?? 1, javaScriptEnabled: o.js ?? true, hasTouch: o.touch ?? false,
     reducedMotion: "reduce", ...(role === "guest" ? {} : { storageState: `${DIR}/${role}.json` }),
   });
   await context.addInitScript((t) => localStorage.setItem("ds-theme", t), theme);
@@ -84,7 +84,7 @@ const measure = (page: Page) =>
         }
       });
     const narrow = Math.min(...rows.map((r) => (r.lastElementChild as HTMLElement).getBoundingClientRect().width));
-    return { out: [...new Set(out)], rows: rows.length, points, labels: labels.length, tall: Math.max(...heights), narrow, geometry: nodes.map((n) => [n.x0, n.y0]).flat().map((v) => Math.round(v * 10) / 10) };
+    return { out: [...new Set(out)], rows: rows.length, points, labels: labels.length, tall: Math.max(...heights), narrow, lines: labels.map((b) => [b.what, Math.round(b.x0), Math.round(b.y0), Math.round(b.x1)]), geometry: nodes.map((n) => [n.x0, n.y0]).flat().map((v) => Math.round(v * 10) / 10) };
   });
 
 const settle = async (page: Page) => {
@@ -125,7 +125,7 @@ for (const role of ROLES) {
           await page.waitForTimeout(400);
           const m = await measure(page);
           expect(m.out).toEqual([]);
-          got.push({ g: m.geometry, line: await page.locator("[data-snake-row] > svg").evaluateAll((s) => s.map((x) => x.outerHTML)) });
+          got.push({ g: m.geometry, text: m.lines, line: await page.locator("[data-snake-row] > svg").evaluateAll((s) => s.map((x) => x.outerHTML)) });
           await page.context().close();
         }
         expect(got[1]).toEqual(got[0]);

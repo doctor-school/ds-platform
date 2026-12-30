@@ -406,8 +406,12 @@
 013 | With no return target the default is /webinars
 013 | Without expert data the grid is absent, never stubbed
 014 | /webinars gains a past tab with counts
+014 | A broadcast finished before this was released gets its recording once | #4988
+014 | A deactivated account has no name in the list | #4988
 014 | A doctor of the doctor storefront signs in and plays an uploaded recording | #4988
+014 | A draft that the editor has touched keeps its source | #4988
 014 | A failed read of the recordings does not hold the close | #4988
+014 | A finished upload that the earlier version left without a source is applied | #4988
 014 | A forged report does not make a full viewing | #4988
 014 | A guest reads the chapters but no source
 014 | A hidden registered event appears in neither tab
@@ -417,8 +421,8 @@
 014 | A part that fails is sent again | #4988
 014 | A past registered event with no recording is still listed
 014 | A player that cannot load fails honestly in the browser
+014 | A recording retired during its upload stays retired | #4988
 014 | A recording without a source is not published | #4988
-014 | A removed account has no name in the list | #4988
 014 | A replaced file starts a share of its own | #4988
 014 | A retired recording of a broadcast does not come back | #4988
 014 | A stale chapter save is refused
@@ -467,6 +471,7 @@
 014 | The rename changes no behaviour of the hidden state
 014 | The three facets render as the canvas draws them
 014 | The videos of recordings lie in a folder of their own | #4988
+014 | The viewings of an erased account are deleted | #4988
 014 | The watched share is for the administrators only | #4988
 014 | Upcoming discovery is refined, not redesigned
 014 | What cannot be measured is not shown as zero | #4988

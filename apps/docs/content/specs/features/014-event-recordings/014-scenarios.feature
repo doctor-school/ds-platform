@@ -724,11 +724,28 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       Then viewers get the new video and the recording is still published
 
     @EARS-33 @rule @unhappy
-    Scenario: A late upload does not replace what the editor chose meanwhile
-      Given an upload for a recording that Kinescope is still processing
-      And a platform_admin has saved a link to another provider after it began
+    Scenario Outline: A late upload does not replace what the editor chose meanwhile
+      Given an upload for a recording
+      And a platform_admin has saved a link to another provider while <moment>
       When Kinescope reports the uploaded video ready
       Then the recording still plays the link
+
+      Examples:
+        | moment                                |
+        | the file was still being sent         |
+        | Kinescope was processing the video    |
+
+    @EARS-33 @rule @unhappy
+    Scenario: A recording retired during its upload stays retired
+      Given an upload for a draft recording that was retired after the upload began
+      When Kinescope reports the uploaded video ready
+      Then the recording has that video as its source and is still retired
+
+    @EARS-33 @rule @unhappy
+    Scenario: A finished upload that the earlier version left without a source is applied
+      Given a finished upload whose recording got no source because the earlier version closed it
+      When the sweep of the new version runs
+      Then the recording has the uploaded video as its source
 
     @EARS-34 @rule @failure
     Scenario: A recording without a source is not published
@@ -826,7 +843,25 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       Given a broadcast whose piece of 20 minutes is listed at the close and whose piece of 95 minutes is not
       When the Kinescope event has been deleted and the piece of 95 minutes is found after it
       Then both pieces are listed and copied
-      And the attached draft plays the piece of 95 minutes if nobody has changed it
+      And the attached draft plays the piece of 95 minutes once it is ready
+
+    @EARS-38 @rule @unhappy
+    Scenario Outline: A draft that the editor has touched keeps its source
+      Given the piece of 20 minutes was attached as a draft and the editor has <act>
+      When a piece of 95 minutes is found later
+      Then the source of the recording does not change
+      And the row says that a longer recording was found
+
+      Examples:
+        | act                       |
+        | published it              |
+        | started an upload for it  |
+
+    @EARS-37 @EARS-38 @rule @happy
+    Scenario: A broadcast finished before this was released gets its recording once
+      Given a Kinescope broadcast that was finished before the list of recordings existed
+      When the system runs for the first time with the list
+      Then the recording of that broadcast is attached as a draft of the original
 
   Rule: Only signed-in users play a recording
 
@@ -886,7 +921,7 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
     Scenario: An outage at the start of a viewing loses nothing
       Given a doctor who has played 5 minutes while the platform did not answer
       When the platform answers again and the doctor keeps watching
-      Then the 5 minutes are counted within the next minutes
+      Then the 5 minutes are counted while the page stays open, also after the recording has ended
 
     @EARS-44 @rule @happy
     Scenario Outline: Each second counts once
@@ -932,7 +967,13 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
         | a guest                |
 
     @EARS-47 @rule @unhappy
-    Scenario: A removed account has no name in the list
-      Given a doctor who watched a recording and whose account was removed
+    Scenario: A deactivated account has no name in the list
+      Given a doctor who watched a recording and whose account was deactivated
       When a platform_admin opens «Просмотры»
       Then the line is there without a name and an e-mail
+
+    @EARS-47 @rule @unhappy
+    Scenario: The viewings of an erased account are deleted
+      Given a doctor who watched a recording
+      When the account of that doctor is erased
+      Then no line of that doctor is left in «Просмотры»

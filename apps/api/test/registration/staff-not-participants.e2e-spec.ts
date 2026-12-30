@@ -6,6 +6,8 @@ import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { DoctorEventsRepository } from "../../src/storefront/doctor-events.repository.js";
 import { RegistrationRepository } from "../../src/registration/registration.repository.js";
+import { EventsService } from "../../src/events/events.service.js";
+import { PresenceExportService } from "../../src/room/presence-export.service.js";
 import { PresenceRepository } from "../../src/room/presence.repository.js";
 import {
   deleteEventFixture,
@@ -177,12 +179,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await presence.countLivePresence(eventId, 60)).toBe(1);
     });
 
-    it("EARS-26: derived presence minutes carry no staff rows", async () => {
+    it("EARS-26: the sponsor export of an ended event carries no staff rows", async () => {
       const { eventId, doctorId } = await mixedEvent();
 
-      const minutes = await presence.deriveEventMinutes(eventId, 30);
+      await moduleRef.get(EventsService).closeRoom(eventId, null);
+      const { doctors } = await moduleRef
+        .get(PresenceExportService)
+        .exportEvent(eventId);
 
-      expect(minutes.map((m) => m.userId)).toEqual([doctorId]);
+      expect(doctors.map((d) => d.userId)).toEqual([doctorId]);
     });
   },
 );

@@ -151,8 +151,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await marks.setAttendance(event, reg, DAY, true);
       return reg;
     }
-    const beat = (d: Doctor, event: string, percent: number) =>
-      beatFor(h, {
+    /** Presence in the room, of a doctor signed up for the event. */
+    const beat = async (d: Doctor, event: string, percent: number) => {
+      await register(d, event);
+      await beatFor(h, {
         personId: d.personId,
         event,
         percent,
@@ -161,6 +163,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           strict: false,
         }),
       });
+    };
 
     // ── the staff's writes ──────────────────────────────────────────────────
 

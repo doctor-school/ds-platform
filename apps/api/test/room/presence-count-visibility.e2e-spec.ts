@@ -33,7 +33,8 @@ import {
   type RoomChatConfig,
 } from "../../src/room-channel/chat.gateway.js";
 import { PresencePublisher } from "../../src/room/presence-publisher.service.js";
-import { PresenceDerivationService } from "../../src/room/presence-derivation.service.js";
+import { EventsService } from "../../src/events/events.service.js";
+import { PresenceExportService } from "../../src/room/presence-export.service.js";
 import { ROOM_CHAT_CONFIG } from "../../src/room-channel/room-channel.tokens.js";
 import { authHeaders, establishAdminSession } from "../setup/admin-session.js";
 import {
@@ -440,7 +441,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       ).toBe(true);
     });
 
-    it("006 EARS-19: the setting changes neither capture nor the per-doctor minutes — beats are appended and derived identically in both settings", async () => {
+    it("006 EARS-19: the setting changes neither capture nor the per-doctor minutes — beats are appended and counted identically in both settings", async () => {
       const hidden = await seedLiveEvent(false);
       const shown = await seedLiveEvent(true);
       const a = await viewer(hidden.slug, "vis19-min-a");
@@ -460,12 +461,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(await beats(hidden.id)).toBe(1);
       expect(await beats(shown.id)).toBe(1);
 
-      const derivation = app.get(PresenceDerivationService);
-      const minutes = async (eventId: string): Promise<number[]> =>
-        (await derivation.deriveForEvent(eventId)).doctors.map(
-          (row) => row.minutes,
-        );
-      expect(await minutes(hidden.id)).toEqual(await minutes(shown.id));
+      const minutes = async (eventId: string): Promise<(number | null)[]> => {
+        await app.get(EventsService).closeRoom(eventId, null);
+        const { doctors } = await app
+          .get(PresenceExportService)
+          .exportEvent(eventId);
+        return doctors.map((row) => row.minutes);
+      };
+      expect(await minutes(hidden.id)).toEqual([1]);
+      expect(await minutes(shown.id)).toEqual([1]);
     });
   },
 );

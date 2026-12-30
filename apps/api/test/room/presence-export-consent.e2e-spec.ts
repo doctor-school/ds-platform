@@ -13,7 +13,8 @@ import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { withSignInHost } from "../setup/storefront-harness.js";
-import { PresenceDerivationService } from "../../src/room/presence-derivation.service.js";
+import { EventsService } from "../../src/events/events.service.js";
+import { PresenceExportService } from "../../src/room/presence-export.service.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -31,10 +32,10 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 // exported exactly as before (043-design §8).
 //
 // The accounts are created through the real 003 registration (so the `users`
-// row is the one production writes); the migration mark, the consent row and
-// the beats are seeded directly — the import itself is covered by
-// `old-platform-migration/people-write.e2e-spec.ts`. The export is read through the
-// same `PresenceDerivationService` the CLI calls. Runs against dev-stand
+// row is the one production writes); the registration, the migration mark, the
+// consent row and the beats are seeded directly — the import itself is covered by
+// `old-platform-migration/people-write.e2e-spec.ts`. The event is ended by the 007
+// command, and the export is read through the `PresenceExportService` the CLI calls. Runs against dev-stand
 // Postgres; skips when DATABASE_URL / IDP_ISSUER is absent (requirements
 // Verification, row 16).
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
@@ -42,7 +43,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
   () => {
     let app: NestFastifyApplication;
     let pool: pg.Pool;
-    let derivation: PresenceDerivationService;
+    let exports: PresenceExportService;
     const fake = new FakeIdpClient();
     const password = "Aa1!ufficiently-long-pw";
     const consent = [{ purpose: "tos", version: "2026-01" }];
@@ -98,6 +99,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(rows).toHaveLength(1);
       const userId = rows[0].id;
+      await pool.query(
+        "INSERT INTO registrations (user_id, event_id) VALUES ($1, $2)",
+        [userId, eventId],
+      );
       for (const offset of [0, 60])
         await pool.query(
           "INSERT INTO presence_beats (user_id, event_id, beat_at) VALUES ($1,$2,$3)",
@@ -121,10 +126,20 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
     }
 
-    async function exportedUserIds(eventId: string): Promise<string[]> {
-      const presence = await derivation.deriveForEvent(eventId, 60);
-      return presence.doctors.map((d) => d.userId);
-    }
+    const end = (eventId: string) =>
+      app.get(EventsService).closeRoom(eventId, null);
+
+    const exported = async (eventId: string) =>
+      (await exports.exportEvent(eventId)).doctors;
+
+    const attended = (userId: string, eventId: string) => ({
+      userId,
+      eventId,
+      minutes: 2,
+      attended: true,
+      completed: false,
+      basis: "computed",
+    });
 
     beforeAll(async () => {
       const moduleRef: TestingModule = await withSignInHost(
@@ -141,7 +156,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
-      derivation = app.get(PresenceDerivationService);
+      exports = app.get(PresenceExportService);
     });
 
     afterEach(async () => {
@@ -163,17 +178,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const eventId = await seedLiveEvent();
       const migrated = await doctorWithBeats("doc-migrated", eventId);
       await markMigrated(migrated);
+      await end(eventId);
 
-      expect(await exportedUserIds(eventId)).not.toContain(migrated);
+      expect(await exported(eventId)).toEqual([]);
 
       await grantPartnerConsent(migrated);
 
-      const presence = await derivation.deriveForEvent(eventId, 60);
-      expect(presence.doctors).toContainEqual({
-        userId: migrated,
-        eventId,
-        minutes: 2,
-      });
+      expect(await exported(eventId)).toEqual([attended(migrated, eventId)]);
     });
 
     it("EARS-16: an account that was never migrated is exported unchanged, with or without a partner-data-sharing consent", async () => {
@@ -184,18 +195,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const migrated = await doctorWithBeats("doc-migrated-2", eventId);
       await markMigrated(migrated);
 
-      const presence = await derivation.deriveForEvent(eventId, 60);
-      expect(presence.doctors).toContainEqual({
-        userId: withoutConsent,
-        eventId,
-        minutes: 2,
-      });
-      expect(presence.doctors).toContainEqual({
-        userId: withConsent,
-        eventId,
-        minutes: 2,
-      });
-      expect(presence.doctors.map((d) => d.userId)).not.toContain(migrated);
+      await end(eventId);
+      expect(await exported(eventId)).toEqual(
+        [withoutConsent, withConsent]
+          .sort()
+          .map((userId) => attended(userId, eventId)),
+      );
     });
   },
 );

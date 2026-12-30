@@ -4,7 +4,15 @@ import { resolve } from "node:path";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { DrizzleHandle } from "@ds/db";
 import { EventPresenceSchema } from "@ds/schemas";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type pg from "pg";
 import { AppModule } from "../../src/app.module.js";
 import {
@@ -32,7 +40,9 @@ const DRIZZLE_DIR = resolve(__dirname, "../../drizzle");
 const MIGRATION = readFileSync(
   resolve(
     DRIZZLE_DIR,
-    readdirSync(DRIZZLE_DIR).find((f) => f.endsWith("_4491_computed_outcomes.sql"))!,
+    readdirSync(DRIZZLE_DIR).find((f) =>
+      f.endsWith("_4491_computed_outcomes.sql"),
+    )!,
   ),
   "utf8",
 );

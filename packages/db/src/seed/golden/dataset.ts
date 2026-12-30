@@ -37,7 +37,9 @@ import {
   buildGoldenReplacementMarks,
   type GoldenLessonEvent,
 } from "./learning-lesson-events.js";
+import { buildGoldenParticipationOutcomes } from "./participation-outcomes.js";
 import type { NewEvent, NewStreamConfigRow } from "../../schema/events.js";
+import type { NewParticipationOutcome } from "../../schema/participation-outcomes.js";
 import type { NewRegistration } from "../../schema/registrations.js";
 import type {
   NewDirection,
@@ -181,6 +183,8 @@ export interface GoldenDataset {
   /** 046 / 044 (#4172) — the volume congresses' submissions and desk marks. */
   congressSubmissions: GoldenCongressVolume["congressSubmissions"];
   registrationAttendance: GoldenCongressVolume["registrationAttendance"];
+  /** ADR-0016 design §2.19 (#4491) — of the registrations on events that are over. */
+  participationOutcomes: NewParticipationOutcome[];
   eventExperts: NewEventExpert[];
   eventProjects: NewEventProject[];
   registrations: NewRegistration[];
@@ -1127,6 +1131,11 @@ export function buildGoldenDataset(
     at({ days: -75 }),
   );
 
+  const learningFacts = [
+    ...learning.learningFacts,
+    ...buildGoldenAttendanceFacts(events),
+  ];
+
   return {
     users,
     eventRoleGrants,
@@ -1156,6 +1165,12 @@ export function buildGoldenDataset(
     eventPollVotes: polls.eventPollVotes,
     eventPollVoteOptions: polls.eventPollVoteOptions,
     registrationAttendance: congressVolume.registrationAttendance,
+    participationOutcomes: buildGoldenParticipationOutcomes({
+      events,
+      registrations,
+      registrationAttendance: congressVolume.registrationAttendance,
+      learningFacts,
+    }),
     eventExperts,
     eventProjects,
     registrations,
@@ -1184,10 +1199,7 @@ export function buildGoldenDataset(
       buildGoldenFeedVolume(now),
     ),
     ...learning,
-    learningFacts: [
-      ...learning.learningFacts,
-      ...buildGoldenAttendanceFacts(events),
-    ],
+    learningFacts,
     learningLessonEvents: buildGoldenLessonEvents(events, created),
   };
 }

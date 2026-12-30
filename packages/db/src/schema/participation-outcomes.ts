@@ -27,8 +27,8 @@ export const participationOutcomeBasis = pgEnum("participation_outcome_basis", [
 
 /**
  * ADR-0016 design §2.19 (#4491) — `participation_outcomes`: what came of a
- * registration, one row for each. The doctor's history, the sponsor reports and
- * the attention points are to read the outcome and nothing below it.
+ * registration, one row for each. The sponsor export and the attention points read
+ * the outcome and nothing below it.
  *
  * - `attended` / `completed` — the person was there; the person passed. Who
  *   passed was there.

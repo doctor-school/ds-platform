@@ -9,13 +9,20 @@ import multipart from "@fastify/multipart";
 import { EventPresenceSchema, type EventLifecycleState } from "@ds/schemas";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type pg from "pg";
+import type { DrizzleHandle } from "@ds/db";
 import { AppModule } from "../../src/app.module.js";
-import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
+import {
+  DRIZZLE_DB,
+  DRIZZLE_POOL,
+} from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
 import { FakeIdpClient } from "../../src/auth/idp/idp.fake.js";
 import { SESSION_COOKIE_NAME } from "../../src/auth/session/session.cookie.js";
 import { signIn, withSignInHost } from "../setup/storefront-harness.js";
-import { PresenceDerivationService } from "../../src/room/presence-derivation.service.js";
+import { EventsService } from "../../src/events/events.service.js";
+import { RuleBookService } from "../../src/points/rule-book.service.js";
+import { ParticipationOutcomesService } from "../../src/room/participation-outcomes.service.js";
+import { PresenceExportService } from "../../src/room/presence-export.service.js";
 import {
   RATE_LIMIT_THRESHOLDS,
   RELAXED_RATE_LIMIT,
@@ -26,38 +33,19 @@ import {
 } from "../setup/fixture-cleanup.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 
-// 006 EARS-5 — per-doctor presence-minute derivation (parameterized over N,
-// tab-coalesced).
-//
-// The append-only `presence_beats` rows EARS-4 captures are the durable basis for
-// the sponsor's per-doctor minutes. This handler DERIVES those minutes at read
-// time — never a write-time count. Two properties the design (§5) makes load
-// bearing and this suite asserts:
-//
-//   (a) **Parameterized over N.** Minutes = (distinct N-second buckets a doctor
-//       emitted a beat in) × N / 60. N is the server heartbeat cadence
-//       (`ROOM_HEARTBEAT_INTERVAL_SECONDS`, default 60 s). Passing a different N
-//       recomputes minutes from the SAME beats with NO code change — an
-//       operator-confirmed different cadence changes CONFIG, not the derivation.
-//   (b) **Concurrent tabs never inflate.** Beats from a doctor's parallel sessions
-//       for the same event coalesce into ONE presence timeline: two tabs beating
-//       in the same N-second bucket count as ONE bucket, not two. The derivation
-//       is over DISTINCT covered time, not the raw beat count.
-//
-// The derivation yields a per-doctor `{ userId, eventId, minutes }` set (the
-// `EventPresence` read model) sufficient for the wave-1 manual sponsor export —
-// there is NO report UI and NO public endpoint (EARS-8: the presence data is
-// never exposed on a public surface). Beats are seeded directly with controlled
-// `beat_at` timestamps so the bucket math is deterministic; one test drives the
-// REAL EARS-4 heartbeat command to prove the derivation reads what capture writes.
-// Runs against dev-stand Postgres; skips when DATABASE_URL / IDP_ISSUER is absent
-// so the shared CI unit job stays green (requirements Verification, row 5).
+// 006 EARS-5 — per-doctor presence minutes, from the beats of the room to the
+// sponsor export of the ended event. The minutes are the distinct N-second
+// buckets with a beat × N / 60: another N changes config, not code, and two tabs
+// never count twice. Beats are seeded with controlled `beat_at` instants; one
+// test drives the REAL EARS-4 heartbeat command. The rest of the outcome is the
+// subject of `computed-outcomes.e2e-spec.ts`. Runs against dev-stand Postgres;
+// skips when DATABASE_URL / IDP_ISSUER is absent.
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
-  "006 EARS-5 per-doctor presence-minute derivation (e2e)",
+  "006 EARS-5 per-doctor presence minutes in the sponsor export (e2e)",
   () => {
     let app: NestFastifyApplication;
     let pool: pg.Pool;
-    let derivation: PresenceDerivationService;
+    let exports: PresenceExportService;
     const fake = new FakeIdpClient();
     const password = "Aa1!ufficiently-long-pw";
     const device = { "user-agent": "Test/1.0", "accept-language": "en-US" };
@@ -215,7 +203,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.init();
       await app.getHttpAdapter().getInstance().ready();
       pool = app.get<pg.Pool>(DRIZZLE_POOL);
-      derivation = app.get(PresenceDerivationService);
+      exports = app.get(PresenceExportService);
     });
 
     afterEach(async () => {
@@ -233,102 +221,96 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       await app.close();
     });
 
-    it("EARS-5: the derivation computes per-doctor minutes from the beat timestamps parameterized over N — the same beats recompute to different minutes as N changes, with no code change", async () => {
+    /** The director ends the event; the export of it. */
+    async function endAndExport(eventId: string) {
+      await app.get(EventsService).closeRoom(eventId, null);
+      return EventPresenceSchema.parse(await exports.exportEvent(eventId));
+    }
+
+    it("EARS-5: the minutes are parameterized over N — the same beats give different minutes as N changes, with no code change", async () => {
       const { eventId, userId } = await liveRoomWithDoctor("doc-param");
-      // Three beats one N=60 cadence apart: offsets 0 s, 60 s, 120 s.
-      await seedBeat(userId, eventId, at(0));
-      await seedBeat(userId, eventId, at(60));
-      await seedBeat(userId, eventId, at(120));
+      // Offsets 0 s, 60 s, 120 s: three 60-second buckets, two of 120 seconds,
+      // and at N = 30 three of half a minute, rounded down to whole minutes.
+      for (const offset of [0, 60, 120])
+        await seedBeat(userId, eventId, at(offset));
+      await setState(eventId, "ended");
 
-      // N = 60 → three distinct 60-second buckets → 3 × 60 / 60 = 3 minutes.
-      const n60 = await derivation.deriveForEvent(eventId, 60);
-      expect(n60.intervalSeconds).toBe(60);
-      const doc60 = n60.doctors.find((d) => d.userId === userId);
-      expect(doc60?.minutes).toBe(3);
-
-      // N = 120 recomputes from the SAME beats with NO code change: offsets
-      // 0 s + 60 s fall in one 120-second bucket, 120 s in the next → two
-      // distinct buckets → 2 × 120 / 60 = 4 minutes. Different N ⇒ different
-      // minutes, proving the derivation is parameterized over N (config, not code).
-      const n120 = await derivation.deriveForEvent(eventId, 120);
-      expect(n120.intervalSeconds).toBe(120);
-      const doc120 = n120.doctors.find((d) => d.userId === userId);
-      expect(doc120?.minutes).toBe(4);
-      expect(doc120?.minutes).not.toBe(doc60?.minutes);
+      const db = app.get<DrizzleHandle["db"]>(DRIZZLE_DB);
+      const minutesAt = async (n: number) => {
+        const outcomes = new ParticipationOutcomesService(
+          db,
+          app.get(RuleBookService),
+          n,
+        );
+        let minutes: number | undefined;
+        const undo = new Error("undo");
+        await db
+          .transaction(async (tx) => {
+            await outcomes.writeAtEnd(tx, { id: eventId, endedAt: new Date() });
+            [{ minutes }] = (await outcomes.attendanceAtEnd(tx, eventId)) as [
+              { minutes: number },
+            ];
+            throw undo;
+          })
+          .catch((err: unknown) => {
+            if (err !== undo) throw err;
+          });
+        return minutes;
+      };
+      expect(await minutesAt(60)).toBe(3);
+      expect(await minutesAt(120)).toBe(4);
+      expect(await minutesAt(30)).toBe(1);
     });
 
     it("EARS-5: concurrent tabs for the same doctor do not inflate minutes — parallel-session beats coalesce into one presence timeline", async () => {
-      const { eventId, slug, cookie } = await liveRoomWithDoctor("doc-single");
-      const singleUserId = await userIdForEmail(
-        createdEmails[createdEmails.length - 1],
-      );
-      // One-tab doctor: three beats at 0 s / 60 s / 120 s.
-      await seedBeat(singleUserId, eventId, at(0));
-      await seedBeat(singleUserId, eventId, at(60));
-      await seedBeat(singleUserId, eventId, at(120));
-
-      // Two-tab doctor: SAME three instants, but each emitted TWICE (two tabs
-      // beating together) → six raw beats. Registered for the same live event.
+      const {
+        eventId,
+        slug,
+        userId: single,
+      } = await liveRoomWithDoctor("doc-single");
       const twoTabEmail = uniqueEmail("doc-twotab");
-      const twoTabCookie = await doctorSession(twoTabEmail);
-      await register(slug, twoTabCookie);
-      const twoTabUserId = await userIdForEmail(twoTabEmail);
+      await register(slug, await doctorSession(twoTabEmail));
+      const twoTab = await userIdForEmail(twoTabEmail);
       for (const offset of [0, 60, 120]) {
-        await seedBeat(twoTabUserId, eventId, at(offset));
-        await seedBeat(twoTabUserId, eventId, at(offset));
+        await seedBeat(single, eventId, at(offset));
+        await seedBeat(twoTab, eventId, at(offset));
+        await seedBeat(twoTab, eventId, at(offset));
       }
-
-      const presence = await derivation.deriveForEvent(eventId, 60);
-      const single = presence.doctors.find((d) => d.userId === singleUserId);
-      const twoTab = presence.doctors.find((d) => d.userId === twoTabUserId);
-
-      // The two-tab doctor's SIX raw beats coalesce to the SAME three distinct
-      // buckets as the one-tab doctor's three beats → identical minutes (3), NOT
-      // the six the raw count would imply. Concurrent tabs never inflate.
-      expect(single?.minutes).toBe(3);
-      expect(twoTab?.minutes).toBe(3);
-      expect(twoTab?.minutes).toBe(single?.minutes);
-      expect(twoTab?.minutes).not.toBe(6);
-      // keep the unused cookie referenced (single-tab doctor stays registered)
-      expect(cookie).toBeTruthy();
+      const { doctors } = await endAndExport(eventId);
+      expect(doctors.map((d) => [d.userId, d.minutes]).sort()).toEqual(
+        [
+          [single, 3],
+          [twoTab, 3],
+        ].sort(),
+      );
     });
 
-    it("EARS-5: with no override the derivation uses the server-config cadence N (parameterized via config, default 60 s) — not a hardcoded constant", async () => {
-      const { eventId, userId } = await liveRoomWithDoctor("doc-default-n");
-      await seedBeat(userId, eventId, at(0));
-      await seedBeat(userId, eventId, at(60));
-
-      // No explicit N → the derivation reads ROOM_HEARTBEAT_INTERVAL_SECONDS.
-      const presence = await derivation.deriveForEvent(eventId);
-      expect(presence.eventId).toBe(eventId);
-      expect(presence.intervalSeconds).toBe(60);
-      const doc = presence.doctors.find((d) => d.userId === userId);
-      // Two distinct 60-second buckets → 2 minutes at the config default.
-      expect(doc?.minutes).toBe(2);
-    });
-
-    it("EARS-5: the derivation reads the REAL EARS-4 captured beats and yields a per-doctor { doctor, event, minutes } export shape sufficient for the manual sponsor report", async () => {
+    it("EARS-5: the export reads what the REAL EARS-4 heartbeat captured, at the server-config N", async () => {
       const { eventId, slug, cookie, userId } =
         await liveRoomWithDoctor("doc-real");
-      // Drive the REAL gated heartbeat command three times — three durable rows
-      // captured within the same minute (server-stamped instants).
       for (let i = 0; i < 3; i++) {
         const res = await postHeartbeat(slug, cookieHeader(cookie));
         expect(res.statusCode).toBe(200);
       }
-
-      const presence = await derivation.deriveForEvent(eventId);
-      // The export shape is the typed EventPresence read model (SSOT-validated).
-      const parsed = EventPresenceSchema.parse(presence);
-      expect(parsed.eventId).toBe(eventId);
-      expect(parsed.doctors).toHaveLength(1);
-      const [doc] = parsed.doctors;
-      // Per-doctor { doctor, event, minutes } — sufficient for the manual export.
-      expect(doc.userId).toBe(userId);
-      expect(doc.eventId).toBe(eventId);
-      // Three real beats in the same minute coalesce to one 60-second bucket → 1
-      // minute (concurrent/same-interval beats never inflate, even from capture).
-      expect(doc.minutes).toBe(1);
+      const { rows } = await pool.query<{ minutes: number }>(
+        `SELECT count(DISTINCT floor(extract(epoch FROM beat_at) / 60))::int AS minutes
+           FROM presence_beats WHERE event_id = $1`,
+        [eventId],
+      );
+      expect(await endAndExport(eventId)).toEqual({
+        eventId,
+        doctors: [
+          {
+            userId,
+            eventId,
+            // One, or two when the three beats cross a minute.
+            minutes: rows[0]!.minutes,
+            attended: true,
+            completed: false,
+            basis: "computed",
+          },
+        ],
+      });
     });
 
     it("006 EARS-26: reading the room again, for a new player or to ask whether it is still open, adds no beat and no minute", async () => {
@@ -338,12 +320,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "INSERT INTO stream_config (event_id, provider, embed_ref) VALUES ($1,'kinescope',$2)",
         [eventId, randomUUID()],
       );
-      const minutes = async () =>
-        (await derivation.deriveForEvent(eventId, 60)).doctors.find(
-          (d) => d.userId === userId,
-        )?.minutes;
       for (let i = 0; i < 3; i++) await seedBeat(userId, eventId, at(i * 60));
-      expect(await minutes()).toBe(3);
 
       for (let i = 0; i < 3; i++) {
         const res = await app.inject({
@@ -359,20 +336,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(rows).toHaveLength(3);
 
-      expect(await minutes()).toBe(3);
+      const { doctors } = await endAndExport(eventId);
+      expect(doctors.map((d) => [d.userId, d.minutes])).toEqual([[userId, 3]]);
     });
 
-    it("EARS-5: an event with no captured beats derives an empty per-doctor set (no phantom minutes)", async () => {
+    it("EARS-5: an event with no captured beats exports nobody", async () => {
       const { eventId } = await liveRoomWithDoctor("doc-empty");
-      const presence = await derivation.deriveForEvent(eventId);
-      expect(presence.eventId).toBe(eventId);
-      expect(presence.doctors).toHaveLength(0);
+      expect((await endAndExport(eventId)).doctors).toEqual([]);
     });
 
-    it("EARS-5/8: the per-doctor presence derivation is never exposed on a public surface — no presence/minutes endpoint answers, and no registrant PII leaves the derivation", async () => {
-      const { slug, cookie, userId } = await liveRoomWithDoctor("doc-boundary");
-      // No public route surfaces the derivation: a plausible presence path is a
-      // 404 even for a gated doctor (the minutes are a manual-export-only read).
+    it("EARS-5/8: the export is never exposed on a public surface — no presence/minutes endpoint answers, and no registrant PII leaves it", async () => {
+      const { eventId, slug, cookie, userId } =
+        await liveRoomWithDoctor("doc-boundary");
       for (const path of [
         `/v1/events/${slug}/presence`,
         `/v1/events/${slug}/minutes`,
@@ -385,20 +360,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         });
         expect(res.statusCode).toBe(404);
       }
-      // The derivation attributes minutes by the opaque domain user id only — it
-      // carries no email / phone / roster identity (EARS-8, no registrant PII).
-      const { eventId } = await liveRoomWithDoctor("doc-boundary2");
       await seedBeat(userId, eventId, at(0));
-      const presence = await derivation.deriveForEvent(eventId);
-      const serialized = JSON.stringify(presence);
-      expect(serialized).not.toContain("@ds.test");
-      for (const doc of presence.doctors) {
-        expect(Object.keys(doc).sort()).toEqual([
-          "eventId",
-          "minutes",
-          "userId",
-        ]);
-      }
+      const presence = await endAndExport(eventId);
+      expect(JSON.stringify(presence)).not.toContain("@ds.test");
+      expect(presence.doctors.map((d) => Object.keys(d).sort())).toEqual([
+        ["attended", "basis", "completed", "eventId", "minutes", "userId"],
+      ]);
     });
   },
 );

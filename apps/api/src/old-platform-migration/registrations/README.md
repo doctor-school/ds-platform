@@ -6,7 +6,7 @@ Run `old-platform:people` to its end and `old-platform:events` before it: the ru
 
 One transaction reads, plans and writes everything: a run is whole or leaves nothing. If somebody changes a row the run writes, or registers for the same event meanwhile, the run fails and is run again. The same input a second time writes nothing.
 
-It writes `registrations`, `participation_outcomes` and `migration_crosswalk`, and nothing else: no attention points, no learning facts, no letters, no `presence_beats`. The outcome of new events and its readers are PR 2 of the Issue; until then no screen shows an outcome.
+It writes `registrations`, `participation_outcomes` and `migration_crosswalk`, and nothing else: no attention points, no learning facts, no letters, no `presence_beats`. The outcomes of the platform's own events are written by `../../room/participation-outcomes.service.ts`; the sponsor export reads both. No screen shows an outcome yet.
 
 ## Files
 

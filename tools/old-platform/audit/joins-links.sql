@@ -483,7 +483,7 @@ union all
 select 'I1.54 moved registration, not retired, without an outcome', count(*), '0'
 from m where record_status = 'active' and not exists (select 1 from o where o.registration_id = m.id)
 union all
-select 'I1.55 migrated outcome that says something else than the old rows', count(*), '0 until somebody changes one or the registration is retired'
+select 'I1.55 migrated outcome that says something else than the old rows', count(*), '0 until one is changed, its registration retired or an old row gone from raw'
 from m join o on o.registration_id = m.id
 where o.basis = 'migrated' and (o.attended, o.completed, o.minutes) is distinct from (m.attended, m.completed, m.minutes)
 union all
@@ -519,7 +519,7 @@ select 'I1.64 moved registration of another account than the old user of its row
 from w join p on p.sys = w.sys and p.key = w.person join open_user u on u.sys = p.sys and u.sid = p.sid
 where u.tid <> w.user_id
 union all
-select 'I1.65 moved registration dated otherwise than its earliest old row', count(*), '0; more where DS had the registration'
+select 'I1.65 moved registration dated otherwise than its earliest old row', count(*), '0; more where DS had the registration or an old row is gone from raw'
 from (
   select w.id from w join rd using (sys, sid) group by w.id, w.registered_at having min(rd.at) <> w.registered_at
 ) z

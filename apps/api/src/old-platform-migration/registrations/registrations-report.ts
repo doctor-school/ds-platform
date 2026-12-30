@@ -63,10 +63,7 @@ export interface RegistrationsReport {
     readonly withEventAndAccount: number;
     /** Dated by the instant in the id: `@dateCreated` is later. */
     readonly datesFromId: number;
-    /**
-     * Of them: earlier than any registration of Bubble, or over a day before a copy that was
-     * not the one of 2024-05. The clock of the device may have been wrong.
-     */
+    /** Rows only Directual has whose id and `@dateCreated` differ by more than a day. */
     readonly datesFarApart: readonly string[];
     /** The device that made the id had another clock; the dates are right. */
     readonly rowsWithOtherOffset: number;
@@ -115,15 +112,10 @@ export interface RegistrationsReport {
     /** Of the events that started between the first and the last beat. */
     readonly withoutBeats: Numbers<Verdict>;
   };
-  /** Rows the source no longer agrees with, which somebody changed in DS. */
+  /** What the source says otherwise and the run left: somebody changed the row in DS, or an old row of it is gone from the export. */
   readonly kept: readonly KeptRow[];
   /** Carried rows that name another person or event now. */
   readonly moved: readonly string[];
-  /**
-   * Rows an earlier run carried and the source no longer has. The outcome is that of the rows
-   * that are left; a registration with none left stays as it is.
-   */
-  readonly goneFromSource: readonly string[];
   /** What the run wrote; all 0 on a second run. A dry run: what a run would write. */
   readonly writes: {
     readonly registrations: number;
@@ -289,7 +281,6 @@ export function registrationsReport(
     },
     kept: plan.kept,
     moved: idsOf(plan.moved),
-    goneFromSource: plan.goneFromSource,
     writes: {
       registrations: plan.newRegistrations.length,
       registrationsChanged: plan.registrationChanges.length,

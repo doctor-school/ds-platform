@@ -220,28 +220,22 @@ describe("#4491 old registrations: the person and the event", () => {
     });
   });
 
-  it("#4491: a date from the id that the copy of 2024-05 cannot explain is named", () => {
-    const own = (name: string, made: string, copied: string) =>
+  it("#4491: a row of Directual whose id and own date differ by more than a day is named, whichever is earlier", () => {
+    const copied = "Wed Jun 05 09:00:00 UTC 2024";
+    const rows = (
+      [
+        ["day", "2024-06-04T09:00:00Z"],
+        ["behind", "2024-06-04T08:59:00Z"],
+        ["ahead", "2024-06-06T09:01:00Z"],
+      ] as const
+    ).map(([name, made]) =>
       directualRegistration(bubbleId(name, made), "w1", "a", {
         "@dateCreated": copied,
-      });
-    const sync = "Mon May 06 09:00:00 UTC 2024";
-    const later = "Wed Jun 05 09:00:00 UTC 2024";
-    const rows = [
-      own("synced", "2023-10-01T00:00:00Z", sync),
-      own("same-day", "2024-06-04T20:00:00Z", later),
-      own("behind", "2023-10-01T00:00:00Z", later),
-      // Before Bubble has any registration.
-      own("too-early", "2020-01-01T00:00:00Z", sync),
-    ];
-    expect(
-      report({
-        registrations: [registration("first", ONE, "b")],
-        directualRegistrations: rows,
-      }).source,
-    ).toMatchObject({
-      datesFromId: 4,
-      datesFarApart: [rows[3]!.id, rows[2]!.id],
+      }),
+    );
+    expect(report({ directualRegistrations: rows }).source).toMatchObject({
+      datesFromId: 2,
+      datesFarApart: [rows[1]!.id, rows[2]!.id],
     });
   });
 
@@ -496,42 +490,46 @@ describe("#4491 old registrations: a registration DS has, and a later run", () =
     });
   });
 
-  it("#4491: a carried row the source no longer has is named, and one that only moved to Directual is not", () => {
-    const gone = report(over, {
-      registrations: [held],
-      outcomes: [dsOutcome("reg", { ...agreed, completed: true })],
+  it("#4491: a carried repeat that a newer export no longer has takes nothing away, and `kept` names what would have fallen", () => {
+    const lost = {
+      registrations: [{ ...held, registeredAt: new Date("2023-01-01Z") }],
       carried: {
         ...after,
         registrations: new Map([
           ...after.registrations,
           carried(bubbleKey("lost"), "reg"),
-          carried(bubbleKey("in-directual"), "reg"),
         ]),
       },
-    });
-    expect(gone.goneFromSource).toEqual(
-      [id("lost"), id("in-directual")].sort(),
-    );
-    const kept = report(
-      {
-        ...over,
-        directualRegistrations: [
-          directualRegistration(id("in-directual"), "w1", "a"),
-        ],
-      },
-      {
-        registrations: [held],
-        outcomes: [dsOutcome("reg", agreed)],
-        carried: {
-          ...after,
-          registrations: new Map([
-            ...after.registrations,
-            carried(bubbleKey("in-directual"), "reg"),
-          ]),
+    };
+    const best = { attended: true, completed: true, minutes: 50 };
+    expect(
+      report(over, { ...lost, outcomes: [dsOutcome("reg", best)] }),
+    ).toMatchObject({
+      kept: [
+        { table: "registrations", id: "reg", fields: ["registeredAt"] },
+        {
+          table: "participation_outcomes",
+          id: "reg",
+          fields: ["completed", "minutes"],
         },
-      },
-    );
-    expect(kept.goneFromSource).toEqual([]);
+      ],
+      writes: NOTHING,
+    });
+    // The rows that are left can still add to it.
+    expect(
+      plan(over, {
+        ...lost,
+        outcomes: [dsOutcome("reg", { minutes: 50 })],
+      }).outcomeChanges,
+    ).toEqual([{ id: "o-reg", attended: true, completed: false, minutes: 50 }]);
+    // While every row is there the source may lower it.
+    expect(
+      plan(over, {
+        registrations: [held],
+        carried: after,
+        outcomes: [dsOutcome("reg", best)],
+      }).outcomeChanges,
+    ).toEqual([{ id: "o-reg", ...agreed, completed: false }]);
   });
 
   it("#4491: a source date that moved touches the crosswalk row alone", () => {

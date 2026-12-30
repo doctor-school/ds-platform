@@ -143,8 +143,6 @@ export interface RegistrationsPlan {
   readonly kept: readonly KeptRow[];
   /** Carried rows that name another person or event now; they stay where they are. */
   readonly moved: readonly OldRegistration[];
-  /** Ids of rows an earlier run carried and neither system has now. */
-  readonly goneFromSource: readonly string[];
   readonly beats: BeatsCheck;
 }
 
@@ -239,6 +237,16 @@ function outcomeOf(rows: readonly OldRegistration[]) {
     },
   };
 }
+
+/** A row that is missing takes nothing away. */
+const higher = (a: OutcomeValues, b: OutcomeValues): OutcomeValues => ({
+  attended: a.attended || b.attended,
+  completed: a.completed || b.completed,
+  minutes:
+    a.minutes === null || b.minutes === null
+      ? (a.minutes ?? b.minutes)
+      : Math.max(a.minutes, b.minutes),
+});
 
 const OUTCOME_FIELDS = ["attended", "completed", "minutes"] as const;
 
@@ -357,6 +365,13 @@ export function planRegistrations(
   const kept: KeptRow[] = [];
   const registrationChanges: { id: string; registeredAt: Date }[] = [];
   const outcomeChanges: (OutcomeValues & { id: string })[] = [];
+  const present = new Set(registrations.map(traceKey));
+  /** Registrations that an old row led to and a newer export no longer has. */
+  const incomplete = new Set(
+    [...state.carried.registrations]
+      .filter(([key]) => !present.has(key))
+      .map(([, { targetId }]) => targetId),
+  );
   for (const { held, heldOutcome, registeredAt, outcome } of targets) {
     if (held === null || held.retired) continue;
     if (
@@ -364,7 +379,10 @@ export function planRegistrations(
       registeredAt !== null &&
       registeredAt.getTime() !== held.registeredAt.getTime()
     ) {
-      if (held.edited.size === 0)
+      if (
+        held.edited.size === 0 &&
+        !(incomplete.has(held.id) && registeredAt > held.registeredAt)
+      )
         registrationChanges.push({ id: held.id, registeredAt });
       else
         kept.push({
@@ -374,16 +392,23 @@ export function planRegistrations(
         });
     }
     if (heldOutcome === null) continue;
-    const fields = OUTCOME_FIELDS.filter((f) => heldOutcome[f] !== outcome[f]);
-    if (fields.length === 0) continue;
     // One whole: a field somebody set and one of the source may contradict each other.
-    if (
+    const follows =
       heldOutcome.basis === "migrated" &&
       heldOutcome.made &&
-      heldOutcome.edited.size === 0
-    )
-      outcomeChanges.push({ id: heldOutcome.id, ...outcome });
-    else kept.push({ table: "participation_outcomes", id: held.id, fields });
+      heldOutcome.edited.size === 0;
+    const next = !follows
+      ? heldOutcome
+      : incomplete.has(held.id)
+        ? higher(heldOutcome, outcome)
+        : outcome;
+    const differs = (a: OutcomeValues, b: OutcomeValues) =>
+      OUTCOME_FIELDS.filter((f) => a[f] !== b[f]);
+    if (differs(next, heldOutcome).length > 0)
+      outcomeChanges.push({ id: heldOutcome.id, ...next });
+    const fields = differs(next, outcome);
+    if (fields.length > 0)
+      kept.push({ table: "participation_outcomes", id: held.id, fields });
   }
 
   return {
@@ -404,21 +429,8 @@ export function planRegistrations(
     touched: touchedRecords(registrations, state.carried.registrations),
     kept,
     moved,
-    goneFromSource: goneRows(old, state.carried.registrations),
     beats: checkBeats(old.beats, targets, state.accounts, findEvent),
   };
-}
-
-function goneRows(
-  old: OldRegistrations,
-  carried: DsState["carried"]["registrations"],
-): string[] {
-  // The mirror of a row has its id, so the id alone tells whether it is there.
-  const present = new Set(old.registrations.map((r) => r.id));
-  const ids = [...carried.keys()].map((key) =>
-    key.slice(key.indexOf(":", key.indexOf(":") + 1) + 1),
-  );
-  return [...new Set(ids.filter((id) => !present.has(id)))].sort();
 }
 
 function checkBeats(

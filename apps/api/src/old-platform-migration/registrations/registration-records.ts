@@ -144,7 +144,7 @@ export interface OldRegistration extends SourceRecordKey {
   readonly registeredAt: Date | null;
   /** The instant in the id is earlier than the date of the copy, so it is the date. */
   readonly dateFromId: boolean;
-  /** `dateFromId`, and the copy does not explain the distance: the clock of the device may have been wrong. */
+  /** The instant in the id and the date of the row differ by more than a day. */
   readonly dateFarApart: boolean;
   readonly person: PersonRef;
   /** Bubble names nobody, and the copy of the row in Directual names somebody. */
@@ -207,8 +207,6 @@ function minutesOf(text: string) {
 }
 
 const DAY = 24 * 60 * 60_000;
-/** The month Directual copied all that Bubble had; since then it copies a row as it is made. */
-const copiedAtOnce = (at: Date) => at.toISOString().startsWith("2024-05");
 
 /** The raw rows → cleansed records. Pure. */
 export function buildRegistrations(raw: RawRegistrations): OldRegistrations {
@@ -264,17 +262,6 @@ export function buildRegistrations(raw: RawRegistrations): OldRegistrations {
     onlyDirectual,
     "status",
   );
-  const firstInBubble = new Date(
-    raw.registrations.reduce(
-      (first, r) =>
-        Math.min(
-          first,
-          parseBubbleDate(cell(r, "Creation Date"), zone)?.getTime() ?? first,
-        ),
-      // The latest instant a date can hold.
-      8.64e15,
-    ),
-  );
   const registrations = [
     ...raw.registrations.map((r): OldRegistration => {
       const id = cell(r, "unique id");
@@ -313,11 +300,9 @@ export function buildRegistrations(raw: RawRegistrations): OldRegistrations {
         registeredAt: dateFromId ? made : copied,
         dateFromId,
         dateFarApart:
-          dateFromId &&
-          (made < firstInBubble ||
-            (copied !== null &&
-              !copiedAtOnce(copied) &&
-              copied.getTime() - made.getTime() > DAY)),
+          made !== null &&
+          copied !== null &&
+          Math.abs(copied.getTime() - made.getTime()) > DAY,
         person: user === "" ? null : { system: "directual", oldUser: user },
         personOnlyInMirror: false,
         eventId: cell(r, "event"),

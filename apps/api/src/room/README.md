@@ -38,6 +38,10 @@ the `fast-path` `doctor_guest` writes/reads).
   room state the portal renders, still a valid grant (the gate admitted the
   caller). The `RoomRepository` `LEFT JOIN`s the `stream_config` child so an
   unconfigured `live` event resolves with `streamConfig: null`.
+- `stream.viewerToken` (006 EARS-20) — `{ value, expiresInSec }` for `kinescope`,
+  signed after the gate for this one Kinescope event, `null` for every other
+  provider and where the environment has no `KINESCOPE_DRM_JWT_KEY`. Its lifetime is
+  `KINESCOPE_LIVE_DRM_TOKEN_TTL_SEC`.
 
 **EARS-4** adds the gated heartbeat command behind the **same** gate:
 

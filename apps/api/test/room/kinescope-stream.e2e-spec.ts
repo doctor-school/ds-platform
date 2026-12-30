@@ -8,7 +8,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { signDrmToken } from "../../src/integrations/kinescope/drm-token.js";
+import { RoomConfigSchema } from "@ds/schemas";
+import {
+  signDrmToken,
+  verifyDrmToken,
+} from "../../src/integrations/kinescope/drm-token.js";
 import { FakeKinescopeApi } from "../../src/integrations/kinescope/kinescope-api.fake.js";
 import { KinescopeLiveState } from "../../src/integrations/kinescope/kinescope-live-state.js";
 import {
@@ -16,10 +20,13 @@ import {
   KINESCOPE_CONFIG,
   type KinescopeConfig,
 } from "../../src/integrations/kinescope/kinescope.types.js";
-import { bootHarness, type Harness } from "../learning/harness.js";
+import { bootHarness, DEVICE, doctor, type Harness } from "../learning/harness.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 
+// 006 EARS-20 — the room read of a broadcast: the event id and the viewer token
+// go to an admitted caller only.
+//
 // 006 EARS-21 — `drm-auth` for a broadcast, over HTTP and the real database:
 // the token of the event AND an event in `live` whose stream it is. The clock
 // of the held state is the test's; the database is slowed and failed at the
@@ -40,7 +47,7 @@ const deferred = () => {
 };
 
 describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
-  "006 EARS-21 the viewer check of a Kinescope broadcast (e2e)",
+  "006 EARS-20 / EARS-21 the viewer token of a Kinescope broadcast (e2e)",
   () => {
     let h: Harness;
     let state: KinescopeLiveState;
@@ -89,23 +96,24 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     /** An event in `live` whose stream is a Kinescope event of its own. */
     async function broadcast(
       eventState = "live",
-    ): Promise<{ id: string; ref: string }> {
+    ): Promise<{ id: string; ref: string; slug: string }> {
       const id = randomUUID();
       const ref = randomUUID();
+      const slug = `kin21-${id.slice(0, 8)}`;
       await h.pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
             specialties, state, kind_id, audience)
          VALUES ($1,$2,'Эфир','Кардиология сегодня',now(),90,'Описание',
             ARRAY['cardiology'],$3, ${eventClassificationSql()})`,
-        [id, `kin21-${id.slice(0, 8)}`, eventState],
+        [id, slug, eventState],
       );
       eventIds.push(id);
       await h.pool.query(
         "INSERT INTO stream_config (event_id, provider, embed_ref) VALUES ($1,'kinescope',$2)",
         [id, ref],
       );
-      return { id, ref };
+      return { id, ref, slug };
     }
 
     const setState = (id: string, to: string) =>
@@ -179,6 +187,100 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       }) as never);
       return reads;
     }
+
+    const readRoom = (slug: string, headers: Record<string, string>) =>
+      h.app.inject({ method: "GET", url: `/v1/events/${slug}/room`, headers });
+
+    /** An open broadcast and a doctor registered for it through the 005 command. */
+    async function watched() {
+      const b = await broadcast("published");
+      const viewer = await doctor(h);
+      const registered = await h.app.inject({
+        method: "POST",
+        url: `/v1/events/${b.slug}/registration`,
+        headers: viewer.headers,
+      });
+      expect(registered.statusCode, registered.payload).toBe(200);
+      await setState(b.id, "live");
+      return { ...b, viewer };
+    }
+
+    it("006 EARS-20: a registered doctor's read carries the event id and a token of a whole broadcast bound to it, and Kinescope's question with it is answered 200", async () => {
+      const b = await watched();
+      const res = await readRoom(b.slug, b.viewer.headers);
+      expect(res.statusCode, res.payload).toBe(200);
+      const { stream } = RoomConfigSchema.parse(res.json());
+      expect(stream).toMatchObject({ provider: "kinescope", embedRef: b.ref });
+      const { value, expiresInSec } = stream!.viewerToken!;
+      expect(expiresInSec).toBe(43_200);
+      const verdict = verifyDrmToken(KEY, value, b.ref);
+      if (!verdict.ok) throw new Error(verdict.reason);
+      expect(verdict.claims.exp - verdict.claims.iat).toBe(43_200);
+      expect(await ask(b.ref, { token: value })).toBe(200);
+    });
+
+    it("006 EARS-20: the claims of the token name no person, and every read signs its own", async () => {
+      const b = await watched();
+      const read = async () => {
+        const res = await readRoom(b.slug, b.viewer.headers);
+        const token = RoomConfigSchema.parse(res.json()).stream!.viewerToken!;
+        return JSON.parse(
+          Buffer.from(token.value.split(".")[1]!, "base64url").toString(),
+        ) as Record<string, unknown>;
+      };
+      const [first, second] = [await read(), await read()];
+      expect(Object.keys(first).sort()).toEqual(["exp", "iat", "pid", "vid"]);
+      expect(JSON.stringify(first)).not.toContain(b.viewer.personId);
+      expect(first.pid).not.toBe(second.pid);
+    });
+
+    it("006 EARS-20: a guest, an unregistered doctor and a room that is not open get neither the token nor the event id", async () => {
+      const b = await watched();
+      const stranger = await doctor(h);
+      const refusals: [number, Record<string, string>, string?][] = [
+        [401, DEVICE],
+        [403, stranger.headers],
+        [409, b.viewer.headers, "ended"],
+        [409, b.viewer.headers, "published"],
+      ];
+      for (const [status, headers, state] of refusals) {
+        if (state) await setState(b.id, state);
+        const res = await readRoom(b.slug, headers);
+        expect(res.statusCode, state).toBe(status);
+        expect(res.payload).not.toContain(b.ref);
+        expect(res.payload).not.toContain("viewerToken");
+      }
+    });
+
+    it("006 EARS-20: the public read of the event names neither the event id nor a token", async () => {
+      const b = await watched();
+      const res = await h.app.inject({
+        method: "GET",
+        url: `/v1/public/events/${b.slug}`,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.payload).not.toContain(b.ref);
+      expect(res.payload).not.toContain("viewerToken");
+    });
+
+    it("006 EARS-20: another provider's stream has no token, and neither has Kinescope's without a signing key", async () => {
+      const b = await watched();
+      const token = async () => {
+        const res = await readRoom(b.slug, b.viewer.headers);
+        return RoomConfigSchema.parse(res.json()).stream!.viewerToken;
+      };
+      config.drmJwtKey = null;
+      try {
+        expect(await token()).toBeNull();
+      } finally {
+        config.drmJwtKey = KEY;
+      }
+      await h.pool.query(
+        "UPDATE stream_config SET provider = 'youtube', embed_ref = 'dQw4w9WgXcQ' WHERE event_id = $1",
+        [b.id],
+      );
+      expect(await token()).toBeNull();
+    });
 
     it("006 EARS-21: the broadcast's own token plays while the event is live", async () => {
       const b = await broadcast();

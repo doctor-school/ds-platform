@@ -77,6 +77,23 @@ export function deploymentEverSucceeded(statuses) {
 }
 
 /**
+ * The payload of a Deployment as GitHub returns it (an object or its JSON text); an
+ * empty object when there is none. A release record has no `kind`; a rollback or
+ * redeploy record names it.
+ *
+ * @param {{payload?: object | string | null}} deployment
+ * @returns {{kind?: string, reason?: string, from?: string | null}}
+ */
+export function deploymentPayload({ payload }) {
+  if (typeof payload !== "string") return payload ?? {};
+  try {
+    return JSON.parse(payload) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * Assemble the two `gh api` request bodies for recording a deploy — PURE, no I/O.
  *
  * The `deployment` body creates the GitHub Deployment (recorded intent); its

@@ -4,15 +4,16 @@
 // §5.2 «Composer check», §5.4, §5.5). Run by `.github/workflows/release-public-post.yml`.
 //
 // For a released SHA: the released PR set exactly as the Mattermost digest
-// resolves it (`post-release-digest.mjs` anchors + `release-notes.mjs`
-// `releasedPrNumbers`); per PR whose public note is not `none`, the digest
-// recomputed from the body now and the shots at the merge SHA must match the
-// latest `public-note: PASS` line on the merged head or carried to it by a pure
-// rebase (`mode-a-verdict.mjs`, the merge gate's own rule); one post per note
-// (#4938), in the order of the release range, each sent into PUBLIC_CHANNEL_ID
-// through `telegram-send.mjs` and forwarded into TEAM_CHAT_ID. A post that fails
-// does not stop the next one and is never repeated by itself. Held-back items
-// and posts that did not go out are reported to Mattermost.
+// resolves it (`post-release-digest.mjs` `resolveReleaseRange`: from the previous
+// announced release; + `release-notes.mjs` `releasedPrNumbers`); per PR whose
+// public note is not `none`, the digest recomputed from the body now and the shots
+// at the merge SHA must match the latest `public-note: PASS` line on the merged
+// head or carried to it by a pure rebase (`mode-a-verdict.mjs`, the merge gate's
+// own rule); one post per note (#4938), in the order of the release range, each
+// sent into PUBLIC_CHANNEL_ID through `telegram-send.mjs` and forwarded into
+// TEAM_CHAT_ID. A post that fails does not stop the next one and is never repeated
+// by itself. Held-back items and posts that did not go out are reported to
+// Mattermost.
 //
 // Non-fatal by contract (§5.4): the release outcome never depends on the post,
 // so every failure is reported and the process exits 0. This repository's
@@ -35,14 +36,17 @@ import {
   readFileAtRef,
 } from "../ci/public-note.mjs";
 import {
-  fetchPrevShaInputs,
-  resolvePrevSha,
+  DEPLOYMENT_READ_RETRY,
+  resolveReleaseRange,
 } from "../ci/post-release-digest.mjs";
 import {
   postToMattermost,
   releasedPrNumbers,
 } from "../deploy/release-notes.mjs";
-import { deploymentEverSucceeded } from "../deploy/deployment-record.mjs";
+import {
+  deploymentEverSucceeded,
+  deploymentPayload,
+} from "../deploy/deployment-record.mjs";
 import {
   GH_MAX_BUFFER,
   checkRebaseEquivalence,
@@ -54,6 +58,7 @@ import {
   loadConfig,
   realSleep,
   runIfMain,
+  withRetry,
 } from "../team-chat/clients.mjs";
 import {
   SendError,
@@ -142,7 +147,7 @@ export function composePosts(items, { limit = TEXT_LIMIT } = {}) {
 }
 
 const postCommand = (sha, prs) =>
-  `\`gh workflow run ${WORKFLOW} -f sha=${sha} -f prs=${prs}\``;
+  `\`gh workflow run ${WORKFLOW} -f sha=${sha}${prs ? ` -f prs=${prs}` : ""}\``;
 
 /** The team's Mattermost notice: PR numbers and reasons, no note text (§5.4). */
 export function heldNotice({ sha, held }) {
@@ -152,6 +157,20 @@ export function heldNotice({ sha, held }) {
     ...held.map((h) => `- #${h.pr} — ${h.reason}`),
     "",
     `После исправления и нового \`public-note: PASS\`: ${postCommand(sha, prs)}`,
+  ].join("\n");
+}
+
+/**
+ * The notice of a release whose posts could not be started: the Deployments were
+ * not read or a commit of the range is missing (§5.4 «Range»). The command posts by
+ * hand, past the break-glass check, so after an unread check it asks to look first.
+ */
+export function notStartedNotice({ sha, prs, reason, breakGlass }) {
+  return [
+    `#### Публичные посты релиза \`${sha.slice(0, 12)}\`: ничего не отправлено`,
+    `- ${reason}`,
+    "",
+    `${breakGlass ? "Если этот релиз работает на проде и ещё не объявлен, отправить" : "Отправить"} позже: ${postCommand(sha, prs?.join(","))}`,
   ].join("\n");
 }
 
@@ -226,15 +245,8 @@ export function breakGlassVerdict({ deploymentId, deployments, statuses }) {
     return no(
       `a newer production Deployment (${deployments[0]?.id}) exists — this one is no longer live`,
     );
-  let payload = self.payload;
-  if (typeof payload === "string") {
-    try {
-      payload = JSON.parse(payload);
-    } catch {
-      payload = {};
-    }
-  }
-  if (payload?.kind) return no(`a ${payload.kind} record ships no new release`);
+  const { kind } = deploymentPayload(self);
+  if (kind) return no(`a ${kind} record ships no new release`);
   const latest = statuses[deploymentId]?.[0]?.state;
   if (latest !== "success")
     return no(`its latest status is ${latest ?? "unknown"}, not success`);
@@ -472,9 +484,14 @@ async function sendPosts({ posts, deps, result, log }) {
         sleep,
       });
       result.forwarded.push(...copies);
+      log(`#${post.pr} forwarded: message(s) [${copies.join(",")}].`);
     } catch (err) {
       const reason = err?.message ?? String(err);
-      log(`#${post.pr} not forwarded: ${reason}`);
+      const copies = err instanceof SendError ? err.sent : [];
+      result.forwarded.push(...copies);
+      log(
+        `#${post.pr} not forwarded: ${reason}${copies.length ? `; copies already there: [${copies.join(",")}]` : ""}`,
+      );
       // A post out only in part is already reported, and is to be replaced.
       if (!unsent.some((u) => u.pr === post.pr))
         notForwarded.push({ pr: post.pr, reason });
@@ -485,7 +502,7 @@ async function sendPosts({ posts, deps, result, log }) {
 
 /**
  * The posts of one release. Every outcome resolves (never throws):
- * `skipped` (break-glass verdict no), `nothing` (no range / no publishable
+ * `skipped` (break-glass verdict no), `nothing` (an empty range / no publishable
  * item), `dry-run`, `posted`, `failed` (a post is not out or not forwarded, or the
  * run broke; reported, green).
  */
@@ -505,16 +522,35 @@ export async function runReleasePost({
     held: [],
     items: [],
   };
-  try {
-    if (deploymentId !== null) {
-      const v = deps.breakGlass(deploymentId, sha);
-      log(`break-glass Deployment ${deploymentId}: ${v.reason}`);
-      if (!v.post) return { ...result, status: "skipped" };
+  const enabled = env.PUBLIC_POSTS_ENABLED === "true";
+  const notify = async (text) => {
+    try {
+      await deps.postNotice(text);
+    } catch (err) {
+      log(`⚠ the notice did not reach Mattermost: ${err?.message ?? err}`);
     }
-    const all = deps.resolvePrNumbers(sha);
+  };
+  try {
+    let all;
+    let breakGlass = deploymentId !== null;
+    try {
+      if (breakGlass) {
+        const v = await deps.breakGlass(deploymentId, sha);
+        log(`break-glass Deployment ${deploymentId}: ${v.reason}`);
+        if (!v.post) return { ...result, status: "skipped" };
+        breakGlass = false;
+      }
+      all = await deps.resolvePrNumbers(sha);
+    } catch (err) {
+      const reason = err?.message ?? String(err);
+      const notice = notStartedNotice({ sha, prs, reason, breakGlass });
+      if (enabled && !dryRun) await notify(notice);
+      deps.writeSummary(`${notice}\n`);
+      throw err;
+    }
     if (all === null) {
       log(
-        `no release range for ${sha.slice(0, 12)} — nothing to post (green).`,
+        `the range of ${sha.slice(0, 12)} is empty — nothing to post (green).`,
       );
       return result;
     }
@@ -533,7 +569,6 @@ export async function runReleasePost({
       `release ${sha.slice(0, 12)}: ${prNumbers.length} PR(s), ${posts.length} publishable, ${result.held.length} held back.`,
     );
 
-    const enabled = env.PUBLIC_POSTS_ENABLED === "true";
     const summary = { sha, posts, items, held: result.held, without };
     if (!enabled || dryRun) {
       const mode = enabled
@@ -547,13 +582,6 @@ export async function runReleasePost({
       return { ...result, status: posts.length ? "dry-run" : "nothing" };
     }
 
-    const notify = async (text) => {
-      try {
-        await deps.postNotice(text);
-      } catch (err) {
-        log(`⚠ the notice did not reach Mattermost: ${err?.message ?? err}`);
-      }
-    };
     if (result.held.length)
       await notify(heldNotice({ sha, held: result.held }));
     if (!posts.length) {
@@ -593,25 +621,40 @@ export async function runReleasePost({
 // --- I/O seams -----------------------------------------------------------------
 
 function gh(args) {
-  return spawnSync("gh", args, { encoding: "utf8", maxBuffer: GH_MAX_BUFFER });
+  return spawnSync("gh", args, {
+    encoding: "utf8",
+    maxBuffer: GH_MAX_BUFFER,
+    timeout: 60_000,
+  });
 }
+
+/** Why a `gh` call failed, in one line: the notices and the log carry it. */
+const failure = (res) =>
+  res.error?.message ?? (res.stderr ?? "").trim().split(/\r?\n/)[0];
 
 function ghJson(args, what) {
   const res = gh(args);
   if (res.error || res.status !== 0)
-    throw new Error(
-      `gh ${what} failed: ${res.error?.message ?? (res.stderr ?? "").trim()}`,
-    );
+    throw new Error(`gh ${what} failed: ${failure(res)}`);
   return JSON.parse(res.stdout);
 }
 
-/** The production SHA's released PRs, as the Mattermost digest resolves them. */
-function resolvePrNumbers(sha) {
-  const cwd = process.cwd();
-  const { candidateTags, repoRootSha } = fetchPrevShaInputs(cwd, sha);
-  const prevSha = resolvePrevSha(candidateTags, sha, repoRootSha);
-  if (!prevSha || prevSha === sha) return null;
-  return releasedPrNumbers({ prevSha, newSha: sha, cwd });
+/**
+ * The released PRs of `sha`, as the Mattermost digest resolves them. Null when the
+ * range is empty (the first commit itself). Throws without a range.
+ */
+async function resolvePrNumbers(sha) {
+  const { prevSha, newSha } = await resolveReleaseRange({ sha });
+  process.stdout.write(
+    `[public-post] release range ${prevSha.slice(0, 12)}..${newSha.slice(0, 12)}\n`,
+  );
+  if (prevSha === newSha) return null;
+  const prNumbers = releasedPrNumbers({ prevSha, newSha });
+  if (prNumbers === null)
+    throw new Error(
+      `git cherry could not compare ${prevSha.slice(0, 12)} with ${newSha.slice(0, 12)}`,
+    );
+  return prNumbers;
 }
 
 function realDeps(env) {
@@ -633,9 +676,7 @@ function realDeps(env) {
       // Any other failure holds the item back with its reason, never silently.
       if (/Could not resolve to a PullRequest/i.test(res.stderr ?? ""))
         return null;
-      throw new Error(
-        `gh pr view ${n} failed: ${res.error?.message ?? (res.stderr ?? "").trim()}`,
-      );
+      throw new Error(`gh pr view ${n} failed: ${failure(res)}`);
     },
     fetchReviews: (n) =>
       flattenApiPages(
@@ -674,7 +715,11 @@ function realDeps(env) {
       if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, md);
       else process.stdout.write(md);
     },
-    breakGlass: (deploymentId) => breakGlassViaGh({ deploymentId, ghJson }),
+    breakGlass: (deploymentId) =>
+      withRetry(
+        async () => breakGlassViaGh({ deploymentId, ghJson }),
+        DEPLOYMENT_READ_RETRY,
+      ),
   };
 }
 

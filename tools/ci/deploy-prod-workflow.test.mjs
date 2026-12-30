@@ -519,6 +519,14 @@ describe("deploy-prod.yml", () => {
     }
   });
 
+  it("5266: a digest dispatched without a sha reads the newest Deployment by GET", () => {
+    // `gh api` with fields sends a POST unless the method is named.
+    assert.match(
+      read("release-digest.yml"),
+      /gh api -X GET repos\/\{owner\}\/\{repo\}\/deployments -f environment=production/,
+    );
+  });
+
   it("calls release-digest.yml on success with the webhook secret passed", () => {
     const job = wf.jobs.digest;
     assert.equal(job.uses, "./.github/workflows/release-digest.yml");

@@ -1,4 +1,5 @@
 import { waitForClientReady } from "../lib/page-ready.js";
+import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
 import { golden } from "@ds/db/seed/golden";
 import {
   expect,

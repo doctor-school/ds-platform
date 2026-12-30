@@ -425,7 +425,7 @@ p as materialized (
   union all select 'directual', id, id from raw_directual.webuser
 ),
 open_user as materialized (
-  select sys, sid from cw join users u on u.id = tid
+  select sys, sid, tid from cw join users u on u.id = tid
   where tt = 'users' and u.record_status = 'active' and u.deactivated_at is null
 ),
 open_event as materialized (
@@ -439,7 +439,32 @@ m as materialized (
   where tt = 'registrations'
   group by g.id
 ),
-o as materialized (select * from participation_outcomes)
+o as materialized (select * from participation_outcomes),
+-- The dates of the raw rows. The zone of the Bubble export is the offset most ids give, on quarter hours.
+bd as materialized (
+  select "unique id" sid, to_timestamp("Creation Date", 'Mon DD, YYYY HH12:MI am') at time zone current_setting('TimeZone') clock,
+    to_timestamp(left("unique id", 13)::bigint / 1000.0) at time zone 'UTC' made
+  from raw_bubble.user_events where "unique id" ~ '^\d{13}x' and "Creation Date" ~ '^[A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} [ap]m$'
+),
+zone as materialized (
+  select mode() within group (order by round(extract(epoch from clock - made) / 900)) * interval '15 minutes' shift from bd
+),
+rd as materialized (
+  select 'bubble' sys, sid, (clock - shift) at time zone 'UTC' at from bd, zone
+  union all
+  select 'directual', id, least(
+    case when id ~ '^\d{13}x' then to_timestamp(left(id, 13)::bigint / 1000.0) end,
+    case when "@dateCreated" ~ '^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} [\d:]{8} UTC \d{4}$'
+      then to_timestamp(substr("@dateCreated", 5, 15) || right("@dateCreated", 5), 'Mon DD HH24:MI:SS YYYY')::timestamp at time zone 'UTC' end)
+  from raw_directual.userevent
+),
+-- The moved registrations beside the person, the event and the date of each old row.
+w as materialized (
+  select g.id, g.user_id, g.event_id, g.registered_at, v.sys, v.sid, v.event,
+    case when v.person like '%@%' then lower(v.person) else v.person end person
+  from cw join registrations g on g.id = tid join v using (sys, ent, sid)
+  where tt = 'registrations'
+)
 select 'I1.50 crosswalk row -> no registration', count(*), '0'
 from cw left join registrations g on g.id = tid
 where tt = 'registrations' and g.id is null
@@ -486,6 +511,18 @@ where exists (select 1 from learning_facts f where f.person_id = m.user_id and f
   or exists (select 1 from points_facts f where f.person_id = m.user_id and f.ref_id = m.event_id::text)
   or exists (select 1 from points_obligations b where b.registration_id = m.id)
   or exists (select 1 from points_reserves h where h.registration_id = m.id)
+union all
+select 'I1.63 moved registration of another event than its old row names', count(distinct w.id), '0 until the source changes'
+from w join open_event e on e.sid = w.event where e.tid <> w.event_id
+union all
+select 'I1.64 moved registration of another account than the old user of its row', count(distinct w.id), '0 until the source changes'
+from w join p on p.sys = w.sys and p.key = w.person join open_user u on u.sys = p.sys and u.sid = p.sid
+where u.tid <> w.user_id
+union all
+select 'I1.65 moved registration dated otherwise than its earliest old row', count(*), '0; more where DS had the registration'
+from (
+  select w.id from w join rd using (sys, sid) group by w.id, w.registered_at having min(rd.at) <> w.registered_at
+) z
 order by 1;
 
 -- The recipient is certain, so the letter should have been carried.

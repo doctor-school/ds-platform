@@ -143,6 +143,8 @@ export interface RegistrationsPlan {
   readonly kept: readonly KeptRow[];
   /** Carried rows that name another person or event now; they stay where they are. */
   readonly moved: readonly OldRegistration[];
+  /** Ids of rows an earlier run carried and neither system has now. */
+  readonly goneFromSource: readonly string[];
   readonly beats: BeatsCheck;
 }
 
@@ -402,8 +404,21 @@ export function planRegistrations(
     touched: touchedRecords(registrations, state.carried.registrations),
     kept,
     moved,
+    goneFromSource: goneRows(old, state.carried.registrations),
     beats: checkBeats(old.beats, targets, state.accounts, findEvent),
   };
+}
+
+function goneRows(
+  old: OldRegistrations,
+  carried: DsState["carried"]["registrations"],
+): string[] {
+  // The mirror of a row has its id, so the id alone tells whether it is there.
+  const present = new Set(old.registrations.map((r) => r.id));
+  const ids = [...carried.keys()].map((key) =>
+    key.slice(key.indexOf(":", key.indexOf(":") + 1) + 1),
+  );
+  return [...new Set(ids.filter((id) => !present.has(id)))].sort();
 }
 
 function checkBeats(

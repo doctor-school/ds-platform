@@ -96,7 +96,7 @@ failed to read: its file would be an attachment too. `I1.16` finds it. It counts
 that are in a cell the import reads; there the file should have the kind of that column. A cell that got the
 address only in a later raw load is the one other cause, because a stored file keeps its kind.
 
-`I1.51` counts only what is certain: a row that names an old user by id or by an address only one of them has. A
+`I1.51` and `I1.64` count only what is certain: a row that names an old user by id or by an address only one of them has. A
 row that the import finds through the address of an account is not asked. `I1.55` works the outcome out again from
 the raw rows, all rows of a registration together. `I1.58` is no defect by itself: people registered for a recording.
 

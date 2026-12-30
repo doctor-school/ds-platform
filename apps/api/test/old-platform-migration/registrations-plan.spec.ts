@@ -220,6 +220,31 @@ describe("#4491 old registrations: the person and the event", () => {
     });
   });
 
+  it("#4491: a date from the id that the copy of 2024-05 cannot explain is named", () => {
+    const own = (name: string, made: string, copied: string) =>
+      directualRegistration(bubbleId(name, made), "w1", "a", {
+        "@dateCreated": copied,
+      });
+    const sync = "Mon May 06 09:00:00 UTC 2024";
+    const later = "Wed Jun 05 09:00:00 UTC 2024";
+    const rows = [
+      own("synced", "2023-10-01T00:00:00Z", sync),
+      own("same-day", "2024-06-04T20:00:00Z", later),
+      own("behind", "2023-10-01T00:00:00Z", later),
+      // Before Bubble has any registration.
+      own("too-early", "2020-01-01T00:00:00Z", sync),
+    ];
+    expect(
+      report({
+        registrations: [registration("first", ONE, "b")],
+        directualRegistrations: rows,
+      }).source,
+    ).toMatchObject({
+      datesFromId: 4,
+      datesFarApart: [rows[3]!.id, rows[2]!.id],
+    });
+  });
+
   it("#4491: no event, an event that was not carried and one retired in DS give no registration, each under its reason", () => {
     const over = {
       registrations: [
@@ -469,6 +494,44 @@ describe("#4491 old registrations: a registration DS has, and a later run", () =
       moved: [],
       writes: NOTHING,
     });
+  });
+
+  it("#4491: a carried row the source no longer has is named, and one that only moved to Directual is not", () => {
+    const gone = report(over, {
+      registrations: [held],
+      outcomes: [dsOutcome("reg", { ...agreed, completed: true })],
+      carried: {
+        ...after,
+        registrations: new Map([
+          ...after.registrations,
+          carried(bubbleKey("lost"), "reg"),
+          carried(bubbleKey("in-directual"), "reg"),
+        ]),
+      },
+    });
+    expect(gone.goneFromSource).toEqual(
+      [id("lost"), id("in-directual")].sort(),
+    );
+    const kept = report(
+      {
+        ...over,
+        directualRegistrations: [
+          directualRegistration(id("in-directual"), "w1", "a"),
+        ],
+      },
+      {
+        registrations: [held],
+        outcomes: [dsOutcome("reg", agreed)],
+        carried: {
+          ...after,
+          registrations: new Map([
+            ...after.registrations,
+            carried(bubbleKey("in-directual"), "reg"),
+          ]),
+        },
+      },
+    );
+    expect(kept.goneFromSource).toEqual([]);
   });
 
   it("#4491: a source date that moved touches the crosswalk row alone", () => {

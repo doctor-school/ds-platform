@@ -24,7 +24,7 @@ It writes `registrations`, `participation_outcomes` and `migration_crosswalk`, a
 - **Which rows.** Every row of Bubble, and the rows only Directual has. A row of Directual with the id of one of Bubble is its mirror: it fills an empty `event` and nothing else.
 - **Event:** through the crosswalk, hidden events included. A retired one gets no registration.
 - **Person.** Bubble: `user`, and `emailUser` only when `user` is empty; an address or the id of a user. First the account that user became; if there is none, the open account with the address (`../account-match.ts`). Directual: the `WebUser`. A closed account gets nothing.
-- **Date:** `Creation Date` in the zone of the export, which at least 95% of the rows must give, because the ids are made on the doctor's device. A row only Directual has: `@dateCreated`, or the instant in its Bubble id when that is earlier, because `@dateCreated` can be the time of the sync.
+- **Date:** `Creation Date` in the zone of the export, which at least 95% of the rows must give, because the ids are made on the doctor's device. A row only Directual has: `@dateCreated`, or the instant in its Bubble id when that is earlier, because `@dateCreated` can be the time of the sync. `datesFarApart` names the rows where the sync does not explain the distance: look at them in the dry run.
 - **Verdict:** «Зарегистрирован» — not attended; «Присутствовал» — attended; «Прошел» — attended and completed. «Зарегистрирован» with `offlinePresence` «да» is attended. Another status or mark refuses the run.
 - **Minutes** as they are, also when they are longer than the event. An empty cell is `NULL`, a `0` is `0`. What is no whole number is `NULL` and named in `minutesUnread`.
 
@@ -37,6 +37,8 @@ A registration DS has already for the pair is used as it is, and gets an outcome
 ## A later run
 
 A row is found through its crosswalk row and stays with its registration, whatever person or event it names now; `moved` names it. The date and the outcome follow the source while nobody else changed them (the audit ledger); the outcome is taken as one whole. `kept` names on every run what the source says otherwise. Never touched: an outcome of another basis, and anything of a registration somebody retired; that one is not made again either.
+
+A carried row that neither system has any more counts no longer: the outcome is that of the rows left, and a registration with none left stays as it is. `goneFromSource` names such rows on every run; look at them in the dry run of a newer extract, because an attendance may go with them.
 
 A row that was not carried is tried again on every run.
 

@@ -139,7 +139,7 @@ erDiagram
 
 - **МСК → canonical instant (EARS-1, EARS-10).** The operator enters a date + time understood as **МСК**; the system converts and stores **one canonical UTC instant** (`starts_at`). Every absolute time — admin list/detail and the produced 004 projection — is rendered back in `Europe/Moscow` labeled **МСК** from that instant (mirrors 004 EARS-12 / 005 EARS-11 / 006 EARS-10). The stored instant never drifts to the operator's local timezone. **[Amended 2026-12-29 ([#2547](https://github.com/doctor-school/ds-platform/issues/2547), [#4986](https://github.com/doctor-school/ds-platform/issues/4986)) — an in-person event is entered and shown in the time of its city; see «Amendment — 2026-12-29».]**
 - **Speakers = ordered free-text entries (LD-1, owner review pending).** `event_speaker` is an ordered list of `{ name, regalia }` text rows. Wave 1 validates text only; **real-record references are wave 2** (bundled with speaker-directory management — a ref without a directory has nothing to point at). The list shape is extensible, so the wave-2 ref variant is an additive migration, not a reshape.
-- **Stream config = explicit enum, never URL-sniffing (EARS-3).** `provider` is the closed enum `rutube | youtube | vk | cdnvideo`; `embed_ref` is the provider-scoped stream reference. The operator picks the provider explicitly and the reference is validated against that provider's real shape (`@ds/schemas` `EMBED_REF_SHAPES`): an opaque id for `rutube`/`youtube`, VK's `oid_id_hash` **triple** for `vk` (the hash is mandatory and non-derivable), and the **host-allowlisted player URL** for `cdnvideo` — the one stored-URL exception, whose `playercdn.cdnvideo.ru/aloha/players/` allowlist is the SSRF guard on the value the 006 room drops into its `<iframe src>` (the id-style providers still reject a URL-shaped paste). The 006 room instantiates the player by switching on `provider` (never parsing the URL — the legacy mistake, recon §5). Extending the enum later is an additive migration. The enum lives in `packages/schemas/` (Zod), the SSOT the API, the admin app, the DB enum, and 006 share.
+- **Stream config = explicit enum, never URL-sniffing (EARS-3).** `provider` is the closed enum `rutube | youtube | vk | cdnvideo`; `embed_ref` is the provider-scoped stream reference. The operator picks the provider explicitly and the reference is validated against that provider's real shape (`@ds/schemas` `EMBED_REF_SHAPES`): an opaque id for `rutube`/`youtube`, VK's `oid_id_hash` **triple** for `vk` (the hash is mandatory and non-derivable), and the **host-allowlisted player URL** for `cdnvideo` — the one stored-URL exception, whose `playercdn.cdnvideo.ru/aloha/players/` allowlist is the SSRF guard on the value the 006 room drops into its `<iframe src>` (the id-style providers still reject a URL-shaped paste). The 006 room instantiates the player by switching on `provider` (never parsing the URL — the legacy mistake, recon §5). Extending the enum later is an additive migration. The enum lives in `packages/schemas/` (Zod), the SSOT the API, the admin app, the DB enum, and 006 share. **[Amended 2026-12-30 ([#4987](https://github.com/doctor-school/ds-platform/issues/4987)) — `kinescope` joins the providers of an event; its reference comes from the broadcast the platform creates. See «Amendment — 2026-12-30».]**
 - **Program PDF in object storage (EARS-2).** The binary is uploaded to Timeweb Object Storage (MinIO on the dev stand) — never in the repo or the DB row; the event links to its `files` row (key, size, SHA-256) through `event_programme_files`, and its program PDF is the first of those files (ADR-0016 design §2.18). **Replacing** the PDF after publish puts the new file in the first one's place so 004 serves the current file; the superseded file is no longer served. Endpoint/bucket read from `.env.local` (`.claude/rules/dev-stand.md`), never hardcoded.
 - **GC-on-supersede (EARS-2, #627).** When a replacement upload successfully supersedes the previous PDF, the api **deletes the superseded object key** from object storage, so the bucket's steady state is exactly the referenced set — no orphan accumulation, and no machinery of its own. A bucket **age-based lifecycle rule was rejected**: it cannot distinguish referenced from unreferenced keys (an event's _current_ PDF may be arbitrarily old, so a blanket age rule would delete live objects), while delete-on-supersede is bounded to exactly the orphan just produced. Ordering is safety-critical: the transaction that swaps the file enqueues a retained cleanup job (012-design §5.1), so the delete fires **only after** the swap is durably committed — never before (a crash between delete and commit must not lose a still-referenced object). The worker runs every five minutes, keeps an object some link still holds, and retries a failed delete until the store confirms the object is gone; the upload is never failed over GC.
 
@@ -438,3 +438,132 @@ The server converts the wall clock, so no browser rule decides an instant. The p
 **The published Congress.** It stores 2880 minutes, over today's limit of 1440, so by the code a save of its card is refused now; EARS-27 lifts that. It is also a full 48 hours from a morning start and would end on a third day. The admin fields are therefore released before the range on the sites: the operator sets the real end in between, so the sites never show the wrong days ([#5200](https://github.com/doctor-school/ds-platform/issues/5200); 004-design §6.2). Until the range is released the sites show the length in minutes, as today, and the preview line of the form shows what they show.
 
 **Tests.** API e2e per clause as in the Verification rows 26…28; a unit table of the wall-clock conversion with a skipped and a repeated hour; the letters in `notice-emails.spec.ts`; one admin journey that creates a two-day event in another city and reads it on the public page.
+
+## Amendment — 2026-12-30 — broadcasts run on Kinescope ([#4987](https://github.com/doctor-school/ds-platform/issues/4987))
+
+Read with 007 requirements «Amendment — 2026-12-30» and EARS-29…EARS-34. Feature 007 is live in production, so this is recorded as an amendment; it adds a fifth provider to §3, the change of the stream during the broadcast, and the Kinescope event behind it. The room side is [`006-design.md`](../006-webinar-room/006-design.md) → «Amendment — 2026-12-30»; the integration is ADR-0017 A1 and ADR-0011 channel #13 (A3).
+
+**Data model** (one additive migration, no back-fill):
+
+- Table `event_kinescope_broadcasts`, at most one row per event:
+
+| Column                                                | Meaning                                                                                                                                                 |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id uuid` (PK)                                        | the creation id; it ends the title in Kinescope, so the event can be found by it                                                                        |
+| `event_id uuid` (unique)                              | → `events(id)` on delete restrict                                                                                                                       |
+| `state`                                               | `creating`, `ready`, `failed`, `finishing`, `finished`                                                                                                  |
+| `kinescope_event_id text`                             | null until Kinescope confirmed it; unique                                                                                                               |
+| `outcome_unknown boolean`                             | committed as true **before** every call and cleared only by an answer, so a crash in mid-call also means: look before repeating (as `send` of 024 does) |
+| `lease_until timestamptz`                             | the row lease of 024: the request, the sweep, «Проверить сейчас» and two operators pressing «Повторить» never work on one record at once                |
+| `stream_version_seen integer`                         | `stream_config.version` at the last create or repeat; `ready` sets the stream only while it is still the same                                           |
+| `failure_reason`                                      | a code from a closed set; the Russian text is in the admin catalogue                                                                                    |
+| `created_by`, `created_at`, `ready_at`, `finished_at` | who and when                                                                                                                                            |
+
+- `stream_config.version integer not null default 0` (006 design): every change of the stream raises it in its own transaction.
+- There is no column for the server or the key, on purpose.
+
+**States of the broadcast.**
+
+```mermaid
+stateDiagram-v2
+  [*] --> creating: «Создать трансляцию» (committed before the call)
+  creating --> ready: Kinescope confirmed, or found by the creation id
+  creating --> creating: outcome unknown, looked up, not found, sent again
+  creating --> failed: refused, or no answer until the give-up time
+  failed --> creating: «Повторить» (same record, same id)
+  creating --> finishing: room closed or event cancelled
+  ready --> finishing: room closed or event cancelled
+  failed --> finishing: the same, and the outcome is unknown
+  finishing --> finished: Kinescope confirmed the finish
+  finishing --> failed: nothing found for 24 hours
+  finished --> [*]
+```
+
+**Creating.**
+
+```mermaid
+sequenceDiagram
+  participant O as Operator (admin)
+  participant A as API
+  participant K as Kinescope
+  O->>A: POST /v1/admin/events/:id/kinescope-broadcast (If-Match)
+  A->>A: roles, state, environment, then insert the record (creating) and COMMIT
+  A->>K: first creation in this process: apply the strict DRM callback of the live project
+  Note over A,K: not confirmed: failed, nothing is created
+  A->>A: outcome_unknown := true, COMMIT
+  A->>K: create event in the live project, title «… [creation id]»
+  alt confirmed
+    A->>A: one transaction: ready + id, stream config := kinescope (draft or published, stream not changed since)
+    A-->>O: ready
+  else refused
+    A->>A: failed + reason
+    A-->>O: failed, «Повторить»
+  else no answer
+    A-->>O: creating, «Проверить сейчас»
+    Note over A,K: the sweep or the button lists the live project first
+  end
+```
+
+- **What is sent.** `parent_id` = the live project; `type: recurring`; `auto_start: true`; `latency_mode: standard`; `protected: true` (false only on a local dev stand); recording on, with `record.parent_id` = the environment's video project; the title. Why each one: `one-time` ends for good after a lost signal; the reduced latency reported 2 s but stalled repeatedly, the standard one reported 8 s and played evenly; without `auto_start` somebody would have to start every signal by hand in Kinescope.
+- **The title** is `<event title> [<creation id>]`; a long event title is shortened with «…», the id stays whole. Whoever opens Kinescope can read it, and the platform can find it. It is written once: a later change of the event title does not reach Kinescope.
+- **The lookup** lists the events of the live project and keeps those whose title ends with `[<creation id>]`. A recorded id always wins; with none recorded, the earliest-created is adopted; the others are deleted. They were never shown to anybody, so no signal can be on them.
+- **The sweep** is the one of 024 §10.3 (`@nestjs/schedule`, `KINESCOPE_RECONCILE_EVERY_MIN`, `KINESCOPE_HANDOFF_GIVE_UP_HOURS`). It takes the records in `creating` and `finishing`, and for 24 hours those in `ready`. A record given up as `failed` keeps `outcome_unknown`, so a repeat still looks first.
+- **Which save wins.** `ready` sets the stream only while the event is a `draft` or `published` and `stream_config.version` still equals `stream_version_seen`, under the event's row lock, and raises `events.version` and `stream_config.version`. If somebody saved another provider meanwhile, that choice stays, and the card offers «Показывать в комнате». The record itself is not part of `EventAdminDetail`, so a sweep that changes only the record never makes an open form stale (EARS-25).
+
+**Commands and endpoints** — the posture of §7 with the roles of EARS-8 (`platform_admin`, `broadcast_director`); each new route joins the endpoint-authz matrix.
+
+| Endpoint                                               | What it does                                                                 | Refusals                                                                                                                                               |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/admin/events/:id/kinescope-broadcast`         | the record: state, reason, times; no Kinescope call                          | 404 unknown event                                                                                                                                      |
+| `POST /v1/admin/events/:id/kinescope-broadcast`        | `CreateKinescopeBroadcast`; on a `failed` record, the repeat                 | 409 `INVALID_TRANSITION` (`legacy`), 409 with the state (`ended`, `hidden`, `cancelled`), 409 `KINESCOPE_NOT_CONFIGURED`, 412 stale, 428 no `If-Match` |
+| `POST /v1/admin/events/:id/kinescope-broadcast/check`  | «Проверить сейчас»: the lookup of an unknown outcome, at once                | 409 when the record is not `creating`                                                                                                                  |
+| `POST /v1/admin/events/:id/kinescope-broadcast/ingest` | the server and the key, read from Kinescope now; `no-store`                  | 409 `KINESCOPE_BROADCAST_NOT_READY`; 409 with the state outside `draft`, `published`, `live`; 503 `KINESCOPE_UNAVAILABLE`                              |
+| `PUT /v1/admin/events/:id/stream`                      | `ConfigureStream`; the body is a typed config or `{ provider: "kinescope" }` | 400 a Kinescope reference in the body; 409 `KINESCOPE_BROADCAST_NOT_READY`; the rest as before                                                         |
+
+- `ingest` takes no `Idempotency-Key`: the shared record of that header stores answers.
+- `ingest` is a `POST` because each showing writes an audit row, and because no browser or proxy may keep its answer.
+- `isStreamConfigurable` (`packages/schemas/src/events/events.schema.ts`) becomes `draft`, `published` and `live` on the `platform` machine. It stays the one rule for the server's 409 and for the form.
+- `TYPED_STREAM_PROVIDERS` keeps leaving `kinescope` out, so the recordings (014) and the lessons (024) are not affected.
+
+**The key never leaves its path.** The answers to a create, a read and a list of events may carry the key too, so the typed client treats every answer about a live event as secret and passes on only the fields the caller needs: no body reaches a log line, an error or a trace. The admin keeps both values in the memory of the open block only, not in the query cache of Refine, the address or the browser storage. The admin's error reports carry no response bodies.
+
+**The stream card** (`apps/admin/components/stream-config-form.tsx`, stock components, no canvas — EARS-11). «Kinescope» stands in the provider list, where the environment allows it (EARS-34). When it is chosen, the reference field gives way to a block:
+
+| Record                                  | What the block shows                                                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| none                                    | «Трансляция ещё не создана», «Создать трансляцию»; on a `draft` or `published` event with another provider: it will replace that provider |
+| `creating`                              | «Создаём трансляцию…»; after an unknown outcome: «Kinescope не ответил. Проверяем, создана ли трансляция», «Проверить сейчас»             |
+| `failed`                                | the reason and «Повторить»                                                                                                                |
+| `ready`, the stream is Kinescope        | «Трансляция готова», «Показать сервер и ключ»                                                                                             |
+| `ready`, the stream is another provider | the same and «Показывать в комнате»                                                                                                       |
+| `finishing`, `finished`                 | «Трансляция завершена», nothing else                                                                                                      |
+
+- Under the shown key: «Ключ даёт право вести эфир. Передавайте его только студии».
+- On a `live` event the save and «Показывать в комнате» enter the inline confirm of EARS-16, with the text «Все, кто сейчас в комнате, увидят новый плеер. Картинка прервётся на несколько секунд.» and «Сменить стрим» / «Отмена».
+- `StreamFacts`, the read-only card of the closed states, names the provider and never the key.
+
+**After the close and the cancellation (EARS-33).** The step hangs on `endOfEvent` and on the cancellation, not on `CloseRoom` alone, because the generic transition route also performs `live → ended`. In the same transaction the record becomes `finishing`; a `failed` one with a known outcome stays as it is, since nothing was created. A `finishing` record with no Kinescope id is only looked up, never sent again: an event found is finished, and after 24 hours without one the record ends as `failed`. The call to Kinescope goes out after the commit, off the response path, and the sweep repeats it. So a silent Kinescope never holds the director.
+
+**Environments (EARS-34).**
+
+| Name                        | Meaning                                                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KINESCOPE_LIVE_PROJECT_ID` | This environment's live project, created with `catalog_type: "live"`. Unset: Kinescope is not offered for events. A video project cannot serve here |
+
+- Everything else is the configuration of 024 §10.5: the token, the callback URL and its credentials, the signing key. The lifetime of a broadcast token is its own setting (006 design).
+- At boot an environment with a callback URL sends `PUT /v1/drm/auth/{KINESCOPE_LIVE_PROJECT_ID}` beside the one for its video project, with the same URL and credentials. The two calls do not depend on each other: a failure of one does not skip the other. Boot only logs a failure, so the creation does not rely on it: before the first creation in a process, the API applies the callback again itself (the `PUT` is idempotent) and remembers a confirmed one until the process ends.
+- The stage slots share one live project, as they share the video project. Each slot works only on the records of its own database, so slots do not touch each other's events. The callback is the one of the main slot; for a broadcast it reads the database of the main slot (006 design), so a broadcast plays under DRM on the main slot only.
+- **No `live.*` webhook.** They are unsigned, and no requirement needs them: the room learns about the picture from the player, and the platform learns the outcome of its own calls from the answers and the sweep.
+
+**What is still open.**
+
+| Open                                                                                                                               | The step that closes it                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DRM on a live broadcast                                                                                                            | The first implementation step, on the stage main slot (006 design)                                                                                                              |
+| The exact calls that list, finish and delete a Kinescope event; that a finished recurring event refuses its key; the longest title | The same step, before the client is written. If a recurring event cannot be finished so that its key stops working, EARS-33 comes back to the spec, not to a workaround in code |
+| The reconnect window                                                                                                               | Kinescope's default at first; set explicitly after the trial broadcast if the default does not suit the studio                                                                  |
+| The studio's encoder sends RTMP or RTMPS                                                                                           | The trial broadcast from the studio: a computer, a phone and a slow connection, before the first real broadcast                                                                 |
+| How the key of a broadcast is changed in Kinescope after a leak                                                                    | The trial; the answer goes into the operator's instructions                                                                                                                     |
+| The live projects on stage and production, their encryption, and `KINESCOPE_LIVE_PROJECT_ID` there                                 | Created before the release that needs them, as a tracked prerequisite of that release                                                                                           |
+
+**Tests.** The rows EARS-29…EARS-34 of the requirements verification table. The fake Kinescope port gains events: it can refuse, stay silent after creating, and create a duplicate late. CI never calls Kinescope.

@@ -25,12 +25,13 @@ player (006 EARS-6). The room's open window is exactly the event's `live` state:
 the director opening/closing it (007 `OpenRoom`/`CloseRoom`) starts and stops
 admission, chat, and heartbeat acceptance (006 EARS-7).
 
-The room **embeds only** — it never transcodes, re-hosts, proxies, DRM-signs,
-records, or telemeters the stream (006 EARS-9). It is the MVP-critical surface for
+The room **embeds only** — it never transcodes, re-hosts, proxies,
+records, or telemeters the stream (006 EARS-9). For a Kinescope broadcast the platform
+also signs the viewer token without which the video does not play (006 EARS-20, EARS-26). It is the MVP-critical surface for
 the first live webinar.
 
 **Related terms:** stream_config, presence_heartbeat, event_roster,
 event_lifecycle_state, display_name.
 
-**Sources:** feature 006 requirements EARS-1/EARS-2/EARS-6/EARS-7/EARS-9
+**Sources:** feature 006 requirements EARS-1/EARS-2/EARS-6/EARS-7/EARS-9/EARS-20/EARS-26
 (`apps/docs/content/specs/features/006-webinar-room/`); ADR-0004 Frontend Stack.

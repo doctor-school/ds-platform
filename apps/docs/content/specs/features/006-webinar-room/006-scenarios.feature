@@ -274,6 +274,7 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     When any public endpoint is requested
     Then no per-doctor presence data or registrant PII is returned
 
+  # Amended 2026-12-30 (#4987): for a Kinescope broadcast the platform signs the viewer token and answers drm-auth (EARS-20, EARS-21, EARS-26); this scenario holds for the other providers.
   @EARS-9 @happy
   Scenario: The room embeds the stream as a frame only
     Given a gated doctor in a live room
@@ -417,3 +418,209 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     When an operator turns «Показывать зрителям число участников» on
     Then the participant count appears in the doctor's room without waiting for the doctor's next heartbeat
     And the doctor's next heartbeat ack carries the count
+
+  # --- Amendment 2026-12-30 (#4987): broadcasts run on Kinescope ---
+
+  @EARS-20 @EARS-23 @EARS-24 @journey @happy
+  Scenario: A registered doctor watches a Kinescope broadcast from before the signal until after a break
+    Given a live event whose stream is a Kinescope broadcast that has no signal yet
+    When a registered doctor enters the room
+    Then the room shows the waiting state and says that the video will appear by itself
+    And it shows no failure overlay and no «Перезапустить плеер»
+    When the studio starts sending the signal
+    Then the broadcast appears in the room without a page reload
+    When the signal is lost for longer than the reconnect window and then comes back
+    Then the room shows the waiting state and then the broadcast again without a page reload
+
+  @EARS-20 @rule @failure
+  Scenario Outline: The room read gives no token to a caller who may not watch
+    Given an event whose stream is a Kinescope broadcast
+    When <caller> asks for the room config
+    Then the request is refused with <status>
+    And the answer carries neither a viewer token nor the id of the Kinescope event
+
+    Examples:
+      | caller                                             | status |
+      | a guest                                            | 401    |
+      | a signed-in doctor not registered for the event    | 403    |
+      | a registered doctor before the room is opened      | 409    |
+      | a registered doctor after the room is closed       | 409    |
+
+  @EARS-20 @rule @happy
+  Scenario: The viewer token names no person
+    Given a registered doctor on a live event whose stream is a Kinescope broadcast
+    When the doctor's room config is read
+    Then it carries a viewer token bound to the id of that Kinescope event, and its expiry
+    And the token carries no name, email, phone or account id
+
+  @EARS-21 @rule @happy
+  Scenario: Kinescope is allowed to play the broadcast for a valid token
+    Given a viewer token issued by the room read of a live event
+    When Kinescope asks drm-auth with type "live", the id of that event's broadcast and the token
+    Then the answer is 200
+
+  @EARS-21 @rule @failure
+  Scenario Outline: Kinescope is refused for every other token
+    Given a Kinescope broadcast of a live event
+    When Kinescope asks drm-auth with type "live", the id of that broadcast and <token>
+    Then the answer is 403
+
+    Examples:
+      | token                                          |
+      | no token                                       |
+      | a token that has expired                       |
+      | a token that the platform did not sign         |
+      | the token of the broadcast of another event    |
+      | the token of a lesson video                    |
+
+  @EARS-21 @rule @failure
+  Scenario Outline: A valid token stops working when the broadcast is no longer on
+    Given a valid viewer token of a Kinescope broadcast
+    When <change> and more than 5 seconds later Kinescope asks drm-auth with type "live" and that token
+    Then the answer is 403
+
+    Examples:
+      | change                                             |
+      | the director has closed the room                   |
+      | the operator has switched to another provider      |
+      | the state of the event can no longer be read       |
+
+  @EARS-21 @rule @failure
+  Scenario: The token of a broadcast does not open its recording
+    Given a viewer token issued for a Kinescope broadcast
+    When Kinescope asks drm-auth with type "vod", the id of the recording and that token
+    Then the answer is 403
+
+  @EARS-22 @rule @happy
+  Scenario: Kinescope asks again during a long broadcast and the picture stays
+    Given a registered doctor who has been watching a Kinescope broadcast for three hours
+    When the encryption key changes and Kinescope asks drm-auth again with the same viewer token
+    Then the answer is 200 and the broadcast goes on without a break
+
+  @EARS-22 @rule @edge
+  Scenario: A wrong clock on the doctor's device does not spoil the token
+    Given a doctor whose device clock is a day ahead
+    When the room reads the room config and creates the player
+    Then it uses the token it has just read and does not read again
+
+  @EARS-22 @rule @edge
+  Scenario: A player is created again only with a fresh token
+    Given a waiting room whose viewer token has less than two minutes left
+    When the room is about to create the player again
+    Then it reads the room config first and uses the new token
+
+  @EARS-22 @rule @failure
+  Scenario: A player refused after its token expired comes back with a fresh one
+    Given a registered doctor watching a Kinescope broadcast whose viewer token has expired
+    When the player reports an error
+    Then the first automatic retry reads a fresh token and creates the player with it
+    And the page is not reloaded
+
+  @EARS-22 @EARS-7 @rule @edge
+  Scenario: A closed room gets no new player
+    Given a waiting room whose event has just left the live state
+    When the room reads the room config again and is refused with 409
+    Then it creates no player and shows the end card
+
+  @EARS-23 @rule @edge
+  Scenario: A long wait is never graded as a failure
+    Given a room whose Kinescope player has answered and has no picture
+    When a minute passes without a signal
+    Then the room still shows the waiting state
+    And no automatic retry has been spent
+
+  @EARS-23 @rule @edge
+  Scenario: The waiting state stays on the screen while the player is created again
+    Given a room in the waiting state
+    When the room creates the player again and the attempt fails or brings no picture
+    Then the waiting state never leaves the screen
+    And no automatic retry has been spent
+
+  @EARS-24 @rule @edge
+  Scenario: Separate breaks in a long broadcast do not add up
+    Given a doctor whose Kinescope player has failed and recovered twice during the broadcast
+    When the picture has played for 60 seconds without a break and the player fails again
+    Then the room retries by itself and does not ask the doctor to restart the player
+
+  @EARS-23 @EARS-10 @rule @edge
+  Scenario: The waiting text changes at the scheduled start
+    Given a waiting room before the scheduled start of the event
+    When the scheduled start comes and there is still no signal
+    Then the waiting state shows the text for a broadcast that should already be on
+
+  @EARS-23 @rule @happy
+  Scenario: A short loss of signal changes nothing in the room
+    Given a registered doctor watching a Kinescope broadcast
+    When the signal is lost for less than the reconnect window
+    Then the room keeps the player and shows nothing over it
+
+  @EARS-23 @EARS-7 @rule @edge
+  Scenario: A room that was closed shows the end card, not the waiting state
+    Given a registered doctor watching a Kinescope broadcast
+    When the director closes the room and the player reports the end of the stream
+    Then the room shows the end card
+    And it does not show the waiting state
+
+  @EARS-24 @rule @failure
+  Scenario Outline: A Kinescope player that fails is a confirmed failure
+    Given a registered doctor in a live room whose stream is a Kinescope broadcast
+    When <problem>
+    Then the room covers the player with the "stream not loading" status and retries a bounded number of times
+    And after the last attempt it offers «Перезапустить плеер»
+
+    Examples:
+      | problem                                                  |
+      | the player reports an error                              |
+      | the player could not be created within its time budget   |
+
+  @EARS-24 @rule @edge
+  Scenario: A start blocked by the browser is not a failure
+    Given a browser that blocks automatic playback
+    When the Kinescope player has loaded the live stream and is not playing
+    Then the room shows nothing over the player and its start button works
+
+  @EARS-24 @rule @failure
+  Scenario: A recording is never shown in a live room
+    Given a live room whose Kinescope player reports that it holds a recording
+    When the room receives that report
+    Then it removes the player and shows the waiting state
+
+  @EARS-25 @rule @happy
+  Scenario: A stream changed during the broadcast reaches everyone in the room
+    Given a registered doctor watching a live event
+    When an operator changes the stream of the event to another provider
+    Then the doctor's room shows the player of the new provider without a page reload
+    And the message sent to the room carried only the new stream version
+
+  @EARS-25 @rule @edge
+  Scenario: A room that missed the message catches up with its next heartbeat
+    Given a doctor in a live room whose realtime channel is unavailable
+    When an operator changes the stream of the event
+    Then the doctor's next accepted heartbeat carries the new stream version
+    And the room then shows the new player without a page reload
+
+  @EARS-25 @rule @failure
+  Scenario: A failed message does not undo the operator's change
+    Given a live event and a realtime channel that refuses publications
+    When an operator changes the stream of the event
+    Then the change is saved and the operator is told that it was applied
+
+  @EARS-26 @EARS-4 @rule @edge
+  Scenario Outline: Attendance does not depend on the Kinescope player
+    Given a registered doctor in a live room with the tab visible
+    When the Kinescope player <state> for five minutes
+    Then the heartbeat goes on every N seconds as before
+    And the doctor's minutes include those five minutes
+
+    Examples:
+      | state                         |
+      | plays                         |
+      | waits for the signal          |
+      | shows a failure               |
+      | is paused by the doctor       |
+
+  @EARS-26 @EARS-9 @rule @happy
+  Scenario: The room sends no player event to the platform
+    Given a registered doctor watching a Kinescope broadcast
+    When the player reports its position, a pause and the end of the stream
+    Then no request to the platform carries any of them

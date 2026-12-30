@@ -677,3 +677,204 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
       | the city Казань with the same hours                         |
       | the city Самара with the start corrected to 11:00           |
       | another end on the next day                                 |
+
+  # --- Amendment 2026-12-30 (#4987): broadcasts run on Kinescope and are set up from the stream card ---
+
+  @EARS-29 @EARS-31 @EARS-32 @journey @happy
+  Scenario: An operator sets up a Kinescope broadcast and moves a live event to it
+    Given a platform_admin operator on the page of a live event whose stream is another provider
+    When the operator chooses Kinescope in the stream card and creates the broadcast
+    Then the card says that the broadcast is ready and the room still shows the earlier provider
+    When the operator asks for the server and the key
+    Then the card shows both with copy buttons
+    When the operator switches the stream to Kinescope and confirms it in place
+    Then the stream of the event is the Kinescope broadcast
+
+  @EARS-29 @rule @happy
+  Scenario Outline: A created broadcast becomes the stream before the event is on air
+    Given a <state> platform event whose stream is not Kinescope
+    When an operator creates the Kinescope broadcast and Kinescope confirms it
+    Then the stream of the event is "kinescope" with the id Kinescope gave
+    And nobody has typed that id
+
+    Examples:
+      | state     |
+      | draft     |
+      | published |
+
+  @EARS-29 @rule @edge
+  Scenario: A second press creates no second broadcast
+    Given an event whose Kinescope broadcast is being created or is ready
+    When an operator creates the broadcast again
+    Then the existing record is returned and Kinescope is not called
+
+  @EARS-29 @rule @failure
+  Scenario Outline: A broadcast is created only while the stream can be set
+    Given <event>
+    When an operator sends the command that creates a Kinescope broadcast
+    Then it is refused with 409, nothing is written and Kinescope is not called
+
+    Examples:
+      | event                        |
+      | an ended platform event      |
+      | a hidden platform event      |
+      | a cancelled platform event   |
+      | a legacy event               |
+
+  @EARS-29 @EARS-3 @rule @failure
+  Scenario: A typed Kinescope reference is refused
+    Given a published event
+    When a stream save names the provider "kinescope" together with a reference
+    Then it is refused with 400 and the stream of the event does not change
+
+  @EARS-30 @rule @failure
+  Scenario: A refused creation can be repeated
+    Given an event whose Kinescope broadcast was refused by Kinescope
+    When an operator opens the stream card
+    Then it shows the reason in Russian and «Повторить»
+    And the stream set before is still in force
+    When the operator repeats the creation
+    Then it is sent again with the same creation id
+
+  @EARS-30 @rule @edge
+  Scenario Outline: A creation without an answer is looked up before it is repeated
+    Given a creation that Kinescope did not answer
+    When the system checks it and finds <found> in its live project
+    Then <outcome>
+    And the event has at most one Kinescope broadcast
+
+    Examples:
+      | found                                    | outcome                                                    |
+      | no event with the creation id            | the creation is sent again with the same creation id       |
+      | one event with the creation id           | that event becomes the broadcast and nothing is sent       |
+      | two events with the creation id          | the earlier one becomes the broadcast, the other is deleted |
+
+  @EARS-29 @EARS-30 @rule @edge
+  Scenario: A late confirmation does not replace the stream chosen meanwhile
+    Given a published event whose Kinescope broadcast is being created without an answer
+    And an operator who has since saved "cdnvideo" as the stream
+    When the system finds the created Kinescope event
+    Then the broadcast is ready and the stream is still "cdnvideo"
+    And the card offers to switch the stream to Kinescope
+
+  @EARS-31 @rule @failure
+  Scenario Outline: The server and the key are refused to everyone who may not edit the stream
+    Given an event with a ready Kinescope broadcast
+    When <caller> asks for the server and the key
+    Then the request is refused
+    And the refusal does not say whether the event has a broadcast
+
+    Examples:
+      | caller                                                     |
+      | a staff account without the right to edit the stream       |
+      | a doctor registered for the event                          |
+      | a guest                                                    |
+
+  @EARS-31 @rule @happy
+  Scenario: The stream key is left nowhere
+    Given an operator who has just been shown the stream key of an event
+    When the database, the logs, the audit and every other read of the event are searched for the key
+    Then it is found in none of them
+    And one event.stream_key_shown audit row names the event and the operator
+
+  @EARS-31 @rule @failure
+  Scenario: The key is not shown when Kinescope does not answer
+    Given an event with a ready Kinescope broadcast and a Kinescope that does not answer
+    When an operator asks for the server and the key
+    Then the card says that they cannot be read now and offers to try again
+    And it shows no earlier value
+
+  @EARS-32 @rule @happy
+  Scenario: An operator goes back to the earlier provider during the broadcast
+    Given a live event whose stream is a Kinescope broadcast
+    When an operator saves the reference of another provider
+    Then the card asks for a confirmation that names everyone in the room
+    When the operator confirms
+    Then the stream is the other provider and the Kinescope broadcast stays ready
+
+  @EARS-32 @rule @edge
+  Scenario: A cancelled confirmation changes nothing
+    Given an operator who is asked to confirm a stream change on a live event
+    When the operator cancels
+    Then no command is sent and the typed values stay in the form
+
+  @EARS-32 @EARS-25 @rule @failure
+  Scenario: A form opened before the broadcast does not change a live room
+    Given an operator who opened the stream card while the event was published
+    When the room is opened and the operator then saves the form
+    Then the save is refused and the stream does not change
+
+  @EARS-32 @rule @failure
+  Scenario: Kinescope cannot be chosen before its broadcast is ready
+    Given a published event without a ready Kinescope broadcast
+    When a stream save names the provider "kinescope"
+    Then it is refused with 409 and the stream does not change
+
+  @EARS-33 @rule @happy
+  Scenario Outline: The Kinescope event is finished with the event
+    Given <event> with a ready Kinescope broadcast
+    When <action>
+    Then the Kinescope event is finished and its key takes no signal any more
+
+    Examples:
+      | event                                              | action                          |
+      | a live event                                       | the director closes the room    |
+      | a live event that plays another provider           | the director closes the room    |
+      | a published event                                  | an operator cancels the event   |
+
+  @EARS-33 @rule @failure
+  Scenario: A silent Kinescope does not hold the close of the room
+    Given a live event with a ready Kinescope broadcast and a Kinescope that does not answer
+    When the director closes the room
+    Then the event is ended at once
+    And the system repeats the finish until Kinescope confirms it
+
+  @EARS-33 @rule @edge
+  Scenario: A creation found after the event was cancelled does not become its stream
+    Given a creation that Kinescope did not answer and an event that has been cancelled since
+    When the system finds the created Kinescope event
+    Then it finishes that Kinescope event
+    And the stream of the cancelled event does not change
+
+  @EARS-33 @rule @edge
+  Scenario Outline: Other changes leave the Kinescope event as it is
+    Given a published event with a ready Kinescope broadcast
+    When an operator <change>
+    Then the broadcast keeps its server and its key
+
+    Examples:
+      | change                                      |
+      | moves the start of the event                |
+      | changes the title of the event              |
+      | sets another provider as the stream         |
+
+  @EARS-33 @EARS-22 @rule @edge
+  Scenario: A copied event has no broadcast
+    Given an event with a ready Kinescope broadcast
+    When an operator copies it
+    Then the copy has no stream and no Kinescope broadcast
+
+  @EARS-34 @rule @failure
+  Scenario: Production creates no broadcast that anyone could watch
+    Given a production environment whose DRM callback or token signing key is not configured
+    When an operator creates a Kinescope broadcast
+    Then the command is refused with 409 and Kinescope is not called
+
+  @EARS-33 @rule @edge
+  Scenario: A creation never found after the close ends as failed
+    Given a creation that Kinescope did not answer and an event that has ended since
+    When the system finds no such Kinescope event for 24 hours
+    Then the record ends as failed and the creation was never sent again
+
+  @EARS-34 @rule @failure
+  Scenario: No broadcast is created when Kinescope does not confirm the viewer check
+    Given a production environment whose DRM callback settings are complete
+    When an operator creates a broadcast and Kinescope does not confirm the callback of the live project
+    Then no Kinescope event is created
+    And the card shows the reason and «Повторить»
+
+  @EARS-34 @rule @edge
+  Scenario: Kinescope is not offered where there is no live project
+    Given an environment without a live project
+    When an operator opens the stream card
+    Then the provider list does not offer Kinescope

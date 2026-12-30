@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { addEventSpecialty } from "@ds/e2e/admin-events";
+import { addEventSpecialty, typeEventCity } from "@ds/e2e/admin-events";
 import { expect, type Page } from "@playwright/test";
 
 import { chooseProjectStage } from "../support/event-classification";
@@ -178,6 +178,7 @@ When(
     await page
       .getByTestId("event-participation-format")
       .selectOption("offline");
+    await typeEventCity(page);
     await page.getByTestId("submit-event").click();
     await expect(page.getByTestId("edit-ok")).toBeVisible();
     await page.reload();

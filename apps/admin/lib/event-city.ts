@@ -1,5 +1,6 @@
 import {
   type EventAdminDetail,
+  type EventTimeZones,
   EventTimeZonesSchema,
   type EventParticipationFormat,
   type SettlementSearchItem,
@@ -81,24 +82,24 @@ export function settlementLabel(
     : `${settlement.title}, ${settlement.region.title}`;
 }
 
+/** A zone of the server's list. */
+export type EventTimeZone = EventTimeZones["items"][number];
+
 /**
  * A zone as an operator reads it: «ОАЭ, МСК+1 (Asia/Dubai)». The place and the
  * difference from Moscow at the moment of the event tell zones apart; the IANA
  * name is there to be searched by.
  */
 export function timeZoneOption(
-  timeZone: string,
+  { timeZone, place }: { timeZone: string; place?: string | undefined },
   at: Date,
 ): { value: string; label: string } {
-  const place = new Intl.DateTimeFormat("ru", {
-    timeZone,
-    timeZoneName: "shortGeneric",
-  })
-    .formatToParts(at)
-    .find((part) => part.type === "timeZoneName")?.value;
+  const difference = zoneLabelOf(timeZone, at);
   return {
     value: timeZone,
-    label: `${place ?? timeZone}, ${zoneLabelOf(timeZone, at)} (${timeZone})`,
+    label: place
+      ? `${place}, ${difference} (${timeZone})`
+      : `${difference} (${timeZone})`,
   };
 }
 
@@ -125,7 +126,7 @@ export async function fetchSettlementPage(
 /** The zones a typed city may take: the server's list, not the browser's. */
 export async function fetchEventTimeZones(
   fetchImpl: Fetch = fetch,
-): Promise<string[]> {
+): Promise<EventTimeZone[]> {
   const res = await fetchImpl("/v1/admin/events/time-zones", {
     credentials: "include",
     headers: { accept: "application/json" },

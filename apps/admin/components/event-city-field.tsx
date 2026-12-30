@@ -16,6 +16,7 @@ import type { EventAdminDetail, SettlementSearchItem } from "@ds/schemas";
 import type { SlotProps } from "@/components/combobox-slot-props";
 import {
   cityIsOptional,
+  type EventTimeZone,
   fetchEventTimeZones,
   fetchSettlementPage,
   settlementLabel,
@@ -88,7 +89,7 @@ export function EventCityField({
         : t("requiredHint");
 
   return (
-    <div className="flex flex-col gap-3" data-testid="event-city">
+    <div className="flex flex-col gap-4" data-testid="event-city">
       <FormField
         control={form.control}
         name="venueCity"
@@ -252,11 +253,10 @@ function SlottedCombobox({
  */
 function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
   const t = useTranslations("events.city");
-  const [all, setAll] = useState<string[]>([]);
+  const [all, setAll] = useState<EventTimeZone[]>([]);
   const [failed, setFailed] = useState(false);
   const wholeList = zones.length === 0;
   useEffect(() => {
-    if (!wholeList) return;
     let active = true;
     fetchEventTimeZones().then(
       (items) => {
@@ -269,7 +269,7 @@ function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
     return () => {
       active = false;
     };
-  }, [wholeList]);
+  }, []);
 
   const zone = form.watch("venueTimeZone");
   const startsAt = form.watch("startsAt");
@@ -279,11 +279,14 @@ function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
     venueTimeZone: zone,
   })?.getTime();
   const options = useMemo(() => {
-    const names = wholeList ? all : zones;
+    const places = new Map(all.map((item) => [item.timeZone, item.place]));
+    const names = wholeList ? all.map((item) => item.timeZone) : zones;
     // The stored zone stays offered under a spelling or a table that changed.
     const offered = zone && !names.includes(zone) ? [zone, ...names] : names;
     const instant = at === undefined ? new Date() : new Date(at);
-    const list = offered.map((name) => timeZoneOption(name, instant));
+    const list = offered.map((name) =>
+      timeZoneOption({ timeZone: name, place: places.get(name) }, instant),
+    );
     return wholeList
       ? list.sort((a, b) => a.label.localeCompare(b.label, "ru"))
       : list;
@@ -336,7 +339,7 @@ function TimeZoneField({ form, zones }: { form: EventForm; zones: string[] }) {
             )}
           </FormControl>
           <FormMessage>
-            {failed
+            {failed && wholeList
               ? t("zonesFailed")
               : wholeList
                 ? t("zoneHint")

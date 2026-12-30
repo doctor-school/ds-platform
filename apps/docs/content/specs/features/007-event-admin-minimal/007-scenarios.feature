@@ -597,14 +597,14 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator types the city "Берлин", chooses the zone "Europe/Berlin" and enters a start and an end
     Then the event stores that city and that zone and no settlement
 
-  @EARS-26 @rule @edge
+  @EARS-26 @rule @proof:api @proof:app-e2e @edge
   Scenario: A settlement of a region with several zones takes one of them
     Given a platform_admin operator who chose a settlement of Yakutia for an in-person event
     Then the form offers the three zones of the region with the main one chosen
     When a save carries a zone outside the region
     Then it is refused at the zone and nothing is written
 
-  @EARS-26 @rule @failure
+  @EARS-26 @rule @proof:api @proof:app-e2e @failure
   Scenario Outline: An in-person event is not saved with an incomplete city
     Given a platform_admin operator
     When the operator saves <change>
@@ -618,14 +618,14 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
       | an in-person event with a typed city and no zone              | zone  |
       | an in-person event with the zone "Mars/Olympus"               | zone  |
 
-  @EARS-26 @rule @edge
+  @EARS-26 @rule @proof:api @proof:app-e2e @edge
   Scenario: An in-person event that never had a city can still be edited
     Given a published in-person event that stores no city
     When an operator changes its description and saves
     Then the save is applied and the event still shows its time in МСК
     And the form says that the time is shown as Moscow time until a city is chosen
 
-  @EARS-26 @rule @edge
+  @EARS-26 @rule @proof:api @edge
   Scenario: A change of the reference book does not move a stored event
     Given an in-person event stored with a settlement, its name and its zone
     When a later load of the book renames and retires that settlement
@@ -656,7 +656,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When an operator switches it to online and saves
     Then the save is refused with 400 at the length field and nothing is written
 
-  @EARS-28 @rule @edge
+  @EARS-28 @rule @proof:api @proof:app-e2e @edge
   Scenario: A city in another zone moves a published event and sends the letter
     Given a published in-person event in Москва on 23 April 2027 at 10:00 with two active registrations
     When an operator changes its city to Владивосток and leaves the hours
@@ -666,7 +666,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     And one event.rescheduled audit row records both starts
     And each registrant gets one letter with "23 апреля, 10:00 МСК" and "23 апреля, 10:00 МСК+7"
 
-  @EARS-28 @rule @edge
+  @EARS-28 @rule @proof:api @proof:app-e2e @edge
   Scenario Outline: A change that keeps the start instant sends no letter
     Given a published in-person event that stores no city and starts on 23 April 2027 at 10:00 МСК with an active registration
     When an operator saves <change>

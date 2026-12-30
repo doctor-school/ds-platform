@@ -35,7 +35,6 @@ import {
 import {
   and,
   asc,
-  desc,
   eq,
   gte,
   inArray,

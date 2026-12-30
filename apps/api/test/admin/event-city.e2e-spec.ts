@@ -16,7 +16,7 @@ import {
   it,
 } from "vitest";
 import type pg from "pg";
-import type { EventAdminDetail } from "@ds/schemas";
+import { type EventAdminDetail, EventTimeZonesSchema } from "@ds/schemas";
 import { AppModule } from "../../src/app.module.js";
 import { DRIZZLE_POOL } from "../../src/database/database.tokens.js";
 import { IDP_CLIENT } from "../../src/auth/idp/idp.types.js";
@@ -573,8 +573,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers: { ...device, ...authHeaders(cookie) },
       });
       expect(res.statusCode).toBe(200);
-      expect((res.json() as { items: string[] }).items).toEqual(
-        expect.arrayContaining(["Europe/Moscow", "Asia/Vladivostok"]),
+      expect(EventTimeZonesSchema.parse(res.json()).items).toEqual(
+        expect.arrayContaining([
+          { timeZone: "Asia/Vladivostok", place: "Владивосток" },
+          { timeZone: "Asia/Dubai", place: "ОАЭ" },
+        ]),
       );
     });
 

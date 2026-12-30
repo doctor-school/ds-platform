@@ -126,6 +126,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         id: eventId,
         title: "Клуб: разбор ЭКГ",
         startsAt: "2027-02-01T15:00:00.000Z",
+        format: "online",
+        venueTimeZone: null,
         removed: false,
       });
       // The title is left as it was when the patch names only the club.
@@ -175,6 +177,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         id: eventId,
         title: "Клуб, который снимут",
         startsAt: "2027-02-01T15:00:00.000Z",
+        format: "online",
+        venueTimeZone: null,
         removed: true,
       });
     });
@@ -207,27 +211,33 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("023 EARS-2: `module.reward` resolves from the platform seed `points`, a course value over it and a module value over the course", async () => {
       const c = await buildCourse(h, { publish: false });
-      expect(await effective("module", c.moduleId, "module.reward")).toMatchObject(
-        { value: "points", level: "platform" },
-      );
       expect(
-        (await setRules(h, "course", c.courseId, { "module.reward": "document" }))
-          .status,
+        await effective("module", c.moduleId, "module.reward"),
+      ).toMatchObject({ value: "points", level: "platform" });
+      expect(
+        (
+          await setRules(h, "course", c.courseId, {
+            "module.reward": "document",
+          })
+        ).status,
       ).toBe(200);
-      expect(await effective("module", c.moduleId, "module.reward")).toMatchObject(
-        { value: "document", level: "course" },
-      );
+      expect(
+        await effective("module", c.moduleId, "module.reward"),
+      ).toMatchObject({ value: "document", level: "course" });
       const own = await setRules(h, "module", c.moduleId, {
         "module.reward": "both",
       });
       expect(own.status, JSON.stringify(own.body)).toBe(200);
-      expect(await effective("module", c.moduleId, "module.reward")).toMatchObject(
-        { value: "both", level: "module" },
-      );
+      expect(
+        await effective("module", c.moduleId, "module.reward"),
+      ).toMatchObject({ value: "both", level: "module" });
       // No value of it changes the course's completion rule.
-      expect(await effective("course", c.courseId, "completion.course")).toMatchObject(
-        { value: { condition: "lessons-done" }, level: "platform" },
-      );
+      expect(
+        await effective("course", c.courseId, "completion.course"),
+      ).toMatchObject({
+        value: { condition: "lessons-done" },
+        level: "platform",
+      });
     });
 
     it("023 EARS-2: `module.reward` is refused at the school layer and outside its values", async () => {

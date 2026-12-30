@@ -351,7 +351,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         "Doctor.School — вы зарегистрированы на Конгресс-2027",
       );
       expect(message.text).toContain(
-        `Вы зарегистрированы на ${EVENT_TITLE}: 12 марта 2027 г. в 10:00, ${EVENT_VENUE}.`,
+        `Вы зарегистрированы на ${EVENT_TITLE}: 12 марта 2027 г. в 10:00 МСК, ${EVENT_VENUE}.`,
       );
       expect(message.text).toContain(
         "Если это были не вы, просто проигнорируйте это письмо.",
@@ -437,7 +437,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           eventDate: formatCongressEventDate(dispatched!.eventStart),
           eventVenue: dispatched!.eventVenue,
         }).text,
-      ).toContain(`12 марта 2027 г. в 10:00, ${moved}.`);
+      ).toContain(`12 марта 2027 г. в 10:00 МСК, ${moved}.`);
     });
 
     it("044 EARS-13.5: when the congress event has no venue, system shall refuse the submission generically before creating any account and send no email", async () => {

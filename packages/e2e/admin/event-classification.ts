@@ -44,3 +44,28 @@ export async function addEventSpecialty(
   await panel.getByRole("combobox").fill(name);
   await panel.getByText(name, { exact: true }).click();
 }
+
+/**
+ * 007 EARS-26 (#2547) — the city an in-person event needs, typed with its zone:
+ * the way that works on a stand whose settlement book is not loaded. The field
+ * is there only for an in-person or hybrid event, so choose the format first.
+ */
+export async function typeEventCity(
+  page: Page,
+  city: { name: string; timeZone: string } = {
+    name: "Москва",
+    timeZone: "Europe/Moscow",
+  },
+): Promise<void> {
+  const typed = page.getByTestId("event-city-typed");
+  if (!(await typed.isChecked()))
+    await typed.locator("xpath=ancestor::label[1]").click();
+  await page.getByTestId("event-city-name").fill(city.name);
+  const trigger = page.getByTestId("event-city-zone");
+  await trigger.click();
+  const panel = page.locator(
+    `[id="${await trigger.getAttribute("aria-controls")}"]`,
+  );
+  await panel.getByRole("combobox").fill(city.timeZone);
+  await panel.getByText(`(${city.timeZone})`).click();
+}

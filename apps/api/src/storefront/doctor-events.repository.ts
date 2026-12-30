@@ -2,7 +2,6 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   and,
   asc,
-  desc,
   eq,
   ilike,
   inArray,

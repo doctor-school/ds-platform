@@ -60,6 +60,7 @@ import {
   classificationProblem,
   EventClassificationError,
 } from "./event-classification.js";
+import { timeZonePlace } from "./event-city.js";
 import { withProtocolRefusalShape } from "../taxonomy/protocol-refusal-shape.js";
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
@@ -470,7 +471,12 @@ export class EventsAdminController {
     tests: ["EARS-26", "EARS-8"],
   })
   timeZones(): EventTimeZones {
-    return { items: Intl.supportedValuesOf("timeZone") };
+    return {
+      items: Intl.supportedValuesOf("timeZone").map((timeZone) => ({
+        timeZone,
+        place: timeZonePlace(timeZone),
+      })),
+    };
   }
 
   @Get()

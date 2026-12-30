@@ -63,6 +63,11 @@ export const EVENT_CITY_INPUT_SHAPE = {
     .nullish(),
 };
 
-/** `GET /v1/admin/events/time-zones` — the zones a typed city may take. */
-export const EventTimeZonesSchema = z.object({ items: z.array(z.string()) });
+/**
+ * `GET /v1/admin/events/time-zones` — the zones a typed city may take, each with
+ * the Russian name of the place that lives by it: browsers do not carry them.
+ */
+export const EventTimeZonesSchema = z.object({
+  items: z.array(z.object({ timeZone: z.string(), place: z.string() })),
+});
 export type EventTimeZones = z.infer<typeof EventTimeZonesSchema>;

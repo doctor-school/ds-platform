@@ -157,6 +157,17 @@ async function settlementCity(
   return { settlementId, venueCity, venueTimeZone: asked ?? found.zones[0]! };
 }
 
+/** «ОАЭ» for `Asia/Dubai`: the Russian name of the place that lives by a zone. */
+export function timeZonePlace(timeZone: string): string {
+  const name = new Intl.DateTimeFormat("ru", {
+    timeZone,
+    timeZoneName: "shortGeneric",
+  })
+    .formatToParts(new Date())
+    .find((part) => part.type === "timeZoneName")?.value;
+  return name ?? timeZone;
+}
+
 /** The zone the start of an event is typed in: the city's in person, МСК otherwise. */
 export function typingZoneOf(event: {
   participationFormat: EventParticipationFormat;

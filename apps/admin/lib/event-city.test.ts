@@ -86,8 +86,11 @@ describe("007 EARS-26 — the city in the form and in the request", () => {
       }),
     ).toBe("Москва");
     expect(
-      timeZoneOption("Asia/Dubai", new Date("2027-04-23T00:00:00Z")).label,
-    ).toMatch(/МСК\+1 \(Asia\/Dubai\)$/u);
+      timeZoneOption(
+        { timeZone: "Asia/Dubai", place: "ОАЭ" },
+        new Date("2027-04-23T00:00:00Z"),
+      ).label,
+    ).toBe("ОАЭ, МСК+1 (Asia/Dubai)");
   });
 
   it("007 EARS-26: an empty search box asks the book nothing", async () => {

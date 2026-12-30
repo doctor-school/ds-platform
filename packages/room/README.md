@@ -84,10 +84,12 @@ outside the poll.
 - `src/client/use-kinescope-player.ts` — the timers of that machine and the stream of
   each new player.
 - `src/client/use-room-stream.ts` — the one place that holds the room's stream. It reads
-  the room again only when a player is about to be created with a token that has under
-  two minutes left, for a restart by the viewer, or when the room is mounted again with
-  the data of an earlier mount; the time left is by the page's monotonic clock. A refusal ends the room or loads its
-  address again, where the server's gate names the branch (EARS-6).
+  the room again to ask whether it is still open, after a lost picture and after a
+  failure, and before it creates a player: with a token that has under two minutes left
+  by the page's monotonic clock, for «Перезапустить плеер», or in a room mounted again
+  with the data of an earlier mount. Every read brings a fresh token for the next player.
+  A refusal ends the room or loads its address again, where the server's gate names the
+  branch (EARS-6).
 - `src/client/use-room-status-hold.ts` — what replaces a picture (a failure, waiting) is
   held until the room's status is known, for every provider (EARS-7). Four providers ask
   by a heartbeat; Kinescope asks by a read of the room (`askRoomStatus`), because a beat

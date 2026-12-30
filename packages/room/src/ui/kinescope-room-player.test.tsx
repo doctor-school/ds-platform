@@ -257,6 +257,30 @@ describe("006 EARS-23 the room waits for the signal", () => {
     expect(probeRoomClosed).toHaveBeenCalledTimes(1);
   });
 
+  it("006 EARS-24: a last failure under the plate of a hidden tab is asked about on return, and offers the restart", async () => {
+    const probeRoomClosed = vi.fn(
+      async (): Promise<RoomStatusProbeAnswer> => "not-closed",
+    );
+    await open({ probeRoomClosed });
+    for (let i = 0; i < PLAYER_MAX_AUTO_RETRIES; i += 1) {
+      await say("Loaded", LIVE);
+      await say("Error");
+      await pass(PLAYER_RETRY_DELAY_MS);
+    }
+    await say("Loaded", LIVE);
+    await say("Ended");
+    await pass(ROOM_QUESTION_SPREAD_MS);
+    expect(plate()).toBeInTheDocument();
+    hidden = true;
+    await say("Error");
+    expect(overlay()).toBeNull();
+    hidden = false;
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await pass();
+    expect(overlay()).toBeInTheDocument();
+    expect(screen.getByTestId("room-player-restart")).toBeInTheDocument();
+  });
+
   it("006 EARS-23: waiting that never had a picture asks nothing", async () => {
     const probeRoomClosed = vi.fn(async () => "not-closed" as const);
     await open({ probeRoomClosed });

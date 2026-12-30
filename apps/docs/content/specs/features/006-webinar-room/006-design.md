@@ -477,8 +477,8 @@ sequenceDiagram
   A->>A: T1 valid, and the event is live with this stream
   A-->>K: 200
   K-->>R: Ended (signal lost beyond the window)
-  R->>A: GET /room (only if T1 has less than 2 min left)
-  A-->>R: token T2
+  R->>A: GET /room after 0–3 s: is the room still open?
+  A-->>R: open, token T2
   R->>K: create the player with T2, again at the interval
   K-->>R: Loaded, live true
 ```

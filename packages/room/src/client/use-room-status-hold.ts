@@ -42,10 +42,10 @@ export function useRoomStatusHold({
   // The episode whose status is known. A hidden tab never releases one: there is
   // nobody to show it to and no beat to ask with, so the resume decides.
   const [released, setReleased] = useState<PlayerEpisode | null>(null);
-  const releasedRef = useRef(released);
+  const plateShown = useRef(false);
   useEffect(() => {
-    releasedRef.current = released;
-  }, [released]);
+    plateShown.current = episode === "waiting" && released === "waiting";
+  }, [episode, released]);
   const [resumes, setResumes] = useState(0);
   useEffect(() => {
     if (!holds) return;
@@ -53,7 +53,7 @@ export function useRoomStatusHold({
     // failure. A waiting plate stays: it never blinks (EARS-23), and the resume
     // beat brings the end card by itself.
     const onVisibilityChange = (): void => {
-      if (document.hidden || releasedRef.current === "waiting") return;
+      if (document.hidden || plateShown.current) return;
       setReleased(null);
       setResumes((n) => n + 1);
     };

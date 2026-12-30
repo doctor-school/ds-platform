@@ -1,10 +1,10 @@
 "use client";
 
-import type { ProviderMedia } from "@ds/room/player-signals";
+import type { ProviderMedia } from "../model/room-player-state";
 
 /**
- * 024 EARS-52 (006 §3, ADR-0017 §6) — the Kinescope IFrame API as the recording
- * player uses it. Kinescope is not embedded from a composed URL: its script
+ * 006 EARS-20, 024 EARS-52 (006 §3, ADR-0017 §6) — the Kinescope IFrame API as
+ * the one player of lessons and the live room uses it. Kinescope is not embedded from a composed URL: its script
  * (`iframe.player.js`) puts a player factory on `window.Kinescope.IframePlayer`,
  * whose `create(elementId, options)` replaces the element with the player's
  * `<iframe>` and resolves to a control object with typed events
@@ -12,7 +12,8 @@ import type { ProviderMedia } from "@ds/room/player-signals";
  *
  * Only what the player abstraction reads is typed here: `create` resolving is
  * the handshake (the player inside the frame connected to the page), then
- * `Loaded` (the media is up — the moment a saved position can be sought),
+ * `Ready` and `Loaded` (the media is up — the moment a saved position can be
+ * sought), both with `liveState { live, … }`, `Playing`, `Pause`,
  * `TimeUpdate { currentTime, percent }` (the clock),
  * `DurationChange { duration }` (the media length), `Ended`, `Error { error }`.
  * There is no reload method, so a retry destroys the player and creates a new one.
@@ -25,7 +26,15 @@ export const KINESCOPE_IFRAME_API_SRC =
 export const kinescopeVideoUrl = (videoId: string) =>
   `https://kinescope.io/${encodeURIComponent(videoId)}`;
 
-type KinescopeEventName = "Loaded" | "TimeUpdate" | "DurationChange" | "Ended" | "Error";
+type KinescopeEventName =
+  | "Ready"
+  | "Loaded"
+  | "Playing"
+  | "Pause"
+  | "TimeUpdate"
+  | "DurationChange"
+  | "Ended"
+  | "Error";
 
 interface KinescopeEvent {
   readonly type: string;
@@ -53,7 +62,10 @@ export interface KinescopeCreateOptions {
 }
 
 export interface KinescopePlayerFactory {
-  create(elementId: string, options: KinescopeCreateOptions): Promise<KinescopePlayer>;
+  create(
+    elementId: string,
+    options: KinescopeCreateOptions,
+  ): Promise<KinescopePlayer>;
 }
 
 type KinescopeWindow = Window & {
@@ -99,16 +111,39 @@ export function loadKinescopeFactory(): Promise<KinescopePlayerFactory> {
 }
 
 function record(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
 function seconds(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : null;
+}
+
+/** What `Ready` and `Loaded` say about a broadcast: `live` is false for a recording. */
+export interface KinescopeLiveState {
+  readonly live: boolean;
+}
+
+/** The `liveState` of an event, or null when there is none to read. */
+function liveState(
+  event: KinescopeEvent | undefined,
+): KinescopeLiveState | null {
+  const live = record(record(event?.data)?.liveState)?.live;
+  return typeof live === "boolean" ? { live } : null;
 }
 
 export interface KinescopeListeners {
+  /** `Ready`. Bound only for an owner that asks for it, as `Playing` and `Pause` are. */
+  onReady?: ((live: KinescopeLiveState | null) => void) | undefined;
   /** `Loaded` — the media is up (under DRM, after the licence round trip). */
-  onLoaded: () => void;
+  onLoaded: (live: KinescopeLiveState | null) => void;
+  /** `Playing`. */
+  onPlaying?: (() => void) | undefined;
+  /** `Pause`. */
+  onPause?: (() => void) | undefined;
   /** `TimeUpdate.currentTime`, in seconds. */
   onClock: (positionSec: number) => void;
   /** `DurationChange.duration` (a positive length) and `Ended`. */
@@ -118,17 +153,27 @@ export interface KinescopeListeners {
 }
 
 /** Binds the player's events the abstraction reads to its listeners. */
-export function listenToKinescope(player: KinescopePlayer, listeners: KinescopeListeners) {
+export function listenToKinescope(
+  player: KinescopePlayer,
+  listeners: KinescopeListeners,
+) {
   const E = player.Events;
-  player.on(E.Loaded, () => listeners.onLoaded());
+  const { onReady, onPlaying, onPause } = listeners;
+  if (onReady) player.on(E.Ready, (event) => onReady(liveState(event)));
+  if (onPlaying) player.on(E.Playing, () => onPlaying());
+  if (onPause) player.on(E.Pause, () => onPause());
+  player.on(E.Loaded, (event) => listeners.onLoaded(liveState(event)));
   player.on(E.TimeUpdate, (event) => {
     const sec = seconds(record(event.data)?.currentTime);
     if (sec !== null) listeners.onClock(sec);
   });
   player.on(E.DurationChange, (event) => {
     const sec = seconds(record(event.data)?.duration);
-    if (sec !== null && sec > 0) listeners.onMedia({ durationSec: sec, ended: false });
+    if (sec !== null && sec > 0)
+      listeners.onMedia({ durationSec: sec, ended: false });
   });
-  player.on(E.Ended, () => listeners.onMedia({ durationSec: null, ended: true }));
+  player.on(E.Ended, () =>
+    listeners.onMedia({ durationSec: null, ended: true }),
+  );
   player.on(E.Error, () => listeners.onError());
 }

@@ -894,7 +894,7 @@ describe("isStorefrontVisiblePath (#4802)", () => {
     "apps/portal/lib/events.ts",
     "apps/portal/messages/ru.json",
     "apps/login/public/brand/logo.svg",
-    "packages/event-page/src/ui/kinescope-iframe-api.ts",
+    "packages/event-page/src/ui/recording-player.tsx",
     "packages/room/src/room-shell.tsx",
     "packages/applications/src/copy.ts",
     "packages/auth-flow/src/hosts/academy.host-config.ts",

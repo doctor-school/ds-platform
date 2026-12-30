@@ -10,6 +10,7 @@
     "./server": "./src/server/index.ts",
     "./embed": "./src/model/room-player.ts",
     "./player-signals": "./src/model/room-player-state.ts",
+    "./kinescope-player": "./src/ui/kinescope-frame.tsx",
     "./room-return": "./src/model/room-return.ts",
     "./route-table": "./src/model/room-route-table.ts",
     "./copy": "./src/copy/room-copy-ru.ts",

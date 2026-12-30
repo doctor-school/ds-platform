@@ -128,7 +128,7 @@ const DRM_CALLBACK_SLOT = (() => {
 })();
 const DESKTOP = { width: 1280, height: 900 };
 const RUN = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-/** The Kinescope IFrame API script the step screen loads (`@ds/event-page` `kinescope-iframe-api.ts`). */
+/** The Kinescope IFrame API script the step screen loads (`@ds/room` `kinescope-iframe-api.ts`). */
 const KINESCOPE_IFRAME_API_SRC =
   "https://player.kinescope.io/latest/iframe.player.js";
 /**

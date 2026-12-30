@@ -104,6 +104,7 @@ export const AGENT_RO_VIEWS = {
     cancelled_from: "enum",
     cancellation_reason: "enum",
     replacement_event_id: "internal-id",
+    settlement_id: "internal-id",
   },
   stream_config: {
     event_id: "internal-id",
@@ -1081,6 +1082,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
     cancelled_from: "enum",
     cancellation_reason: "enum",
     replacement_event_id: "internal-id",
+    settlement_id: "internal-id",
   },
   stream_config: {
     event_id: "internal-id",
@@ -2056,6 +2058,8 @@ export const AGENT_RO_DENIED_SOURCE_COLUMNS: Readonly<
     "description",
     "specialties",
     "venue",
+    "venue_city",
+    "venue_time_zone",
     // No longer in the Drizzle schema; the column stays until #4610 drops it.
     "program_pdf_ref",
     "cancellation_public_text",

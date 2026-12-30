@@ -228,7 +228,8 @@ describe("the section after a change", () => {
     const more = async () => {
       press(/Показать ещё/);
       await waitFor(() => expect(items()).toHaveLength(12));
-      expect(screen.getAllByTestId("school-review")[10]).toHaveFocus();
+      // The focus is set in an effect that may run after the list is on the page.
+      await waitFor(() => expect(screen.getAllByTestId("school-review")[10]).toHaveFocus());
     };
     press("Все отзывы →");
     await more();

@@ -38,10 +38,15 @@ const DOUBLE_PORT = Number(process.env.STOREFRONT_DOUBLE_PORT ?? 3217);
 const DOUBLE = `http://127.0.0.1:${DOUBLE_PORT}`;
 const DOUBLE_TOKEN = "storefront-double-token";
 
+// #1652: the same build started without `ACADEMY_PUBLIC_ORIGIN`, which the
+// storefront frame refuses to render without: every page there is a failed frame.
+const BROKEN_FRAME_PORT = Number(process.env.DOCTOR_BROKEN_FRAME_PORT ?? 3222);
+process.env.E2E_BROKEN_FRAME_URL = `http://127.0.0.1:${BROKEN_FRAME_PORT}`;
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch:
-    /(events-(feed|url-state|month-beside-feed|guest|live|mobile|page|purity)|home-events|(home|documents|events)-canvas-structure|expert-page|feed-(layout|events|entry|canvas-structure|value-block|adjacent|schools|lessons)|learning-path-states|not-found|room-poll)\.spec\.ts/,
+    /(events-(feed|url-state|month-beside-feed|guest|live|mobile|page|purity)|home-events|(home|documents|events)-canvas-structure|expert-page|feed-(layout|events|entry|canvas-structure|value-block|adjacent|schools|lessons)|learning-path-states|not-found|server-error|room-poll)\.spec\.ts/,
   fullyParallel: false,
   // Files share one mutable upstream live scenario; do not race its controls.
   workers: 1,
@@ -82,6 +87,14 @@ export default defineConfig({
         INTERNAL_API_URL: DOUBLE,
         INTERNAL_API_TOKEN: DOUBLE_TOKEN,
       },
+      timeout: 120_000,
+      reuseExistingServer: false,
+    },
+    {
+      command: `pnpm --filter @ds/doctor exec next start -H 127.0.0.1 -p ${BROKEN_FRAME_PORT} --keepAliveTimeout 125000`,
+      // A static file: no page of this server answers below 500.
+      url: `http://127.0.0.1:${BROKEN_FRAME_PORT}/icon.svg`,
+      env: { API_PROXY_TARGET: API, ACADEMY_PUBLIC_ORIGIN: "" },
       timeout: 120_000,
       reuseExistingServer: false,
     },

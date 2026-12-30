@@ -2,6 +2,7 @@ import { Button } from "@ds/design-system/button";
 import { StatusPage } from "@ds/design-system/status-page";
 
 import { NOT_FOUND_COPY } from "./copy/not-found";
+import { type VariantRandom, pickVariant } from "./pick-variant";
 
 /**
  * #2478 — the not-found page's metadata, read member by member by each
@@ -14,13 +15,9 @@ export const NOT_FOUND_PAGE_METADATA = {
   robots: { index: false, follow: false },
 } as const;
 
-/** A random source in `[0, 1)` — injectable so a test can pin the variant. */
-export type NotFoundRandom = () => number;
-
 /** #2478 — one variant per render, at random, among the owner's six. */
-export function pickNotFoundVariant(random: NotFoundRandom = Math.random): number {
-  const count = NOT_FOUND_COPY.variants.length;
-  return Math.min(count - 1, Math.floor(random() * count));
+export function pickNotFoundVariant(random?: VariantRandom): number {
+  return pickVariant(NOT_FOUND_COPY.variants.length, random);
 }
 
 /**
@@ -48,6 +45,6 @@ export function NotFoundPage({ variant }: { variant: number }) {
 }
 
 /** #2478 — the server-side mount: picks the variant for this render. */
-export function StorefrontNotFound({ random }: { random?: NotFoundRandom }) {
+export function StorefrontNotFound({ random }: { random?: VariantRandom }) {
   return <NotFoundPage variant={pickNotFoundVariant(random)} />;
 }

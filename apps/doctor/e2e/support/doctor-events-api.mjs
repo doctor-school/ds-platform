@@ -375,8 +375,8 @@ let lastFeedCookie = null;
  * 019 EARS-11 as amended 2026-10-05 (gate row 46) — the doctor's «Мои события»
  * read `GET /v1/storefront/doctor/me/events`. No `__Host-ds_session` ⇒ 401 (a
  * guest). The session value `e2e-doctor-empty` is a doctor with no
- * registrations; any other session holds four upcoming registrations and one
- * live one, deliberately out of order so «nearest first» is the page's rule,
+ * registrations, `e2e-doctor-failed` (#1652) one whose read answers 500; any
+ * other session holds four upcoming registrations and one live one, deliberately out of order so «nearest first» is the page's rule,
  * not the fixture's.
  */
 const myEvent = (n, slug, startsAt, overrides = {}) => ({
@@ -851,6 +851,9 @@ const server = createServer((request, response) => {
     const cookie = request.headers.cookie ?? "";
     if (!cookie.includes("__Host-ds_session=")) {
       return json(response, 401, { status: 401 });
+    }
+    if (cookie.includes("__Host-ds_session=e2e-doctor-failed")) {
+      return json(response, 500, { status: 500 });
     }
     const tab =
       url.searchParams.get("tab") === "recordings" ? "recordings" : "upcoming";

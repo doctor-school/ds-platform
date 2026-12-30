@@ -19,11 +19,13 @@ been added yet.
 
 ## Exports
 
-| Entry point                         | What it is                                                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `@ds/storefront-shell`              | `StorefrontHeader`, `StorefrontFooter`, `ThemeToggle`, `isHiddenPath`, `matchesPathPattern` and the config types |
-| `@ds/storefront-shell/user-cluster` | `HeaderUserCluster`, `HeaderProfileChip` — the signed-in cluster a host puts in the header slot                  |
-| `@ds/storefront-shell/theme`        | `applyTheme`, `readStoredTheme`, `persistTheme`, `THEME_FOUC_GUARD` — the `ds-theme` store                       |
+| Entry point                         | What it is                                                                                                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ds/storefront-shell`              | `StorefrontHeader`, `StorefrontFooter`, `ThemeToggle`, `isHiddenPath`, `matchesPathPattern` and the config types                                     |
+| `@ds/storefront-shell/user-cluster` | `HeaderUserCluster`, `HeaderProfileChip` — the signed-in cluster a host puts in the header slot                                                      |
+| `@ds/storefront-shell/theme`        | `applyTheme`, `readStoredTheme`, `persistTheme`, `THEME_FOUC_GUARD` — the `ds-theme` store                                                           |
+| `@ds/storefront-shell/not-found`    | `StorefrontNotFound` — the not-found state of the one error page (`StatusPage`)                                                                      |
+| `@ds/storefront-shell/server-error` | `StorefrontServerError` / `StandaloneServerError` for an `error.tsx` inside / outside the host frame, `StorefrontGlobalError` for `global-error.tsx` |
 
 The header and the footer are exported **separately** rather than as one
 `<Shell>` wrapper: the portal mounts the header from its `@chrome` parallel-route

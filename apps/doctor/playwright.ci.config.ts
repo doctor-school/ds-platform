@@ -56,6 +56,8 @@ export default defineConfig({
     // #2478: the not-found page needs the session read for its signed-in half;
     // it runs on the events tier, whose upstream double answers it.
     "not-found.spec.ts",
+    // #1652: a failed read of the events tier's upstream double.
+    "server-error.spec.ts",
     "specialty-consumption.spec.ts",
     "register-return-context.spec.ts",
     // 021 EARS-10 (#1546): the post-confirmation landing is a decision of the

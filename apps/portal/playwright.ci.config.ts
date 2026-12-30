@@ -41,6 +41,12 @@ const DOUBLE_TOKEN = "storefront-double-token";
 const SESSION_DOUBLE_PORT = Number(
   process.env.STOREFRONT_SESSION_DOUBLE_PORT ?? 3218,
 );
+// #1652: the same build started without `DOCTOR_PUBLIC_ORIGIN`, which its root
+// layout refuses to render without: every page there is a failed layout.
+const BROKEN_LAYOUT_PORT = Number(
+  process.env.PORTAL_BROKEN_LAYOUT_PORT ?? 3221,
+);
+process.env.E2E_BROKEN_LAYOUT_URL = `http://127.0.0.1:${BROKEN_LAYOUT_PORT}`;
 export default defineConfig({
   testDir: "./e2e",
   // Only the backend-free axe, Academy and sign-in-entry specs run in CI (the
@@ -72,6 +78,8 @@ export default defineConfig({
     /[\\/]e2e[\\/]refusal-canvas-structure\.e2e\.spec\.ts$/,
     // #2478: the not-found page, guest and signed in, against the session double.
     /[\\/]e2e[\\/]not-found\.e2e\.spec\.ts$/,
+    // #1652: the failed page, inside the shell and without the root layout.
+    /[\\/]e2e[\\/]server-error\.e2e\.spec\.ts$/,
     // 033: «Подать заявку» — gate, form and its states against the session
     // double, the browser's `/v1/me/applications*` calls answered in-spec.
     /[\\/]e2e[\\/]apply\.e2e\.spec\.ts$/,
@@ -137,6 +145,18 @@ export default defineConfig({
         ...process.env,
         INTERNAL_API_URL: `http://127.0.0.1:${DOUBLE_PORT}`,
         INTERNAL_API_TOKEN: DOUBLE_TOKEN,
+        API_PROXY_TARGET: `http://127.0.0.1:${SESSION_DOUBLE_PORT}`,
+      },
+    },
+    {
+      command: `pnpm --filter @ds/portal exec next start -H 0.0.0.0 -p ${BROKEN_LAYOUT_PORT} --keepAliveTimeout 125000`,
+      // A static file: no page of this server answers below 500.
+      url: `http://127.0.0.1:${BROKEN_LAYOUT_PORT}/icon.svg`,
+      timeout: 120_000,
+      reuseExistingServer: false,
+      env: {
+        ...process.env,
+        DOCTOR_PUBLIC_ORIGIN: "",
         API_PROXY_TARGET: `http://127.0.0.1:${SESSION_DOUBLE_PORT}`,
       },
     },

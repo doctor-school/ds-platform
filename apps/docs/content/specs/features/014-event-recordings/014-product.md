@@ -49,6 +49,11 @@ An archive nobody can browse is not an archive, so this feature also gives it a 
 - **US-20** — As a **content operator**, I add an эфир that was held before the platform existed by checking «Это архивный эфир» on the ordinary create-event form — title, date held, duration, speakers, recording — and it stays invisible to everyone until I archive it, so the archive has content from day one.
 - **US-21** — As a **doctor or guest**, a pre-platform эфир in the archive looks and behaves exactly like any other past broadcast with a recording: the same card, the same «Прошедшие» tab, the same page, the same player — with nothing marking it as second-class.
 - **US-22** — As a **content operator**, when an event leaves the platform its status reads «Скрыто», not «Архивирован», because «Архив» is the thing we show to doctors — one word, one meaning.
+- **US-23** — As a **content operator**, I upload the recording's file on the event's page in the admin and publish it when it is ready, without opening Kinescope.
+- **US-24** — As a **content operator**, after a broadcast on Kinescope I find its recording waiting as a draft of the original, and I can pick another one if the platform chose the wrong part.
+- **US-25** — As a **product owner**, I know that every recording also lies in our own storage, so losing the provider does not lose the recording.
+- **US-26** — As a **content operator**, I see who watched a recording and what share of it, counted honestly: skipping ahead is not watching.
+- **US-27** — As a **doctor**, I play the recording on the site after signing in, while a copied link plays for nobody else.
 
 ## Flows
 
@@ -121,16 +126,20 @@ An archive nobody can browse is not an archive, so this feature also gives it a 
 - The whole archived state works on mobile — the player, the secondary recording affordance, and the login invitation alike.
 - The archived page meets the platform's accessibility bar for a public surface — the same `playwright-axe` gate every user-facing surface passes, including the player's controls being keyboard-reachable and the login invitation being a real, labelled action.
 - Nothing about the pre-live event page (announcement + registration, features 004/005) regresses — 014 adds a state, it does not redesign the page.
+- **[Added 2026-12-30]** An operator uploads a file in the admin and the recording plays on both sites with no visit to Kinescope; a recording that is not ready cannot be published.
+- **[Added 2026-12-30]** The recording of a Kinescope broadcast appears as a draft by itself, is never published by itself, and a rehearsal is never offered by default.
+- **[Added 2026-12-30]** The uploaded file, or for a broadcast the best file Kinescope gives, is in our storage, and the operator sees that it is.
+- **[Added 2026-12-30]** Staff see, per person and recording, the share of distinct seconds played; where the player tells nothing, the page says so instead of showing 0 %.
 
 ## Out of scope
 
 - **Redesigning the live event page.** The design brief is explicit: the existing page is not reworked; only its post-live state is designed (design brief section 4).
-- The **video hosting / streaming decision** — where recordings physically live, how they are uploaded and transcoded. 014 requires that a recording is a record with a kind and a playable source; the delivery mechanism is a technical decision, not a product one.
+- The **video hosting / streaming decision** — where recordings physically live, how they are uploaded and transcoded. 014 requires that a recording is a record with a kind and a playable source; the delivery mechanism is a technical decision, not a product one. **[Amended 2026-12-30 ([#4988](https://github.com/doctor-school/ds-platform/issues/4988)) — recordings are uploaded in the admin, kept in our storage and played through Kinescope (US-23…US-25; ADR-0017 A2).]**
 - **Attendance-gated access** — the gate is authentication, not registration for that specific event; any doctor with an account can watch any published recording.
 - **Download of recordings**, offline viewing, and playback position / resume-where-you-left-off.
 - **A redesign of the `/webinars` listing.** The tab and the facets are a refinement of the existing showcase (design brief section 5); its composition and the upcoming-events experience are not reworked.
 - **Materials beyond the video** (slides, handouts) as a new upload surface — existing event materials keep rendering; no new materials model here.
-- **Analytics on watch behavior** (views, watch time, completion) and any reporting to partners.
+- **Analytics on watch behavior** (views, watch time, completion) and any reporting to partners. **[Amended 2026-12-30 ([#4988](https://github.com/doctor-school/ds-platform/issues/4988)) — the watched share per person is in scope for staff (US-26); reports to partners stay out.]**
 - **Notifications** — telling a registered doctor that "the recording is ready" is not in this epic (the epic excludes notification delivery).
 
 ## Questions raised at authoring — all decided

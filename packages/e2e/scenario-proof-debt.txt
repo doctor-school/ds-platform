@@ -406,41 +406,69 @@
 013 | With no return target the default is /webinars
 013 | Without expert data the grid is absent, never stubbed
 014 | /webinars gains a past tab with counts
+014 | A doctor of the doctor storefront signs in and plays an uploaded recording | #4988
+014 | A failed read of the recordings does not hold the close | #4988
+014 | A forged report does not make a full viewing | #4988
 014 | A guest reads the chapters but no source
 014 | A hidden registered event appears in neither tab
 014 | A hostile return target is dropped rather than followed
+014 | A jump is not a viewing | #4988
+014 | A late upload does not replace what the editor chose meanwhile | #4988
+014 | A part that fails is sent again | #4988
 014 | A past registered event with no recording is still listed
 014 | A player that cannot load fails honestly in the browser
+014 | A recording without a source is not published | #4988
+014 | A removed account has no name in the list | #4988
+014 | A replaced file starts a share of its own | #4988
+014 | A retired recording of a broadcast does not come back | #4988
 014 | A stale chapter save is refused
 014 | A surface-local list implementation is refused
+014 | A viewing on the site appears in the admin with its share | #4988
+014 | A visitor of the Academy signs in and plays an uploaded recording | #4988
 014 | An archival broadcast is created with «Это архивный эфир» checked and is born hidden
+014 | An archived event is created with a file instead of a link | #4988
 014 | An archived pre-platform broadcast is indistinguishable in the archive
+014 | An editor picks another recording of the broadcast | #4988
+014 | An editor uploads a recording and publishes it when it is ready | #4988
 014 | An ineligible facet id is indistinguishable from an unknown one
+014 | An interrupted copy goes on from the last part | #4988
 014 | An invalid chapter list is refused with no mutation
+014 | An upload is refused before anything is stored | #4988
 014 | Any account may watch any published recording
 014 | Canvas defaults are treated as decisions
+014 | Each second counts once | #4988
 014 | Each tab shows the full history in its canvas order
 014 | Every 014 surface works at both breakpoints
 014 | Facets compose with AND
 014 | No playable source reaches an unauthenticated caller
+014 | Nothing deletes the files of a recording | #4988
 014 | Poster and program file are reversible while duration is derived
 014 | Projects and topics join the page when the taxonomy lands
 014 | Publishing the edited cut later promotes it with no page edit
 014 | Recording filters share the instant list contract
 014 | Signing in from the gate returns the visitor to the same recording
 014 | Stage B precedes merge for every user-facing surface
+014 | The Kinescope event is deleted even when no recording appears | #4988
 014 | The backfill attaches and publishes recordings for platform-born events
+014 | The best file of a broadcast is copied to our storage | #4988
 014 | The broadcast terminal state reads «Скрыто» on every surface
+014 | The earlier file plays until the new one is ready | #4988
 014 | The filter capability lands inside the shared unit
 014 | The guest gate is an honest invitation, not a paywall
 014 | The list unit is controlled and fetch-free
 014 | The listing selection is linkable and survives navigation
 014 | The mutation protocol floor holds on every recording endpoint
 014 | The operator enters chapters per recording kind and the page shows the main player's list
+014 | The original opened later gets a fresh token | #4988
 014 | The plaque clears and returns by itself
+014 | The recording of a broadcast is attached as a draft of the original | #4988
 014 | The rename changes no behaviour of the hidden state
 014 | The three facets render as the canvas draws them
+014 | The videos of recordings lie in a folder of their own | #4988
+014 | The watched share is for the administrators only | #4988
 014 | Upcoming discovery is refined, not redesigned
+014 | What cannot be measured is not shown as zero | #4988
+014 | What is attached when there is not exactly one recording of the broadcast | #4988
 014 | «Мои события» renders exactly the two canvas tabs
 017 | A guest's choice is adopted by a profile that has none
 017 | A route defining its own header is a defect

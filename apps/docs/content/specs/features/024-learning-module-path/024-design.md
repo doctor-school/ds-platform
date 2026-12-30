@@ -270,7 +270,7 @@ stateDiagram-v2
 
 ## 10. Lesson video on Kinescope (EARS-44…55, ADR-0017)
 
-ADR-0017 is the decision; this section is its shape in 024. The integration is ADR-0011 channel #13: one typed client, no PD, two ingress routes.
+ADR-0017 is the decision; this section is its shape in 024. The integration is ADR-0011 channel #13: one typed client, no PD, two ingress routes. **[Amended 2026-12-30 ([#4988](https://github.com/doctor-school/ds-platform/issues/4988)) — event recordings use the same upload and handoff: the target becomes a step, a part or a recording, the code moves to `apps/api/src/video`, a failed part is sent again up to five times, and the address Kinescope fetches a master from lives as long as the handoff may take, not 15 minutes. What lessons accept, play and count does not change. See [014 design](../014-event-recordings/014-design.md), «Amendment — 2026-12-30», parts A and E.]**
 
 ### 10.1 Where the code lives
 
@@ -396,7 +396,7 @@ This section holds for lesson video. The settings of a live broadcast are in 006
 
 The owner accepted the DS Kinescope projects on the condition of a clear folder taxonomy inside them (#4591). DS is the source of that structure; Kinescope mirrors it and nobody keeps it by hand.
 
-**The path.** Within each environment's project: `Курсы / <school> / <course> / <module> / <lesson>`, each folder named with its node's title verbatim. The first level is the **content type branch**: `Курсы` is 024's; another owner that moves its video onto Kinescope (006 webinar recordings, 014 event recordings, promo) adds its own branch beside it under the same rule — DS computes the path, folders are created on demand, ids are kept on the DS side. Anything outside the branches the integration created is the editors' own space.
+**The path.** Within each environment's project: `Курсы / <school> / <course> / <module> / <lesson>`, each folder named with its node's title verbatim. The first level is the **content type branch**: `Курсы` is 024's; another owner that moves its video onto Kinescope (014 event recordings: «Записи мероприятий», 014 EARS-42; promo) adds its own branch beside it under the same rule — DS computes the path, folders are created on demand, ids are kept on the DS side. Anything outside the branches the integration created is the editors' own space.
 
 **Why the module is in the path.** The DS tree is school → course → module → lesson (ADR-0016 §4, §5; §2 here); a lesson always has a module (`learning_lessons.module_id NOT NULL`). Leaving the module out would put every lesson of a course in one flat folder — 30–60 lessons for a full course — and the same module order editors see in the admin would be lost in Kinescope, which is the structure the owner asked to see. The extra level costs one folder per module. Positions are not part of the names: a reorder would rename folders for no gain, and the lesson title already identifies the lesson.
 

@@ -12,9 +12,9 @@ import {
   askAll,
   askTarget,
   idpOriginOf,
-  readLinks,
+  readSource,
   reportLinks,
-  sourceFailure,
+  secondLook,
   type Asker,
 } from "../lib/link-check.js";
 import { linkSources, type LinkSource } from "../lib/link-sources.js";
@@ -73,20 +73,16 @@ async function walkLinks(
     visitor === "guest" ||
     target.host !== host.id ||
     new URL(target.url).pathname === host.loginPath;
-  const read = async () => {
-    const seen = await readLinks(page, url, origins);
-    const failure = sourceFailure(seen, source.status, {
+  const read = () =>
+    readSource(page, url, source.status, {
       signInFormAllowed: signInFormAllowed({ host: host.id, url }),
-      askedUrl: url,
       origins,
     });
-    return { ...seen, failure };
-  };
 
-  const shown = await read();
-  if (shown.failure !== undefined)
+  const { page: shown, failure } = await read();
+  if (failure !== undefined)
     throw new Error(
-      `${host.id} ${source.address}, opened as a ${visitor}, is no page to read links from: ${shown.failure}`,
+      `${host.id} ${source.address}, opened as a ${visitor}, is no page to read links from: ${failure}`,
     );
 
   idpOrigin ??= await idpOriginOf(
@@ -119,7 +115,10 @@ async function walkLinks(
   const { broken, vanished, returned } = await reportLinks(
     answers,
     shown.targets,
-    { readAgain: read, askAgain: ask },
+    {
+      readAgain: async () => secondLook(shown, await read()),
+      askAgain: ask,
+    },
   );
 
   const note = (type: string, lines: readonly string[]) => {
@@ -135,6 +134,10 @@ async function walkLinks(
     "not requested",
     shown.excluded.map(({ label, reason }) => `${label} (${reason})`),
   );
+  if (shown.landed)
+    note("its links are those of another page", [
+      `it settled on ${shown.landed}`,
+    ]);
   if (!shown.quiet)
     note("not quiet", ["its links were read before the page fell silent"]);
   note(

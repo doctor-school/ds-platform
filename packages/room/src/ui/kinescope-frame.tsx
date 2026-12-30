@@ -58,12 +58,21 @@ export interface KinescopeFrameProps {
   startSec: number;
   /** The IFrame API handshake — the player in the frame connected (`create` resolved). */
   onAnswered: () => void;
-  /** `Error`, or `create` rejected (a script that never loads included). What it means is the owner's. */
+  /**
+   * Before `onAnswered`: `create` failed (a script that never loads included).
+   * After it: `Error` of a player that was up. What each means is the owner's.
+   */
   onFailed: () => void;
-  /** `Ready` with its `liveState`. */
-  onReady?: (live: KinescopeLiveState | null) => void;
-  /** `Loaded` with its `liveState`. */
-  onLoaded?: (live: KinescopeLiveState | null) => void;
+  /** `Ready` with its `liveState` and the HLS address of the media. */
+  onReady?: (
+    live: KinescopeLiveState | null,
+    masterSource: string | null,
+  ) => void;
+  /** `Loaded`, with the same. */
+  onLoaded?: (
+    live: KinescopeLiveState | null,
+    masterSource: string | null,
+  ) => void;
   /** `Playing`. */
   onPlaying?: () => void;
   /** `Pause`. */
@@ -114,8 +123,10 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
     let gone = false;
     let player: KinescopePlayer | null = null;
     loadKinescopeFactory()
-      .then((factory) =>
-        factory.create(elementId, {
+      .then((factory) => {
+        // Gone while the script was loading: there is nothing to create.
+        if (gone) return null;
+        return factory.create(elementId, {
           url: kinescopeVideoUrl(videoId),
           timeout: KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
           attemptTimeout: KINESCOPE_ATTEMPT_TIMEOUT_MS,
@@ -127,9 +138,10 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
               ? { title, drm: { auth: { token: drmAuthToken } } }
               : { title },
           ],
-        }),
-      )
+        });
+      })
       .then((created) => {
+        if (!created) return;
         if (gone) {
           void created.destroy();
           return;
@@ -137,18 +149,25 @@ export function KinescopeFrame(props: KinescopeFrameProps) {
         player = created;
         playerRef.current = created;
         onAnswered();
+        // A destroyed player may still have events on their way, and the owner
+        // would take them for its successor's.
+        const heard =
+          <A extends unknown[]>(listener: (...args: A) => void) =>
+          (...args: A) => {
+            if (!gone) listener(...args);
+          };
         listenToKinescope(created, {
-          onReady,
-          onLoaded: (live) => {
+          onReady: onReady && heard(onReady),
+          onLoaded: heard((live, masterSource) => {
             // 024 EARS-40 — a series branch resumes at its saved second.
             if (startSec > 0) void created.seekTo(Math.floor(startSec));
-            onLoaded?.(live);
-          },
-          onPlaying,
-          onPause,
-          onClock: (sec) => clockRef.current(sec),
-          onMedia: (media) => mediaRef.current?.(media),
-          onError: onFailed,
+            onLoaded?.(live, masterSource);
+          }),
+          onPlaying: onPlaying && heard(onPlaying),
+          onPause: onPause && heard(onPause),
+          onClock: heard((sec) => clockRef.current(sec)),
+          onMedia: heard((media) => mediaRef.current?.(media)),
+          onError: heard(onFailed),
         });
       })
       .catch(() => {

@@ -207,6 +207,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(configured.stream).toEqual({
         provider: "rutube",
         embedRef: "retired-stream-probe",
+        viewerToken: null,
       });
 
       await pool.query(

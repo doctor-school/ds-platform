@@ -132,6 +132,11 @@ export interface RoomCopyStrings {
   playerSuspectedBody: string;
   playerRestart: string;
   programNow: string;
+  /** The player region before the scheduled start, with no picture yet (EARS-23). */
+  waitingBeforeTitle: string;
+  /** The same after it, and when the signal was lost for long (EARS-23). */
+  waitingSignalTitle: string;
+  waitingSignalBody: string;
   // 006 EARS-7 — the ENDED phase an already-open room degrades into once a gated
   // request is refused with the event no longer `live`. `endedBadge` is reused by
   // both the header pill and the mobile slim-bar eyebrow (one wording, one key).
@@ -183,6 +188,8 @@ export interface RoomCopy extends RoomCopyStrings {
   startsAtShort: (time: string) => string;
   /** The «О эфире» text before the scheduled start, in place of `programNow` (EARS-10). */
   programBefore: (time: string) => string;
+  /** The text under `waitingBeforeTitle` (EARS-23). */
+  waitingBeforeBody: (time: string) => string;
   /** «Ваш профиль: <name>» — the host renders it inside `userCluster`. */
   avatarLabel: (name: string) => string;
   /** «N новых сообщений» — the collapsed-chat unread tally. */
@@ -227,6 +234,9 @@ export const ROOM_COPY_KEYS = [
   "playerSuspectedBody",
   "playerRestart",
   "programNow",
+  "waitingBeforeTitle",
+  "waitingSignalTitle",
+  "waitingSignalBody",
   "endedTitle",
   "endedBody",
   "endedBodyLink",
@@ -288,6 +298,7 @@ export const ROOM_COPY_CALLBACK_KEYS = [
   "startsAt",
   "startsAtShort",
   "programBefore",
+  "waitingBeforeBody",
   "avatarLabel",
   "chatUnread",
   "pollVoters",

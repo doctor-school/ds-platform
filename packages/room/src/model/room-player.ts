@@ -69,9 +69,8 @@ const EMBED_SRC: Record<StreamProvider, (embedRef: string) => string> = {
   },
   cdnvideo: (url) => url,
   // `kinescope` (024 EARS-52) is never a URL: the player is built through the
-  // Kinescope IFrame API with the step read's viewer token
-  // (`@ds/room/kinescope-player`), so there is no src to compose here and
-  // the live room, which never carries it, resolves it as unavailable.
+  // Kinescope IFrame API with a viewer token (`@ds/room/kinescope-player`), in a
+  // lesson and in the live room alike, so there is no src to compose here.
   kinescope: () => "",
 };
 

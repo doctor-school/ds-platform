@@ -8,9 +8,15 @@ import type {
   PresenceHeartbeatAck,
   RoomChatMessage,
   RoomConfig,
+  RoomStream,
 } from "@ds/schemas";
 import type { PollCommand } from "../event-polls/event-poll-commands.js";
 import { EventPollViewerService } from "../event-polls/event-poll-viewer.service.js";
+import { signDrmToken } from "../integrations/kinescope/drm-token.js";
+import {
+  KINESCOPE_CONFIG,
+  type KinescopeConfig,
+} from "../integrations/kinescope/kinescope.types.js";
 import {
   RegistrationService,
   UnknownSubjectError,
@@ -109,6 +115,8 @@ export class RoomService {
     private readonly heartbeatIntervalSeconds: number,
     @Inject(EventPollViewerService)
     private readonly polls: EventPollViewerService,
+    @Inject(KINESCOPE_CONFIG)
+    private readonly kinescope: KinescopeConfig | null,
   ) {}
 
   /**
@@ -194,8 +202,26 @@ export class RoomService {
       // an integer, never per-doctor identity or the roster) — `null` when the
       // event hides it from this caller (EARS-19).
       presenceCount: presenceVisibleTo(event, staff) ? presenceCount : null,
-      stream: resolveRoomStream(event.streamConfig),
+      stream: this.roomStream(event),
       chat: userId ? this.chat.credential(userId, event.id, staff) : null,
+    };
+  }
+
+  /** The stream of an admitted caller; signed only after {@link admit} (EARS-20). */
+  private roomStream(event: EventForRoom): RoomStream | null {
+    const stream = resolveRoomStream(event.streamConfig);
+    if (!stream) return null;
+    const key = this.kinescope?.drmJwtKey;
+    if (stream.provider !== "kinescope" || !this.kinescope || !key) {
+      return { ...stream, viewerToken: null };
+    }
+    const expiresInSec = this.kinescope.liveDrmTokenTtlSec;
+    return {
+      ...stream,
+      viewerToken: {
+        value: signDrmToken(key, stream.embedRef, expiresInSec),
+        expiresInSec,
+      },
     };
   }
 

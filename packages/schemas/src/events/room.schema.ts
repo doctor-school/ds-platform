@@ -51,6 +51,26 @@ export const RoomChatCredentialSchema = z.object({
 export type RoomChatCredential = z.infer<typeof RoomChatCredentialSchema>;
 
 /**
+ * 006 EARS-20, EARS-22 — the viewer token of a Kinescope broadcast (ADR-0017
+ * §5). `expiresInSec` is the seconds left at the moment of the answer, never an
+ * instant: the room counts them on its own monotonic clock.
+ */
+export const RoomViewerTokenSchema = z.object({
+  value: z.string().min(1),
+  expiresInSec: z.number().int().positive(),
+});
+export type RoomViewerToken = z.infer<typeof RoomViewerTokenSchema>;
+
+/**
+ * The stream as the room reads it: the config plus the viewer token — `null` for
+ * every provider but `kinescope`, and where the environment has no signing key.
+ */
+export const RoomStreamSchema = StreamConfigSchema.extend({
+  viewerToken: RoomViewerTokenSchema.nullable(),
+});
+export type RoomStream = z.infer<typeof RoomStreamSchema>;
+
+/**
  * `RoomConfig` — the server-issued `RoomAccess` grant payload (design §2, §7).
  * Served by `GET /v1/events/:idOrSlug/room` **only** to a caller the server-side
  * gate admits — authenticated AND registered for the event (005 `EventRoster`)
@@ -68,7 +88,7 @@ export type RoomChatCredential = z.infer<typeof RoomChatCredentialSchema>;
  * `stream` (EARS-2) is the embed player's source, resolved from the event's
  * 007-authored stream config: the **explicit provider enum** (`rutube | youtube`)
  * + the provider-scoped `embedRef`, reusing the {@link StreamConfigSchema} SSOT
- * (never redefined here). The room switches the player on `provider` and NEVER
+ * (never redefined here), and the viewer token of {@link RoomStreamSchema}. The room switches the player on `provider` and NEVER
  * sniffs the URL (the legacy mistake, requirements Constraints). It is
  * **nullable**: a gated caller for a `live` event whose stream config is absent
  * or carries an unknown provider still receives a valid grant (the gate passed)
@@ -116,7 +136,7 @@ export const RoomConfigSchema = z.object({
    * the room renders no count, no «0» and no slot.
    */
   presenceCount: z.number().int().nonnegative().nullable(),
-  stream: StreamConfigSchema.nullable(),
+  stream: RoomStreamSchema.nullable(),
   chat: RoomChatCredentialSchema.nullable(),
 });
 export type RoomConfig = z.infer<typeof RoomConfigSchema>;

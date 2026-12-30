@@ -527,12 +527,36 @@ export async function expectPollStateInEveryRender(
   place: Locator = room.block,
 ): Promise<void> {
   const { page } = room;
+  await expectEveryRender(page, {
+    reach: async () => {
+      if (place === room.block && !(await place.isVisible()))
+        await room.tab("Опрос").click();
+      for (const text of shows) await expect(place).toContainText(text);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    },
+    player: "room-player-rutube",
+    shot,
+  });
+}
+
+/** The room as it stands fits and passes axe at 1280 and 390 in both themes. */
+export async function expectEveryRender(
+  page: Page,
+  {
+    reach,
+    player,
+    shot,
+  }: {
+    /** What must be on the screen at every width. */
+    reach: () => Promise<void>;
+    /** The test id of the provider's frame: its inside is not ours. */
+    player: string;
+    shot?: ((render: string) => string) | undefined;
+  },
+): Promise<void> {
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    if (place === room.block && !(await place.isVisible()))
-      await room.tab("Опрос").click();
-    for (const text of shows) await expect(place).toContainText(text);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await reach();
     for (const theme of ["light", "dark"]) {
       const render = `${width}, ${theme}`;
       await page.evaluate(
@@ -551,7 +575,7 @@ export async function expectPollStateInEveryRender(
       const { violations } = await new AxeBuilder({ page })
         .options({ rules: MAIN_LANDMARK_RULES })
         .withTags(WCAG_TAGS)
-        .exclude('[data-testid="room-player-rutube"]')
+        .exclude(`[data-testid="${player}"]`)
         .analyze();
       expect(
         violations.map(({ id, nodes }) => ({

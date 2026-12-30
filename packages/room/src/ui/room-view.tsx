@@ -1,18 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Badge } from "@ds/design-system/badge";
 import { Link as DsLink } from "@ds/design-system/link";
 import { WebinarRoomLayout } from "@ds/design-system/webinar-room";
-import type { RoomConfig } from "@ds/schemas";
+import type { RoomConfig, RoomStream } from "@ds/schemas";
 import { resolveEmbed } from "../model/room-player";
+import { useKinescopePlayer } from "../client/use-kinescope-player";
 import { usePlayerFailureState } from "../client/use-player-failure-state";
-import { ROOM_STATUS_PROBE_WAIT_MS } from "../model/room-player-state";
+import { useRoomStatusHold } from "../client/use-room-status-hold";
+import {
+  useRoomStream,
+  type StreamForNewPlayer,
+} from "../client/use-room-stream";
+import type { RoomStatusProbeAnswer } from "../model/room-player-state";
 import { roomPollSlot, type RoomPollTexts } from "../model/room-poll";
 import type { BrowserRoomApi } from "../client/room-api";
-import type { RoomStatusProbeAnswer } from "./presence-heartbeat";
 import type { RoomCopy, RoomCopyStrings } from "../copy/room-copy";
 import type { RoomContext, RoomLinkComponent } from "../types";
+import {
+  KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
+  KinescopeFrame,
+  type KinescopePlayer,
+} from "./kinescope-frame";
 import { RoomChat, type RoomChatCopy } from "./room-chat";
 import { PlainAnchor } from "./room-header-bar";
 import { RoomPoll, RoomPollLateLine } from "./room-poll";
@@ -70,6 +87,10 @@ export type RoomViewCopy = Pick<
   | "playerSuspectedBody"
   | "playerRestart"
   | "programNow"
+  // 006 EARS-23 — the room waits for the studio's signal.
+  | "waitingBeforeTitle"
+  | "waitingSignalTitle"
+  | "waitingSignalBody"
   // 006 EARS-7 — the ENDED phase: the end card that REPLACES the player region and
   // the eyebrow/pill wording that replaces «Идёт эфир».
   | "endedTitle"
@@ -77,7 +98,7 @@ export type RoomViewCopy = Pick<
   | "endedBodyLink"
   | "endedBadge"
 > &
-  Pick<RoomCopy, "programBefore"> &
+  Pick<RoomCopy, "programBefore" | "waitingBeforeBody"> &
   RoomPollTexts &
   RoomChatCopy & {
     /** «N новых сообщений» — the collapsed-chat unread tally (EARS-3). */
@@ -99,6 +120,10 @@ type PlayerCopy = Pick<
   | "playerRetrying"
   | "playerSuspectedBody"
   | "playerRestart"
+  | "waitingBeforeTitle"
+  | "waitingBeforeBody"
+  | "waitingSignalTitle"
+  | "waitingSignalBody"
   | "endedTitle"
   | "endedBody"
   | "endedBodyLink"
@@ -251,14 +276,172 @@ function EndedBody({
   );
 }
 
+function LiveBadge({ label }: { label: string }) {
+  return (
+    <Badge variant="live" className="absolute left-4 top-4 z-10">
+      {label}
+    </Badge>
+  );
+}
+
+/**
+ * 006 EARS-23 — the waiting state: the room has no picture and will show it by
+ * itself, so the plate has no control. It is a live region that stays in the
+ * document, or a change of its text would not be announced.
+ */
+function WaitingPlate({
+  shown,
+  copy,
+  pendingStart,
+  brandMark,
+}: {
+  shown: boolean;
+  copy: PlayerCopy;
+  pendingStart: string | undefined;
+  brandMark: ReactNode;
+}) {
+  return (
+    <div role="status">
+      {shown ? (
+        <div
+          data-testid="room-player-waiting"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 p-4 text-center layout:gap-2.5 layout:p-6"
+        >
+          {brandMark ? (
+            <div
+              aria-hidden="true"
+              className="mb-1.5 hidden size-16 opacity-14 layout:block"
+            >
+              {brandMark}
+            </div>
+          ) : null}
+          <p className="text-sm font-extrabold text-white layout:text-lead layout:tracking-title">
+            {pendingStart === undefined
+              ? copy.waitingSignalTitle
+              : copy.waitingBeforeTitle}
+          </p>
+          <p className="max-w-70 text-xs leading-normal text-balance text-white/60 layout:max-w-85 layout:text-caption layout:leading-prose">
+            {pendingStart === undefined
+              ? copy.waitingSignalBody
+              : copy.waitingBeforeBody(pendingStart)}
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const NO_CLOCK = { current: () => {} };
+
+/** 006 EARS-20, EARS-22…EARS-24 — the shared Kinescope player in the room, and its states. */
+function KinescopeRoomPlayer({
+  stream,
+  streamForNewPlayer,
+  copy,
+  brandMark,
+  pendingStart,
+  probeRoomClosed,
+}: {
+  stream: RoomStream;
+  streamForNewPlayer?:
+    | ((fresh?: boolean) => Promise<StreamForNewPlayer>)
+    | undefined;
+  copy: PlayerCopy;
+  brandMark: ReactNode;
+  pendingStart: string | undefined;
+  probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
+}) {
+  const granted = useCallback(() => Promise.resolve(stream), [stream]);
+  const { state, source, heardSource, dispatch, restart } = useKinescopePlayer({
+    streamForNewPlayer: streamForNewPlayer ?? granted,
+    createBudgetMs: KINESCOPE_PLAYER_LOAD_TIMEOUT_MS,
+  });
+  const { status, player, lostPicture } = state;
+  const waiting = status === "waiting";
+  const failure = status === "retrying" || status === "failed" ? status : null;
+  const held = useRoomStatusHold({
+    episode: failure ? "failure" : waiting && lostPicture ? "waiting" : null,
+    status,
+    ended: false,
+    probeRoomClosed,
+  });
+  const plate = waiting && !held;
+  const playerRef = useRef<KinescopePlayer | null>(null);
+  const mediaRef = useMemo(
+    () => ({
+      current: ({ ended }: { ended: boolean }) => {
+        if (ended) dispatch({ type: "ended", player });
+      },
+    }),
+    [dispatch, player],
+  );
+  return (
+    <>
+      {pendingStart === undefined && !waiting ? (
+        <LiveBadge label={copy.liveBadge} />
+      ) : null}
+      {/* Transparent, not `visibility: hidden`: a browser may refuse to start a
+          player it counts as not visible. */}
+      <div
+        inert={plate}
+        className={`absolute inset-0 ${plate ? "opacity-0" : ""}`}
+      >
+        {source ? (
+          <KinescopeFrame
+            key={player}
+            testId="room-player-kinescope"
+            attempt={player}
+            videoId={source.embedRef}
+            title={copy.playerTitle}
+            drmAuthToken={source.viewerToken?.value ?? null}
+            autoplay
+            startSec={0}
+            onAnswered={() => dispatch({ type: "answered", player })}
+            onFailed={() => dispatch({ type: "failed", player })}
+            onReady={(live, masterSource) => {
+              heardSource(player, masterSource);
+              dispatch({ type: "ready", player, live: live?.live ?? null });
+            }}
+            onLoaded={(live, masterSource) => {
+              heardSource(player, masterSource);
+              dispatch({ type: "loaded", player, live: live?.live ?? null });
+            }}
+            onPlaying={() => dispatch({ type: "playing", player })}
+            onPause={() => dispatch({ type: "pause", player })}
+            clockRef={NO_CLOCK}
+            mediaRef={mediaRef}
+            playerRef={playerRef}
+          />
+        ) : null}
+      </div>
+      <WaitingPlate
+        shown={plate}
+        copy={copy}
+        pendingStart={pendingStart}
+        brandMark={brandMark}
+      />
+      {failure && !held ? (
+        <PlayerFailureOverlay
+          status={failure}
+          failure="generic"
+          copy={copy}
+          onRestart={restart}
+        />
+      ) : null}
+    </>
+  );
+}
+
 export function PlayerFrame({
   config,
   copy,
   accountEventsHref,
   linkComponent,
-  started = true,
+  brandMark,
+  pendingStart,
   ended = false,
   probeRoomClosed,
+  streamForNewPlayer,
 }: {
   config: RoomConfig;
   copy: PlayerCopy;
@@ -266,22 +449,24 @@ export function PlayerFrame({
   accountEventsHref: string;
   /** D7 — the host's link component; defaults to a plain anchor. */
   linkComponent?: RoomLinkComponent | undefined;
-  /** 006 EARS-10 — the scheduled start has passed; before it the frame claims nothing. */
-  started?: boolean;
+  /** The host's logo mark on the waiting plate. */
+  brandMark?: ReactNode;
+  /** 006 EARS-10 — the formatted start while it is ahead; until then the frame claims nothing. */
+  pendingStart?: string | undefined;
   /** 006 EARS-7 — the broadcast is over (server-proven); render the end card. */
   ended?: boolean;
   /**
-   * 006 EARS-7 (#1974) — the room's status probe, awaited each time the player
-   * enters a failure state (`failed` / `retrying`) and on a visible resume while
-   * failed. A closed event stops the stream, so a failure may be the close itself:
-   * the failure UI is HELD until the probe answers (bounded by
-   * `ROOM_STATUS_PROBE_WAIT_MS`). `closed` (the shell flips `ended`) keeps it
-   * held into the end card; `not-closed` releases it. While the tab is hidden the
-   * status cannot be asked (`unknown`): the failure stays held with no bounded
-   * wait running, and the visible resume beat is the probe.
+   * 006 EARS-7 (#1974) — the room's status probe ({@link useRoomStatusHold}).
    * Absent, the failure UI renders at once (no room to ask).
    */
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
+  /**
+   * 006 EARS-22 — the stream each new Kinescope player is created with
+   * ({@link useRoomStream}). Absent, the one of `config`.
+   */
+  streamForNewPlayer?:
+    | ((fresh?: boolean) => Promise<StreamForNewPlayer>)
+    | undefined;
 }) {
   const embed = resolveEmbed(config.stream);
   // 006 EARS-18 — the runtime player-failure state machine. Hooks run unconditionally
@@ -291,63 +476,18 @@ export function PlayerFrame({
   // banner or a restart control there — an invariant locked by a test in
   // room-view.test.tsx ("the EARS-2 unavailable branch never shows a player-failure
   // state").
-  const provider = embed.kind === "unavailable" ? "cdnvideo" : embed.kind;
+  // A Kinescope player has a machine of its own (EARS-24), so this one rests too.
+  const provider =
+    embed.kind === "unavailable" || embed.kind === "kinescope"
+      ? "cdnvideo"
+      : embed.kind;
   const { status, grade, failure, embedKey, restart } = usePlayerFailureState(provider);
-  // 006 EARS-7 (#1974) — the failure-overlay hold. Derived during render (never
-  // set from an effect) so the FIRST frame of a failure is already held: the
-  // overlay cannot flash for one probe round trip before the end card.
-  const probeRef = useRef(probeRoomClosed);
-  useEffect(() => {
-    probeRef.current = probeRoomClosed;
-  }, [probeRoomClosed]);
-  const holdsForProbe = probeRoomClosed !== undefined;
-  const inFailure = status === "failed" || status === "retrying";
-  // `true` once this failure episode's probe answered `not-closed` (or its bounded
-  // wait lapsed on a visible tab); reset when the episode ends and on a visible
-  // resume. A hidden tab never releases it: there is nobody to show the overlay
-  // to and no beat to ask with, so the resume beat decides.
-
-  const [probeReleased, setProbeReleased] = useState(false);
-  const [resumes, setResumes] = useState(0);
-  useEffect(() => {
-    if (!holdsForProbe) return;
-    // The tab-return path: a visible resume re-asks before showing a stale failure.
-    const onVisibilityChange = (): void => {
-      if (document.hidden) return;
-      setProbeReleased(false);
-      setResumes((n) => n + 1);
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [holdsForProbe]);
-  useEffect(() => {
-    if (ended) return;
-    if (!inFailure) {
-      setProbeReleased(false);
-      return;
-    }
-    const probe = probeRef.current;
-    if (!probe) return;
-    // Hidden: nothing can be asked (EARS-4) — stay held until the visible resume
-    // re-runs this effect, and run no bounded wait that would release it unseen.
-    if (document.hidden) return;
-    let cancelled = false;
-    const release = (): void => {
-      if (!cancelled && !document.hidden) setProbeReleased(true);
-    };
-    const timer = setTimeout(release, ROOM_STATUS_PROBE_WAIT_MS);
-    void probe().then((answer) => {
-      // `closed`: stay held — the shell's `ended` swaps in the end card.
-      // `unknown`: the tab went hidden meanwhile — stay held for the resume beat.
-      if (answer === "not-closed") release();
-      else if (answer === "unknown") clearTimeout(timer);
-    }, release);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [status, inFailure, ended, resumes]);
-  const failureHeld = holdsForProbe && inFailure && !probeReleased;
+  const failureHeld = useRoomStatusHold({
+    episode: status === "failed" || status === "retrying" ? "failure" : null,
+    status,
+    ended,
+    probeRoomClosed,
+  });
   // The `origin` param YouTube's IFrame API wants is resolved AFTER mount so the
   // first client render matches SSR (both `?enablejsapi=1`), avoiding a hydration
   // mismatch; the extra param arrives on the post-mount re-render.
@@ -414,6 +554,18 @@ export function PlayerFrame({
       </div>
     );
   }
+  if (embed.kind === "kinescope" && config.stream) {
+    return (
+      <KinescopeRoomPlayer
+        stream={config.stream}
+        streamForNewPlayer={streamForNewPlayer}
+        copy={copy}
+        brandMark={brandMark}
+        pendingStart={pendingStart}
+        probeRoomClosed={probeRoomClosed}
+      />
+    );
+  }
   // EARS-9 — an embed FRAME only: a plain provider iframe filling the region, no
   // transcode / re-host / proxy / DRM / record and no custom player chrome (the
   // provider owns its own controls inside the iframe). `src` is built by switching
@@ -430,11 +582,7 @@ export function PlayerFrame({
       : embed.src;
   return (
     <>
-      {started ? (
-        <Badge variant="live" className="absolute left-4 top-4 z-10">
-          {copy.liveBadge}
-        </Badge>
-      ) : null}
+      {pendingStart === undefined ? <LiveBadge label={copy.liveBadge} /> : null}
       <iframe
         // EARS-18.3 — the mount key: each auto-retry / «Перезапустить плеер» bumps it,
         // re-creating the embed in place (never a full page reload).
@@ -544,9 +692,12 @@ export function RoomView({
   copy,
   accountEventsHref,
   linkComponent,
+  brandMark,
   pendingStart,
   ended = false,
   probeRoomClosed,
+  onRoomClosed,
+  onAccessRefused,
 }: {
   /** The room's ONE browser transport — `createBrowserRoomApi({ slug })`. */
   api: BrowserRoomApi;
@@ -557,6 +708,8 @@ export function RoomView({
   accountEventsHref: string;
   /** D7 — the host's link component; defaults to a plain anchor. */
   linkComponent?: RoomLinkComponent | undefined;
+  /** The host's logo mark, handed to {@link PlayerFrame}. */
+  brandMark?: ReactNode;
   /**
    * 006 EARS-10 — the formatted start («19:00 МСК») while it is still ahead, absent
    * once it has passed. The shell's clock decides; the view runs no timer.
@@ -570,7 +723,17 @@ export function RoomView({
   ended?: boolean;
   /** 006 EARS-7 (#1974) — handed to {@link PlayerFrame}; the shell's room-status probe. */
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
+  /** 006 EARS-22 — a repeated read of the room was refused: the event is over … */
+  onRoomClosed: () => void;
+  /** … or this caller is admitted no more (EARS-6). */
+  onAccessRefused: () => void;
 }) {
+  const { stream, streamForNewPlayer, askRoomStatus } = useRoomStream({
+    stream: config.stream,
+    readRoom: api.readRoom,
+    onRoomClosed,
+    onAccessRefused,
+  });
   const presenceCount = usePresenceCount();
   const { poll, lateVote, serverOffsetMs, select, submit } = useRoomPoll();
   // The phase in the view's own words, ended first: the eyebrow and the «О эфире»
@@ -607,13 +770,19 @@ export function RoomView({
       }}
       player={
         <PlayerFrame
-          config={config}
+          // Another stream is another player with states of its own.
+          key={stream ? `${stream.provider}:${stream.embedRef}` : "none"}
+          config={{ ...config, stream }}
           copy={copy}
           accountEventsHref={accountEventsHref}
           linkComponent={linkComponent}
-          started={pendingStart === undefined}
+          brandMark={brandMark}
+          pendingStart={pendingStart}
           ended={ended}
-          probeRoomClosed={probeRoomClosed}
+          probeRoomClosed={
+            stream?.provider === "kinescope" ? askRoomStatus : probeRoomClosed
+          }
+          streamForNewPlayer={streamForNewPlayer}
         />
       }
       contextStrip={<ContextStrip context={context} />}
@@ -655,7 +824,13 @@ export function RoomView({
       }
       slimBar={
         <div className="flex items-center gap-2.5 border-b-2 border-border bg-card px-4 py-2.5">
-          <span className="text-2xs font-extrabold uppercase tracking-micro text-primary-action whitespace-nowrap">
+          <span
+            className={`text-2xs font-extrabold uppercase tracking-micro whitespace-nowrap ${
+              pendingStart !== undefined && !ended
+                ? "text-muted-foreground"
+                : "text-primary-action"
+            }`}
+          >
             {phase.eyebrow}
           </span>
           <span className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">

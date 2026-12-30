@@ -331,6 +331,37 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(doc.minutes).toBe(1);
     });
 
+    it("006 EARS-26: reading the room again, for a new player or to ask whether it is still open, adds no beat and no minute", async () => {
+      const { eventId, slug, cookie, userId } =
+        await liveRoomWithDoctor("doc-kinescope");
+      await pool.query(
+        "INSERT INTO stream_config (event_id, provider, embed_ref) VALUES ($1,'kinescope',$2)",
+        [eventId, randomUUID()],
+      );
+      const minutes = async () =>
+        (await derivation.deriveForEvent(eventId, 60)).doctors.find(
+          (d) => d.userId === userId,
+        )?.minutes;
+      for (let i = 0; i < 3; i++) await seedBeat(userId, eventId, at(i * 60));
+      expect(await minutes()).toBe(3);
+
+      for (let i = 0; i < 3; i++) {
+        const res = await app.inject({
+          method: "GET",
+          url: `/v1/events/${slug}/room`,
+          headers: cookieHeader(cookie),
+        });
+        expect(res.statusCode).toBe(200);
+      }
+      const { rows } = await pool.query(
+        "SELECT 1 FROM presence_beats WHERE event_id = $1",
+        [eventId],
+      );
+      expect(rows).toHaveLength(3);
+
+      expect(await minutes()).toBe(3);
+    });
+
     it("EARS-5: an event with no captured beats derives an empty per-doctor set (no phantom minutes)", async () => {
       const { eventId } = await liveRoomWithDoctor("doc-empty");
       const presence = await derivation.deriveForEvent(eventId);

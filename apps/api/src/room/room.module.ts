@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { loadEnv } from "../config/env.schema.js";
+import { KinescopeModule } from "../integrations/kinescope/kinescope.module.js";
 import { RegistrationModule } from "../registration/registration.module.js";
 import { EventPollsModule } from "../event-polls/event-polls.module.js";
 import { RoomChannelModule } from "../room-channel/room-channel.module.js";
@@ -58,6 +59,7 @@ import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
   // 024 EARS-63 (#4198): the same end writes the learning attendance facts.
   // 052 (#5026): the viewer's poll read and vote pass this module's one gate;
   // `TaxonomyModule` brings the shared `Idempotency-Key` record of the vote.
+  // 006 EARS-20 (#5233): `KinescopeModule` holds the signing key of the viewer token.
   imports: [
     RegistrationModule,
     PointsModule,
@@ -65,6 +67,7 @@ import { ROOM_HEARTBEAT_INTERVAL_SECONDS } from "./room.tokens.js";
     RoomChannelModule,
     EventPollsModule,
     TaxonomyModule,
+    KinescopeModule,
   ],
   controllers: [RoomController, RoomPollsController],
   providers: [

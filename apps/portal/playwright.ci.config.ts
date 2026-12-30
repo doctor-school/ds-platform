@@ -100,6 +100,8 @@ export default defineConfig({
     // 052 V-11: the poll in the live room, whose three server reads the session
     // double answers; the spec answers the browser's requests and the live channel.
     /[\\/]e2e[\\/]room-poll\.e2e\.spec\.ts$/,
+    // 006 EARS-23 (#5233): the same reads for a room on Kinescope.
+    /[\\/]e2e[\\/]room-kinescope\.e2e\.spec\.ts$/,
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

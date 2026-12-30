@@ -31,7 +31,33 @@ const EVENT = {
   speakers: [{ name: "Гущин Пётр" }],
 };
 
+/**
+ * 006 EARS-22, EARS-23 — rooms on Kinescope: after the scheduled start, before it,
+ * and with a token too short for a second player, so that the room reads its grant
+ * again by a request the spec answers (`packages/e2e/lib/kinescope-room.ts`).
+ */
+const kinescopeRoom = (slug, startsAt, expiresInSec) => ({
+  [`/v1/events/${slug}/room`]: {
+    ...CONFIG,
+    stream: {
+      provider: "kinescope",
+      embedRef: "double-kinescope-event",
+      viewerToken: { value: "double-viewer-token", expiresInSec },
+    },
+    chat: null,
+  },
+  [`/v1/public/events/${slug}`]: { ...EVENT, slug, startsAt },
+  [`/v1/storefront/doctor/events/${slug}`]: { ...EVENT, slug, startsAt },
+});
+
 const ANSWERS = {
+  ...kinescopeRoom("double-kinescope-room", LIVE_AT, 43_200),
+  ...kinescopeRoom("double-kinescope-short-token", LIVE_AT, 60),
+  ...kinescopeRoom(
+    "double-kinescope-before",
+    new Date(Date.now() + 24 * 3_600_000).toISOString(),
+    43_200,
+  ),
   [`/v1/events/${SLUG}/room`]: CONFIG,
   [`/v1/public/events/${SLUG}`]: EVENT,
   [`/v1/storefront/doctor/events/${SLUG}`]: EVENT,

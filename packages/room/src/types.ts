@@ -74,6 +74,8 @@ export interface RoomShellProps extends RoomShellServerProps {
   startTime: string;
   /** Default: a plain `<a>`; both hosts pass `next/link` (D7). */
   linkComponent?: RoomLinkComponent;
+  /** The host's logo mark, drawn faintly on the waiting plate (EARS-23). */
+  brandMark?: ReactNode;
   /** The one chrome slot — the host's theme toggle + profile chip (D17a). */
   userCluster?: ReactNode;
 }

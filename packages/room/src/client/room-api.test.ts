@@ -76,6 +76,26 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
     expect(init.headers).toMatchObject({ "content-type": "application/json" });
   });
 
+  it("006 EARS-22: the room is read again by GET /v1/events/:slug/room, never as a heartbeat", async () => {
+    const fetchImpl = fetchDouble(200, GRANT);
+    expect(await api(fetchImpl).readRoom()).toEqual(GRANT);
+    const [url, init] = callAt(fetchImpl, 0);
+    expect(url).toBe("/v1/events/seed-005-live/room");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.credentials).toBe("include");
+    expect(init.cache).toBe("no-store");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-22: a refused read of the room carries the state the server named", async () => {
+    const fetchImpl = fetchDouble(409, { state: "ended" });
+    const refused = await api(fetchImpl)
+      .readRoom()
+      .catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(RoomApiError);
+    expect(provesRoomClosed(refused)).toBe(true);
+  });
+
   it("006 EARS-4: a heartbeat goes to POST /v1/events/:slug/heartbeat", async () => {
     const fetchImpl = fetchDouble(200, { presenceCount: 4 });
     await expect(api(fetchImpl).sendHeartbeat()).resolves.toEqual({ presenceCount: 4 });

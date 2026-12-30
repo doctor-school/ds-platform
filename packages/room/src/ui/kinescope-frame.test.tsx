@@ -111,4 +111,27 @@ describe("006 EARS-20 — the Kinescope player both owners mount", () => {
     expect(player.destroy).toHaveBeenCalledTimes(1);
     expect(playerRef.current).toBeNull();
   });
+
+  it("006 EARS-23: a player already taken off the screen says nothing more to its owner", async () => {
+    const { emit } = installKinescope();
+    const heard = vi.fn();
+    const { unmount } = await mount({
+      onReady: heard,
+      onLoaded: heard,
+      onPlaying: heard,
+      onPause: heard,
+      onFailed: heard,
+      clockRef: { current: heard },
+      mediaRef: { current: heard },
+    });
+    unmount();
+    emit("ready", { liveState: { live: false } });
+    emit("loaded", { liveState: { live: true } });
+    emit("playing");
+    emit("pause");
+    emit("timeupdate", { currentTime: 3 });
+    emit("ended");
+    emit("error", { error: "ERR-DRM-LICENSE" });
+    expect(heard).not.toHaveBeenCalled();
+  });
 });

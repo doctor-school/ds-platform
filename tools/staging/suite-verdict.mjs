@@ -2,13 +2,18 @@
 /**
  * The one verdict of a stage suite that ran in parts (#5178).
  *
- *   PART_<NAME>=<job result> REPORT_<NAME>=<job output> [REFUSED_<NAME>=<reason>] …
+ *   PART_<NAME>=<job result> REPORT_<NAME>=<job output> [REFUSED_<NAME>=<reason>]
+ *     [UNREACHABLE_<NAME>=true] [PART_<NAME>_AGAIN=… REPORT_<NAME>_AGAIN=… …] …
  *   node tools/staging/suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>] [--project <name>]
  *
  * Green only when EVERY part of `suite-parts.mjs` ran, on one commit, and passed. A part
  * that is missing, cancelled, out of time or without a report makes the whole red and is
  * named. The key journeys (§6.7) are judged over the reports of all parts together, so a
  * citation of another part never reads as missing.
+ *
+ * A part whose machine got no answer from the stage before its first test ended green and
+ * empty, and its `-again` job ran it on another machine (#5284): that job alone is then
+ * read. `UNREACHABLE_<NAME>` never counts as a pass.
  *
  * A test that passed on its second try (§6.5) is a passed one, and named.
  *
@@ -35,10 +40,12 @@ import {
 import { decodePartResult, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
 
 const NOT_RUN = "not run";
+const UNREACHABLE = "stage unreachable from 2 machines";
 
 /** Why a part gives no verdict, or null when it gave one. */
-function partProblem({ result, data, refused }, sha) {
+function partProblem({ result, data, refused, unreachable }, sha) {
   if (refused) return refused;
+  if (unreachable) return UNREACHABLE;
   if (result === undefined || result === "" || result === "skipped") return NOT_RUN;
   if (result === "cancelled") return "cancelled";
   if (data?.refusal) return "refused";
@@ -56,7 +63,7 @@ function notRunDescription(problems) {
 }
 
 /**
- * @param {{ parts: Record<string, { result?: string, data?: object, refused?: string }>,
+ * @param {{ parts: Record<string, { result?: string, data?: object, refused?: string, unreachable?: boolean }>,
  *   citations?: object[], sha?: string, grep?: string,
  *   project?: string }} input
  *   `sha`: the commit every part must have run on; `citations` only for the release check.
@@ -151,23 +158,26 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
     }),
     tally: ran.length > 0 ? compactTally(tally) : undefined,
     unstable: verdict.unstable,
+    unreachable: problems.some(({ why }) => why === UNREACHABLE),
     journeyFailures,
   };
 }
 
 /** The parts as the workflow hands them over; one variable per part and kind. */
 export function partsFromEnv(env) {
+  const job = (key) => ({
+    result: env[`PART_${key}`],
+    data: decodePartResult(env[`REPORT_${key}`]),
+    refused: env[`REFUSED_${key}`] || undefined,
+    unreachable: env[`UNREACHABLE_${key}`] === "true",
+  });
   return Object.fromEntries(
     PART_NAMES.map((name) => {
-      const key = name.toUpperCase();
-      return [
-        name,
-        {
-          result: env[`PART_${key}`],
-          data: decodePartResult(env[`REPORT_${key}`]),
-          refused: env[`REFUSED_${key}`] || undefined,
-        },
-      ];
+      const first = job(name.toUpperCase());
+      // The condition of the `-again` job in stage.yml.
+      const again = first.result === "success" && first.unreachable;
+      // A first job that ended otherwise is judged by its end: no second machine tried.
+      return [name, again ? job(`${name.toUpperCase()}_AGAIN`) : { ...first, unreachable: false }];
     }),
   );
 }

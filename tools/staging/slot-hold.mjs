@@ -158,7 +158,9 @@ const STAGE_PART = "stage / ";
  * When the live stage part of a Main candidate run started (ms), or `null` when the part
  * has not begun or is over. Between the converge and the suite no job of it runs and the
  * slot is still held, so it ends with the LAST part of its suite, or with a converge that
- * did not succeed. The start is its newest job's: a re-run lists the converge of an earlier
+ * did not succeed. A first job that ended green may have found no path to the box: then
+ * its `-again` job does the work (#5284), and GitHub lists that one as skipped otherwise.
+ * The start is its newest job's: a re-run lists the converge of an earlier
  * attempt, and the run itself may have waited for hours. An unreadable one falls back to
  * the run's creation.
  */
@@ -168,8 +170,12 @@ function stagePartStart(run) {
   const job = (name) => part.find((j) => j.name === `${STAGE_PART}${name}`);
   const suites = PART_NAMES.map((name) => job(`suite-${name}`));
   const converge = job("converge");
+  const ended = (suite, n) =>
+    suite?.status === "completed" &&
+    (suite.conclusion !== "success" ||
+      job(`suite-${PART_NAMES[n]}-again`)?.status === "completed");
   const over = suites.some(Boolean)
-    ? suites.every((suite) => suite?.status === "completed")
+    ? suites.every(ended)
     : converge?.status === "completed" && converge.conclusion !== "success";
   if (over) return null;
   const starts = part.map((j) => Date.parse(j.startedAt)).filter((t) => !Number.isNaN(t));

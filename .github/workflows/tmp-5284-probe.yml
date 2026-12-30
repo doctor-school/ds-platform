@@ -1,0 +1,95 @@
+name: tmp 5284 probe
+# Temporary (#5284): how GitHub evaluates skipped `needs`, and where a step reads its region. Contacts no box; removed before the PR.
+on: { push: { branches: [ci/5284-unreachable-machine] } }
+permissions: { contents: read }
+jobs:
+  converge: &c
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      {
+        unreachable: "${{ steps.s.outputs.unreachable }}",
+        start-by: "${{ steps.s.outputs.start-by }}",
+      }
+    steps:
+      - &m
+        name: region
+        run: |
+          for f in $(sudo find / -xdev -name .setup_info 2>/dev/null); do ls -l "$f"; cat "$f"; echo; done
+          readlink -f "/proc/$PPID/exe" || true
+          echo "job=$GITHUB_JOB ws=$RUNNER_WORKSPACE id=$(cat /etc/machine-id) name=$RUNNER_NAME"
+          env | grep -iE "region|cloud|runner_" | grep -vi token || true
+      - id: s
+        run: echo "unreachable=true" >> "$GITHUB_OUTPUT"
+  converge-again:
+    needs: converge
+    if: needs.converge.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { start-by: "${{ steps.s.outputs.start-by }}" }
+    steps:
+      - *m
+      - id: s
+        run: echo "start-by=5" >> "$GITHUB_OUTPUT"
+  part-ok: &p
+    needs: [converge, converge-again]
+    if: ${{ !cancelled() && (needs.converge.result == 'success' && needs.converge.outputs.start-by != '' || needs.converge-again.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: { unreachable: "${{ steps.s.outputs.unreachable }}" }
+    env: &e { X: "1" }
+    steps: &ps
+      - *m
+      - id: s
+        run: |
+          [[ "$GITHUB_JOB" != part-lost ]] || echo "unreachable=true" >> "$GITHUB_OUTPUT"
+          echo "x=$X by=${{ needs.converge.outputs.start-by || needs.converge-again.outputs.start-by }}"
+  part-lost: *p
+  part-ok-again:
+    needs: [converge, converge-again, part-ok]
+    if: ${{ !cancelled() && needs.part-ok.result == 'success' && needs.part-ok.outputs.unreachable == 'true' }}
+    runs-on: ubuntu-24.04
+    steps: *ps
+  part-lost-again:
+    needs: [converge, converge-again, part-lost]
+    if: ${{ !cancelled() && needs.part-lost.result == 'success' && needs.part-lost.outputs.unreachable == 'true' }}
+    runs-on: ubuntu-24.04
+    env: *e
+    steps: *ps
+  healthy:
+    runs-on: ubuntu-latest
+    outputs: { start-by: "${{ steps.s.outputs.start-by }}" }
+    steps: [{ id: s, run: 'echo "start-by=5" >> "$GITHUB_OUTPUT"' }]
+  healthy-again:
+    needs: healthy
+    if: needs.healthy.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    steps: [{ run: exit 1 }]
+  healthy-part:
+    needs: [healthy, healthy-again]
+    if: ${{ !cancelled() && (needs.healthy.result == 'success' && needs.healthy.outputs.start-by != '' || needs.healthy-again.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps: [{ run: "true" }]
+  implicit-success:
+    needs: [healthy, healthy-again]
+    if: needs.healthy.result == 'success'
+    runs-on: ubuntu-latest
+    steps: [{ run: "echo a skipped need did not stop me" }]
+  verdict:
+    needs:
+      [
+        converge,
+        converge-again,
+        part-ok,
+        part-ok-again,
+        part-lost,
+        part-lost-again,
+        healthy-again,
+        healthy-part,
+        implicit-success,
+      ]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: { N: "${{ toJSON(needs) }}" }
+        run: echo "$N" | jq -c 'map_values([.result,.outputs])'

@@ -16,10 +16,10 @@ export interface CancelledNotice {
   /** The plate's mark — «Отменено». */
   stateLabel: string;
   /**
-   * The plate sub-line's words before the date — «было назначено на» on
-   * desktop, «было на» on mobile.
+   * The plate sub-line's words before the date — «было назначено» on desktop,
+   * «было» on mobile — and the preposition that stays with the date.
    */
-  scheduled: { desktop: string; mobile: string };
+  scheduled: { desktop: string; mobile: string; on: string };
   /** «Событие отменено». */
   title: string;
   /** The sentence's words around its start: «Оно не состоится … . Всем, …». */

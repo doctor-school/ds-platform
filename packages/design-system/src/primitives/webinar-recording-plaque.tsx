@@ -19,7 +19,7 @@ import { cn } from "../lib/utils";
  *
  *   • time plate  the tinted left column: the micro LABEL («Запись») and, when
  *                 the operator committed to a readiness day, the formatted value
- *                 («до 18 июля»). The value steps DOWN one type size from the
+ *                 («до 18 июля 2026»). The value steps DOWN one type size from the
  *                 status card's clock («16:29»): a readiness day is a multi-word
  *                 RU string whose longest month («сентября») overflows the 196px
  *                 plate at the clock size — verified on the live stand.
@@ -44,7 +44,7 @@ export interface WebinarRecordingPlaqueProps extends Omit<
   /** The time-plate micro label — «Запись» (from the catalog). */
   timeLabel: string;
   /**
-   * The formatted readiness day — «до 18 июля» — or `null`/omitted when the
+   * The formatted readiness day — «до 18 июля 2026» — or `null`/omitted when the
    * operator committed to no day. Omitted renders NO value line at all
    * (hide-until-content), never a placeholder dash or an invented estimate.
    */

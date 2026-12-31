@@ -27,7 +27,7 @@ export function EventCancelledCard({
   timeLabel: ReactNode;
   /** The sub-line's date — the same island. */
   dateLabel: ReactNode;
-  /** The sentence's start, «28 августа в 19:00 МСК» — the same island. */
+  /** The sentence's start, «28 августа 2026 в 19:00 МСК» — the same island. */
   startLabel: ReactNode;
   /** The replacement's start — the island over the replacement's own moment. */
   replacementStartLabel: ReactNode;
@@ -54,18 +54,26 @@ export function EventCancelledCard({
             >
               {timeLabel}
             </s>
+            {/* «на 28 августа 2026» is one inline block: a line too short for it
+                moves it down whole, as the canvas breaks. */}
             <span className="text-caption font-extrabold uppercase leading-snug tracking-wider text-muted-foreground">
               <span
                 data-testid="event-cancelled-scheduled-desktop"
                 className="hidden layout:inline"
               >
-                {notice.scheduled.desktop} {dateLabel}
+                {notice.scheduled.desktop}{" "}
+                <span className="inline-block">
+                  {notice.scheduled.on} {dateLabel}
+                </span>
               </span>
               <span
                 data-testid="event-cancelled-scheduled-mobile"
                 className="layout:hidden"
               >
-                {notice.scheduled.mobile} {dateLabel}
+                {notice.scheduled.mobile}{" "}
+                <span className="inline-block">
+                  {notice.scheduled.on} {dateLabel}
+                </span>
               </span>
             </span>
           </div>
@@ -110,7 +118,7 @@ export function EventCancelledCard({
                     <span className="mt-1 block break-words text-base font-bold text-foreground">
                       {notice.replacement.title}
                     </span>
-                    <span className="mt-0.5 block text-caption font-semibold text-muted-foreground">
+                    <span className="mt-0.5 block text-caption font-semibold text-balance text-muted-foreground">
                       {replacementStartLabel}
                     </span>
                   </span>

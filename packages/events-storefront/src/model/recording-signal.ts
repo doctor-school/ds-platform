@@ -96,9 +96,8 @@ export function resolveRecordingSignal(
  */
 export interface RecordingPlaque {
   /**
-   * The operator's committed readiness day, formatted for RU display («18 июля»,
-   * or «18 июля 2027» across a year boundary), or `null` when the operator
-   * committed to no day. `null` selects the honest date-free body copy — the
+   * The operator's committed readiness day, formatted for RU display
+   * («18 июля 2027»), or `null` when the operator committed to no day. `null` selects the honest date-free body copy — the
    * page never invents an estimate to fill the gap (the canvas's «≈2 дня» is
    * placeholder art, not a product promise).
    */
@@ -108,11 +107,10 @@ export interface RecordingPlaque {
 export function resolveRecordingPlaque(
   recording: RecordingProjection,
   status: CanvasStatus,
-  now: Date = new Date(),
 ): RecordingPlaque | null {
   const signal = resolveRecordingSignal(recording, status);
   if (!signal || signal.badgeKey !== "preparing") return null;
-  return { expectedByLabel: formatReadinessDay(recording.expectedBy, now) };
+  return { expectedByLabel: formatReadinessDay(recording.expectedBy) };
 }
 
 /** RU genitive month names — «18 июля», the form a date reads in running copy. */
@@ -137,17 +135,13 @@ const RU_MONTHS_GENITIVE = [
  * Parsed as calendar FIELDS, never through `new Date(value)` + a timezone: the
  * contract carries a day, not an instant, so any timezone conversion could shift
  * the operator's promise by one day for a reader east or west of the server — a
- * silently wrong promise is worse than none. The year is appended only when it
- * differs from the reading year, because «18 июля 2026» read in 2026 is noise
- * while «18 июля 2027» read in 2026 is the whole point.
+ * silently wrong promise is worse than none. The year is always stated (020 EARS-2,
+ * #5214).
  *
  * Returns `null` for a missing or unparseable value — the caller then renders
  * the date-free copy rather than a broken string.
  */
-export function formatReadinessDay(
-  expectedBy: string | null,
-  now: Date = new Date(),
-): string | null {
+export function formatReadinessDay(expectedBy: string | null): string | null {
   if (!expectedBy) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(expectedBy);
   if (!match) return null;
@@ -156,8 +150,7 @@ export function formatReadinessDay(
   const monthIndex = Number(monthRaw) - 1;
   const day = Number(dayRaw);
   if (monthIndex < 0 || monthIndex > 11 || day < 1 || day > 31) return null;
-  const label = `${day} ${RU_MONTHS_GENITIVE[monthIndex]}`;
-  return year === now.getFullYear() ? label : `${label} ${year}`;
+  return `${day} ${RU_MONTHS_GENITIVE[monthIndex]} ${year}`;
 }
 
 /**
@@ -205,7 +198,6 @@ export function resolvePlayerCard(
   status: CanvasStatus,
   isAuthenticated: boolean,
   playback: EventPlayback | null,
-  now: Date = new Date(),
 ): PlayerCard | null {
   const signal = resolveRecordingSignal(recording, status);
   if (!signal) return null;
@@ -215,7 +207,7 @@ export function resolvePlayerCard(
   if (!signal.available || signal.kindKey === null) {
     return {
       mode: "plaque",
-      expectedByLabel: formatReadinessDay(recording.expectedBy, now),
+      expectedByLabel: formatReadinessDay(recording.expectedBy),
     };
   }
   const kindKey = signal.kindKey;

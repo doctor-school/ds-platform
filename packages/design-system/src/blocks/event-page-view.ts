@@ -1,4 +1,9 @@
-import { MOSCOW_TIME_ZONE, formatEventTime, isRegistrable } from "@ds/schemas";
+import {
+  MOSCOW_TIME_ZONE,
+  PAST_BROADCAST_STATES,
+  formatEventTime,
+  isRegistrable,
+} from "@ds/schemas";
 import type {
   EventPageView,
   EventParticipationFormat,
@@ -214,10 +219,8 @@ export type EventPageMoment = Pick<
 export interface EventPageTimeParts {
   /** «19:00» */
   time: string;
-  /** «28 августа» */
+  /** «28 августа 2026» — every date of the page states its year (020 EARS-2, #5214). */
   date: string;
-  /** «28 августа 2026» — the ended meta row's date (canvas «Эфир прошёл»). */
-  dateWithYear: string;
   /** «пятница» */
   weekday: string;
   /** «МСК», «МСК+2» — the zone the time is stated in (004 EARS-12). */
@@ -236,7 +239,7 @@ export function eventPageTimeParts(
   view: EventPageMoment,
   viewerZone: string = MOSCOW_TIME_ZONE,
 ): EventPageTimeParts {
-  const { time, date, dateWithYear, weekday, zoneLabel } = formatEventTime({
+  const { time, dateWithYear, weekday, zoneLabel } = formatEventTime({
     startsAt: view.startsAt,
     participationFormat: view.format,
     venueTimeZone: view.venueTimeZone,
@@ -244,16 +247,15 @@ export function eventPageTimeParts(
   });
   return {
     time,
-    date,
     // ICU appends «г.» to a ru-RU date with a year; the canvas states none.
-    dateWithYear: dateWithYear.replace(/\s*г\.$/u, ""),
+    date: dateWithYear.replace(/\s*г\.$/u, ""),
     weekday,
     zoneLabel,
   };
 }
 
 /**
- * The hero date line — «28 августа, 19:00 (МСК) · 90 минут». One string, so the
+ * The hero date line — «28 августа 2026, 19:00 (МСК) · 90 минут». One string, so the
  * two hosts cannot disagree about the order of date, time, timezone and
  * duration for the same event (EARS-1: date + time + zone label + duration).
  */
@@ -362,29 +364,34 @@ export function eventPageChips(
 
 /**
  * The lifecycle plate the hero carries — a COMPOSITION decision, so it lives
- * here rather than in either host (EARS-18, #1764). The mapper answers WHETHER
- * a plate renders and with WHICH badge variant; only the word is host copy
+ * here rather than in either host (EARS-18, #1764). The mapper answers WHICH
+ * state the plate names and with WHICH badge variant; only the word is host copy
  * (`ru.json` on the academy, the page `COPY` on doctor.school), which is the
  * one declared copy-defaults divergence.
  *
- * `in_archive` is a legacy эфир whose only public signal IS its recording and
- * which has no lifecycle word of its own (014-design §3.1), so it gets no
- * plate. A host may render its own 014 recording badge BESIDE this one; it may
- * not decide the lifecycle plate itself.
+ * An `in_archive` legacy эфир is shown exactly as an `ended` one (014 EARS-26),
+ * so it carries that state's plate and needs no word of its own. A host may
+ * render its own 014 recording badge BESIDE this one; it may not decide the
+ * lifecycle plate itself.
  */
 export interface EventLifecyclePlate {
   state: Exclude<EventPageView["state"], "in_archive">;
   variant: "live" | "label";
 }
 
-export function eventLifecyclePlate(
-  view: EventPageView,
-): EventLifecyclePlate | null {
-  if (view.state === "in_archive") return null;
+export function eventLifecyclePlate(view: EventPageView): EventLifecyclePlate {
   return {
-    state: view.state,
+    state: view.state === "in_archive" ? "ended" : view.state,
     variant: view.state === "live" ? "live" : "label",
   };
+}
+
+/**
+ * The broadcast is over: `ended`, or `in_archive` of a legacy event, which reads
+ * as an ended one on every public surface (014 EARS-26).
+ */
+function isPast(view: EventPageView): boolean {
+  return (PAST_BROADCAST_STATES as readonly string[]).includes(view.state);
 }
 
 const RU_PLURAL = new Intl.PluralRules("ru-RU");
@@ -473,11 +480,11 @@ export function eventSignupCardProps(
   // (`view.nmo`, #1766) and is ABSENT when the event credits nothing: «нет» or
   // a greyed placeholder would be a claim the page has no business making.
   //
-  // An ENDED event offers no participation, so it states no participation
+  // A finished event offers no participation, so it states no participation
   // cost at all: canvas `phase: прошло` carries no «Участие» row (020 EARS-19,
   // #2072 comment 6217460822).
   const conditions: EventSignupCondition[] = [
-    ...(view.state === "ended" || view.pulCost === 0
+    ...(isPast(view) || view.pulCost === 0
       ? []
       : [
           {
@@ -695,14 +702,14 @@ export function eventFormatBlockProps(
  * colleagues already registered and, separately, those from adjacent
  * specialties. The same for a guest and a signed-in doctor (it is a fact of
  * the public read). Absent — never «0» — when the read carries no
- * `SignUpProof` (no sign-ups yet, or the hide option on), and on an ended
+ * `SignUpProof` (no sign-ups yet, or the hide option on), and on a finished
  * page, which the canvas draws without it (`notPast`).
  */
 export function eventSocialProof(
   view: EventPageView,
   copy: EventPageCopy = EVENT_PAGE_COPY,
 ): { total: string; adjacent: string | null } | null {
-  if (view.signUps === null || view.state === "ended") return null;
+  if (view.signUps === null || isPast(view)) return null;
   const { total, adjacentSpecialties } = view.signUps;
   return {
     total: plural(copy.signUpsTotal, total),
@@ -716,17 +723,17 @@ export function eventSocialProof(
 /**
  * Wave-3 gate H2 (row 43) — the ended meta row's «Эфир прошёл · 28 августа
  * 2026»: the event's own date, which every read carries, so it is stated on
- * every ended page and on no other. The value is the МСК rendering; the page
+ * every finished page and on no other. The value is the МСК rendering; the page
  * re-formats it in the viewer's zone through the time island (gate D9).
  */
 export function eventAiredMeta(
   view: EventPageView,
   copy: EventPageCopy = EVENT_PAGE_COPY,
 ): { label: string; value: string } | null {
-  if (view.state !== "ended") return null;
+  if (!isPast(view)) return null;
   return {
     label: copy.airedLabel,
-    value: eventPageTimeParts(view).dateWithYear,
+    value: eventPageTimeParts(view).date,
   };
 }
 

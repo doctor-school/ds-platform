@@ -443,6 +443,93 @@ describe.each(Object.entries(HOSTS))(
       expect(upcoming.textContent).not.toMatch(/Эфир прошёл/u);
     });
 
+    it("020 EARS-2: without a description (empty or blank) no «О чём событие» stands on the page, in every state, and «Программа» opens the column with no space above it (#5214)", async () => {
+      for (const state of [
+        "published",
+        "live",
+        "ended",
+        "in_archive",
+        "hidden",
+      ] as const) {
+        for (const description of ["", " \n\t "]) {
+          const root = await renderPage(
+            config,
+            { ...BASE, state, description },
+            "unavailable",
+          );
+          expect(byTestId(root, "event-about"), state).toBeNull();
+          expect(root.textContent).not.toContain("О чём событие");
+          const programme = byTestId(root, "event-programme");
+          expect(programme?.classList.contains("mt-14")).toBe(false);
+        }
+        const described = await renderPage(
+          config,
+          { ...BASE, state },
+          "unavailable",
+        );
+        expect(byTestId(described, "event-about")?.textContent).toBe(
+          "О чём событиеРазбор клинического случая.",
+        );
+        expect(
+          byTestId(described, "event-programme")?.classList.contains("mt-14"),
+        ).toBe(true);
+      }
+    });
+
+    it("020 EARS-2: the «Запись готовится» plaque states its day with the year, on the plate and in the sentence (#5214)", async () => {
+      const root = await renderPage(
+        config,
+        {
+          ...BASE,
+          state: "ended",
+          recording: { ...BASE.recording, expectedBy: "2026-09-04" },
+        },
+        "unavailable",
+      );
+      const plaque = byTestId(root, "recording-plaque")?.textContent;
+      expect(plaque).toContain("до 4 сентября 2026");
+      expect(plaque).toContain("на этой странице до 4 сентября 2026.");
+    });
+
+    it("020 EARS-2: a broadcast states its year in the hero and on the ticket (#5214)", async () => {
+      const root = await renderPage(
+        config,
+        { ...BASE, state: "ended", startsAt: "2024-09-11T18:00:00.000Z" },
+        "unavailable",
+      );
+      expect(byTestId(root, "event-page-hero")?.textContent).toContain(
+        "11 сентября 2024, 21:00 (МСК) · 90 минут",
+      );
+      expect(byTestId(root, "event-signup-box")?.textContent).toContain(
+        "11 сентября 2024среда · МСК",
+      );
+    });
+
+    it("014 EARS-26: an archived event renders the page of an ended one (#5214)", async () => {
+      const past: EventPageView = {
+        ...BASE,
+        pulCost: 50,
+        viewers: 3,
+        signUps: { total: 51, sameSpecialty: 37, adjacentSpecialties: 14 },
+        recording: { ...BASE.recording, state: "montage", primaryKind: "raw" },
+      };
+      const [ended, archived] = [
+        await renderPage(config, { ...past, state: "ended" }, "unavailable"),
+        await renderPage(
+          config,
+          { ...past, state: "in_archive" },
+          "unavailable",
+        ),
+      ];
+      expect(byTestId(archived, "event-page-hero-status")?.textContent).toBe(
+        "Эфир завершёнЗапись доступна",
+      );
+      expect(byTestId(archived, "event-meta-aired")?.textContent).toBe(
+        "Эфир прошёл28 августа 2026",
+      );
+      expect(archived.innerHTML).toBe(ended.innerHTML);
+    });
+
     it("020 EARS-19: the ended page's sign-up card shows no «Бесплатно для врача» row", async () => {
       const root = await renderPage(
         config,

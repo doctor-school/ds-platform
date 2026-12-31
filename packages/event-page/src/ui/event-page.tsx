@@ -270,7 +270,7 @@ export async function EventPage({
           {airedMeta.label}
         </dt>
         <dd className="mt-1 text-base font-bold text-foreground">
-          <ViewerZoneTime moment={moment} part="dateWithYear" />
+          <ViewerZoneTime moment={moment} part="date" />
         </dd>
       </div>
       {viewersMeta ? (
@@ -285,6 +285,7 @@ export async function EventPage({
       ) : null}
     </dl>
   ) : null;
+  const hasDescription = event.description.trim() !== "";
   const lifecyclePlate = eventLifecyclePlate(event);
   /* Canvas:171 «Скоро · через 5 дней» — the lifecycle word is the page's copy,
      the countdown is the shared mapper's fact about `startsAt` (#1779). */
@@ -332,20 +333,17 @@ export async function EventPage({
                  «Скрыто»), so the hero can never contradict the machine. 014
                  EARS-4 then adds the RECORDING badge BESIDE it on an ended
                  event — what a post-live visitor came to find out — rather than
-                 replacing the lifecycle signal with it. `in_archive` is a
-                 legacy эфир whose only public signal IS its recording, and it
-                 has no lifecycle word of its own (014-design §3.1). */
-              lifecyclePlate?.variant === "live" ? (
+                 replacing the lifecycle signal with it. An `in_archive` legacy
+                 эфир reads as an ended one (014 EARS-26). */
+              lifecyclePlate.variant === "live" ? (
                 <Badge variant="live">{COPY.state[lifecyclePlate.state]}</Badge>
               ) : (
                 <div className="flex flex-col items-end gap-2">
-                  {lifecyclePlate ? (
-                    <Badge variant={lifecyclePlate.variant}>
-                      {countdown
-                        ? `${COPY.state[lifecyclePlate.state]} · ${countdown}`
-                        : COPY.state[lifecyclePlate.state]}
-                    </Badge>
-                  ) : null}
+                  <Badge variant={lifecyclePlate.variant}>
+                    {countdown
+                      ? `${COPY.state[lifecyclePlate.state]} · ${countdown}`
+                      : COPY.state[lifecyclePlate.state]}
+                  </Badge>
                   {recordingSignal ? (
                     <Badge
                       data-testid="recording-badge"
@@ -506,16 +504,23 @@ export async function EventPage({
           <div className="mb-14">{metaRow}</div>
         ) : null}
 
-        <EventAboutSection
-          heading={COPY.page.about}
-          description={event.description}
-        />
+        {/* 020 EARS-2 / EARS-19 (#5214) — no description, no section: a heading
+            over nothing is an empty labelled box. */}
+        {hasDescription ? (
+          <EventAboutSection
+            heading={COPY.page.about}
+            description={event.description}
+          />
+        ) : null}
 
         {/* 020 EARS-2 (#1765) — the shared programme section. With a PDF it is
             the download; without one it states the honest lifecycle sentence
             the mapper picks, so the academy and doctor.school tell a doctor the
             same thing about the same missing programme (EARS-18/EARS-19). */}
         <EventProgrammeSection
+          // The first section of the column carries no space above itself; the
+          // player card and the meta row bring their own below them.
+          {...(hasDescription ? {} : { className: "mt-0" })}
           heading={COPY.page.program}
           downloadLabel={COPY.page.programDownload}
           {...eventProgrammeContent(event)}

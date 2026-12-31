@@ -27,6 +27,7 @@ import {
   When,
   type StepWorld,
 } from "./support/fixtures.js";
+import { expectedEventPageDate } from "../lib/event-page-date.js";
 import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type PublicLifecycle = "published" | "live" | "ended";
@@ -252,11 +253,7 @@ Then(
       hour: "2-digit",
       minute: "2-digit",
     }).format(instant);
-    const date = new Intl.DateTimeFormat("ru-RU", {
-      timeZone: "Europe/Moscow",
-      day: "numeric",
-      month: "long",
-    }).format(instant);
+    const date = expectedEventPageDate(instant, "Europe/Moscow");
     const hero = page.getByTestId("event-page-hero");
     const status = page.getByTestId("event-page-hero-status");
     const label =

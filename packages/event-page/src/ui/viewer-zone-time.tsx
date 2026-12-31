@@ -16,17 +16,11 @@ type ViewerZoneTimeProps =
       moment: EventPageMoment;
       /**
        * A sign-up card label, the ended meta row's date, or a start of the
-       * cancelled notice: «28 августа в 19:00 МСК» in the sentence
-       * (`dateAtTime`), «2 октября, пятница, 19:00 МСК» on the replacement
+       * cancelled notice: «28 августа 2026 в 19:00 МСК» in the sentence
+       * (`dateAtTime`), «2 октября 2026, пятница, 19:00 МСК» on the replacement
        * (`fullStart`).
        */
-      part:
-        | "time"
-        | "date"
-        | "dateWithYear"
-        | "weekdayLabel"
-        | "dateAtTime"
-        | "fullStart";
+      part: "time" | "date" | "weekdayLabel" | "dateAtTime" | "fullStart";
     };
 
 /**
@@ -41,13 +35,9 @@ export function ViewerZoneTime({ moment, part }: ViewerZoneTimeProps) {
   const zone = useViewerZone();
   if (part === "dateLine")
     return <>{eventPageDateLine(moment, undefined, zone)}</>;
-  const { time, date, dateWithYear, weekday, zoneLabel } = eventPageTimeParts(
-    moment,
-    zone,
-  );
+  const { time, date, weekday, zoneLabel } = eventPageTimeParts(moment, zone);
   if (part === "time") return <>{time}</>;
   if (part === "date") return <>{date}</>;
-  if (part === "dateWithYear") return <>{dateWithYear}</>;
   if (part === "dateAtTime")
     return <>{EVENT_PAGE_COPY.cancelled.bodyStart(date, time, zoneLabel)}</>;
   if (part === "fullStart")

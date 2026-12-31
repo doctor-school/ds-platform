@@ -487,7 +487,7 @@ cat "out-$n"; cat "err-$n" >&2; exit "$(cat "rc-$n")"`);
   it("5284: the status names a stage that two machines could not reach", () => {
     const post = stage.jobs["converge-again"].steps.find((s) => s.name === "Commit status — converge failed");
     assert.equal(post.env.UNREACHABLE, "${{ steps.start.outputs.unreachable }}");
-    assert.match(post.run, /stage unreachable from 2 machines/);
+    assert.match(post.run, /stage unreachable from the second machine/);
   });
 
   it("5242: the checkout comes before the manifest, which it would remove", () => {
@@ -841,7 +841,7 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
         [`UNREACHABLE_${key}_AGAIN`, "true"],
       ]),
     );
-    assert.match(comment(lost), /— FAIL[\s\S]*Refused: suite not run: stage unreachable from 2 machines/);
+    assert.match(comment(lost), /— FAIL[\s\S]*Refused: suite not run: stage unreachable from the second machine/);
     for (const name of PART_NAMES)
       for (const [suffix, job] of [["", `slot-suite-${name}`], ["_AGAIN", `slot-suite-${name}-again`]]) {
         assert.equal(post.env[`PART_${name.toUpperCase()}${suffix}`], `\${{ needs.${job}.result }}`);
@@ -1122,11 +1122,215 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
   it("the region comes from the file «Set up job» prints, and its absence stops nothing", () => {
     const step = suiteJob.steps.find((s) => s.name === "The region of this machine");
     const info = JSON.stringify([{ group: "Runner Image Provisioner", detail: "Hosted Compute Agent\nRegion: us-west-2\nCloud: x" }]);
-    const found = runStep(step, { job: "converge", bins: { find: 'shift; /usr/bin/find "$DIR" "$@"' }, files: { ".setup_info": info } });
+    const found = runStep(step, { job: "converge-again", bins: { find: 'shift; /usr/bin/find "$DIR" "$@"' }, files: { ".setup_info": info } });
     assert.equal(found.status, 0, found.out);
     assert.equal(found.env, "MACHINE=machine: region us-west-2\n");
     const none = runStep(step, { job: "converge", bins: { find: "exit 1" } });
     assert.equal(none.status, 0, none.out);
     assert.equal(none.env, "MACHINE=machine: region unknown\n");
+  });
+
+  // --- #5291: a first job in us-west-2 hands its work over before it contacts the box ---
+  const setupInfo = (region) =>
+    JSON.stringify([{ group: "Runner Image Provisioner", detail: `Hosted Compute Agent\nVersion: 1\nRegion: ${region}\nCloud: x` }]);
+  const SHA = "a".repeat(40);
+  /** The values of the `env:` a step reads from a context. */
+  const CONTEXT = { "${{ inputs.sha }}": SHA, "${{ inputs.slot }}": "pr-7" };
+
+  /**
+   * The job as its machine runs it, in `region` (undefined: no `.setup_info`): each step by
+   * its own `if`, the text of each `run` for real, and the outputs and the environment they
+   * leave. `ssh` makes no connection, `curl` gets a 401. Actions are only named. `until` is
+   * the last step that runs.
+   */
+  const runJob = (name, region, { until } = {}) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "stage-region-"));
+    const file = (f) => path.join(dir, f);
+    for (const d of ["bin", "manifest", "machine"]) mkdirSync(file(d));
+    const lib = "tools/deploy/lib/prod-ssh.sh";
+    cpSync(fileURLToPath(new URL(`../../${lib}`, import.meta.url)), file(lib));
+    writeFileSync(file(`manifest/images-${SHA}.json`), "MANIFEST");
+    writeFileSync(file("calls.log"), "");
+    if (region) writeFileSync(file("machine/.setup_info"), setupInfo(region));
+    const log = (program) => `echo "${program} $*" >> "$DIR/calls.log"`;
+    for (const [program, body] of Object.entries({
+      find: 'shift; /usr/bin/find "$DIR/machine" "$@"',
+      sleep: ":",
+      gh: log("gh"),
+      node: log("node"),
+      curl: `${log("curl")}; printf 401`,
+      ssh: `${log("ssh")}; cat > /dev/null; echo "ssh: connect to host box port 22: Connection timed out" >&2; exit 255`,
+    }))
+      writeFileSync(file(`bin/${program}`), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+
+    const job = stage.jobs[name];
+    const steps = {};
+    const env = {};
+    const ran = [];
+    let out = "";
+    let failed = false;
+    for (const s of job.steps) {
+      const text = String(s.if ?? "success()");
+      const starts = new Function("steps", "env", "success", "failure", "cancelled", "always",
+        `return ${/\b(success|failure|cancelled|always)\(/.test(text) ? text : `success() && (${text})`}`,
+      )(
+        new Proxy(steps, { get: (all, id) => all[id] ?? { outputs: {} } }),
+        env, () => !failed, () => failed, () => false, () => true,
+      );
+      if (!starts) continue;
+      ran.push(s.name ?? s.uses ?? s.run);
+      if (s.run !== undefined) {
+        writeFileSync(file("env"), "");
+        writeFileSync(file("output"), "");
+        const value = (v) => {
+          const [, id, output] = /^\$\{\{ steps\.([\w-]+)\.outputs\.([\w-]+) \}\}$/.exec(v) ?? [];
+          if (id) return steps[id]?.outputs[output] ?? "";
+          return CONTEXT[v] ?? (String(v).includes("${{") ? "x" : String(v));
+        };
+        const values = Object.entries({ ...job.env, ...s.env }).map(([k, v]) => [k, value(v)]);
+        const r = spawnSync("bash", ["-e", "-c", s.run], {
+          cwd: dir,
+          encoding: "utf8",
+          timeout: 60_000,
+          env: {
+            ...process.env,
+            PATH: `${file("bin")}${path.delimiter}${process.env.PATH}`,
+            DIR: dir, RUNNER_TEMP: dir, SHA, STATUS_CONTEXT: "stage-suite", STAGE_SSH_USER: "deploy", STAGE_SSH_HOST: "192.0.2.1",
+            GITHUB_JOB: name, GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "1",
+            GITHUB_OUTPUT: file("output"), GITHUB_ENV: file("env"), GITHUB_STEP_SUMMARY: file("summary"),
+            ...Object.fromEntries(values), ...env,
+            // The golden data outlast every part here.
+            START_BY: "99999999999",
+          },
+        });
+        out += r.stdout + r.stderr;
+        failed ||= r.status !== 0;
+        const pairs = (f) => readFileSync(file(f), "utf8").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]);
+        Object.assign(env, Object.fromEntries(pairs("env")));
+        if (s.id) steps[s.id] = { outputs: Object.fromEntries(pairs("output")) };
+      }
+      if (until && s.id === until) break;
+    }
+    const outputs = Object.fromEntries(
+      Object.entries(job.outputs).map(([key, value]) => {
+        const ids = [...value.matchAll(/steps\.([\w-]+)\.outputs\.([\w-]+)/g)];
+        return [key, ids.map(([, id, output]) => steps[id]?.outputs[output]).find(Boolean) ?? ""];
+      }),
+    );
+    const calls = readFileSync(file("calls.log"), "utf8").split("\n").filter(Boolean);
+    return { result: failed ? "failure" : "success", outputs, out, ran, calls };
+  };
+  const FIRST_JOBS = ["converge", ...SUITE_JOBS, ...SLOT_SUITE_JOBS];
+  /** The step in which a job first contacts the box. */
+  const contact = (name) => (name.startsWith("converge") ? "start" : "path");
+  const toBox = (calls) => calls.filter((c) => /^(ssh|curl) /.test(c));
+
+  it("5291: a first job in us-west-2 ends green with `unreachable`, and contacts no box", () => {
+    for (const name of FIRST_JOBS) {
+      const { result, outputs, out, ran, calls } = runJob(name, "us-west-2");
+      assert.equal(result, "success", out);
+      assert.equal(outputs.unreachable, "true", name);
+      assert.equal(outputs.report ?? "", "");
+      // Neither the box, nor a commit status, nor a program of the repository, which is not there.
+      assert.deepEqual(calls, [], name);
+      assert.deepEqual(ran.filter((s) => /^(actions|pnpm|\.)\//.test(s)), [], name);
+      assert.doesNotMatch(out, /::error::/);
+    }
+  });
+
+  it("5291: the log gives the region as the reason, apart from a lost path", () => {
+    for (const name of FIRST_JOBS) {
+      const { out } = runJob(name, "us-west-2");
+      assert.equal(out.match(/^machine: region /gm).length, 1, out);
+      assert.match(out, /^machine: region us-west-2; stage: not asked, handed over by region$/m);
+      assert.match(out, /^::warning::.*us-west-2/m);
+      assert.doesNotMatch(out, /no path|no answer/);
+    }
+  });
+
+  it("5291: the second job does the work in us-west-2 too, with the same checks", () => {
+    for (const name of FIRST_JOBS) {
+      const { outputs, out, calls } = runJob(again(name), "us-west-2", { until: contact(name) });
+      assert.ok(toBox(calls).length > 0, name);
+      assert.doesNotMatch(out, /by region/);
+      assert.match(out, name === "converge" ? /^machine: region us-west-2; stage box over ssh: /m : /^machine: region us-west-2; stage: HTTP 401/m);
+      // No box for the converge, an answer for a part.
+      assert.equal(outputs.unreachable, name === "converge" ? "true" : "");
+    }
+    assert.equal(runJob("converge-again", "us-west-2").result, "failure");
+  });
+
+  it("5291: any other region, or one that cannot be read, is asked as before", () => {
+    for (const region of ["westus3", "us-west-1", "us-west-20", "westus2", undefined])
+      for (const name of ["converge", "suite-doors", "slot-suite-doors"]) {
+        const { result, out, ran, calls } = runJob(name, region, { until: contact(name) });
+        assert.equal(result, "success", out);
+        assert.ok(toBox(calls).length > 0, `${name} in ${region}`);
+        assert.match(out, new RegExp(`^machine: region ${region ?? "unknown"}; stage`, "m"));
+        if (name === "converge") {
+          assert.ok(ran.includes("Commit status — pending") && ran.includes("Write the ssh key"));
+          assert.equal(ran.filter((s) => s.startsWith("actions/")).length, 1);
+        }
+      }
+  });
+
+  it("5291: the region stands in one place of the workflow", () => {
+    const code = read("stage.yml").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+    assert.equal(code.match(/us-west-2/g).length, 1);
+  });
+
+  /** The verdict over a played run: its `env:` from the jobs, the merge of the repository. */
+  const mergedVerdict = (done, job, args) => {
+    const s = stage.jobs[job].steps.find((x) => /suite-verdict\.mjs/.test(x.run ?? ""));
+    const env = Object.fromEntries(
+      Object.entries(s.env).flatMap(([key, value]) => {
+        const m = /^\$\{\{ needs\.([\w-]+)\.(?:(result)|outputs\.([\w-]+)) \}\}$/.exec(value);
+        return m ? [[key, (m[2] ? done[m[1]].result : done[m[1]].outputs[m[3]]) ?? ""]] : [];
+      }),
+    );
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "stage-merged-")), "verdict.json");
+    const cli = fileURLToPath(new URL("../staging/suite-verdict.mjs", import.meta.url));
+    execFileSync(process.execPath, [cli, "--out", file, ...args], { env: { ...process.env, ...env } });
+    return JSON.parse(readFileSync(file, "utf8"));
+  };
+  const reportOf = (part, slot) =>
+    encodePartResult({
+      part, slot, sha: SHA, healthUrl: "u", axeNote: "a", legs: [{ name: "suite", ok: true }], live: [], verdict: {}, reports: { suite: { suites: [] } },
+    });
+
+  it("5291: converge and all parts handed over at once still end in one verdict over the second jobs", () => {
+    for (const [github, names, job, slot, args] of [
+      [MAIN, SUITE_JOBS, "verdict", "main", ["--expect-sha", SHA]],
+      [DISPATCH, SLOT_SUITE_JOBS, "slot-verdict", "pr-7", []],
+    ]) {
+      const firsts = github === MAIN ? ["converge", ...names] : names;
+      const handedOver = Object.fromEntries(firsts.map((n) => [n, runJob(n, "us-west-2")]));
+      const reports = (suffix) =>
+        Object.fromEntries(names.map((n, i) => [`${n}${suffix}`, { outputs: { report: reportOf(PART_NAMES[i], slot) } }]));
+      const { done, started } = play(github, { ...handedOver, ...reports("-again") });
+      const rest = github === MAIN ? ["verdict"] : ["slot-gate", "slot-verdict"];
+      assert.deepEqual(started, [...withAgain(firsts), ...rest].sort());
+      const merged = mergedVerdict(done, job, args);
+      // The very verdict of a run in which the first jobs did the work.
+      assert.deepEqual(merged, mergedVerdict(play(github, reports("")).done, job, args));
+      assert.equal(merged.unreachable, false);
+      if (github === DISPATCH) assert.equal(merged.ok, true);
+    }
+  });
+
+  it("5291: a second machine without an answer is red after a hand-over by region too", () => {
+    const converge = runJob("converge", "us-west-2");
+    const second = runJob("converge-again", "us-west-2");
+    assert.equal(second.result, "failure");
+    assert.deepEqual(play(MAIN, { converge, "converge-again": second }).started, ["converge", "converge-again"]);
+    // Its closing step writes the red status; the first job wrote none.
+    const status = second.calls.join("\n");
+    assert.match(status, /state=failure .*description=stage unreachable from the second machine — converge not started/);
+    for (const [github, names, job] of [[MAIN, SUITE_JOBS, "verdict"], [DISPATCH, SLOT_SUITE_JOBS, "slot-verdict"]]) {
+      const ends = Object.fromEntries(names.flatMap((n) => [[n, runJob(n, "us-west-2")], [again(n), LOST_AGAIN]]));
+      const merged = mergedVerdict(play(github, ends).done, job, []);
+      assert.equal(merged.ok, false);
+      assert.equal(merged.description, "suite not run: stage unreachable from the second machine");
+    }
   });
 });

@@ -476,8 +476,9 @@ whose changes since the newest green candidate reach neither production nor this
 (`tools/staging/stage-suite.mjs`, #3269). The run:
 
 1. **`converge`** (environment `stage`) sets the commit status `stage-suite` to
-   `pending`, downloads `images-<sha>.json` that its own run recorded and sends it over
-   ssh to the box's forced command, `release stage-main <sha>`. While no connection to the
+   `pending` (after a hand-over by region, below, `converge-again` does, and the first job
+   writes no status), downloads `images-<sha>.json` that its own run recorded and sends it
+   over ssh to the box's forced command, `release stage-main <sha>`. While no connection to the
    box was made the call is sent again, 4 attempts in all (#5242, the rule of the
    production release: `tools/deploy/lib/prod-ssh.sh`). The release driver on
    the box runs the converge in its own `systemd-run` unit, so the job dying never
@@ -537,9 +538,21 @@ whose changes since the newest green candidate reach neither production nor this
    **`suite-<part>-again`** runs the part on another machine, once. The first job must not be
    red, because the release gate reads every check-run of the commit; the verdict never takes
    it for a pass. The slot run has the same jobs (`slot-suite-<part>-again`). They are
-   YAML aliases of the first job's steps, so there is one text. In a healthy run they are
-   listed as skipped. Each job that talks to the box prints one line with its region and
-   the answer: `machine: region westus3; stage: HTTP 401 (attempt 1)`.
+   YAML aliases of the first job's steps, so there is one text. They run only
+   for a first job that handed its work over, for the reason here or the one below, and are
+   listed as skipped otherwise. Each job that talks to the box prints one line with its
+   region and the answer: `machine: region westus3; stage: HTTP 401 (attempt 1)`.
+
+   **The region `us-west-2` (#5291).** A first job there, the converge included, hands its
+   work to its `-again` job at once and asks the box nothing: up to 2026-12-30, 7 of 24 jobs
+   in that region lost the box, 0 of 108 elsewhere, and in 2 of the last 3 cases the path
+   broke after a good start. Its log says
+   `machine: region us-west-2; stage: not asked, handed over by region`, so a count can tell
+   it from a lost path. The `-again` job works in every region with the checks above, and an
+   unreadable region counts as any other. The region stands in one step of `stage.yml`, «The
+   region of this machine»; delete the rule when the `-again` jobs that land there stop
+   losing the box over a comparable sample. So an `-again` job in a run does not by itself
+   mean that a machine lost the stage: the log of the first job names the reason.
 
 3. Always, pass or fail, the report dir is streamed as a tar to
    `upload-report <sha> attempt-<N>-run-<id>-<part>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;
@@ -565,7 +578,7 @@ whose changes since the newest green candidate reach neither production nor this
    judges the key journeys over all of them together. A part that is missing, cancelled, out
    of time or without a report is a failure that names it
    (`; no verdict of part doors (cancelled)`); one that no machine could run reads
-   `stage unreachable from 2 machines`. The status carries the suite and
+   `stage unreachable from the second machine`. The status carries the suite and
    live-tier counts (`412 passed, 3 failed (live/academy/default), 12 skipped`), then
    every red verdict the counts cannot show, read from the run's `status-verdict.json`:
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus

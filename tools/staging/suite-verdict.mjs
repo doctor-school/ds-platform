@@ -11,9 +11,10 @@
  * named. The key journeys (§6.7) are judged over the reports of all parts together, so a
  * citation of another part never reads as missing.
  *
- * A part whose machine got no answer from the stage before its first test ended green and
- * empty, and its `-again` job ran it on another machine (#5284): that job alone is then
- * read. `UNREACHABLE_<NAME>` never counts as a pass.
+ * A part whose machine got no answer from the stage before its first test (#5284), or did
+ * not ask it because of its region (#5291), ended green and empty, and its `-again` job ran
+ * it on another machine: that job alone is then read. `UNREACHABLE_<NAME>` never
+ * counts as a pass.
  *
  * A test that passed on its second try (§6.5) is a passed one, and named.
  *
@@ -40,7 +41,7 @@ import {
 import { decodePartResult, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
 
 const NOT_RUN = "not run";
-const UNREACHABLE = "stage unreachable from 2 machines";
+const UNREACHABLE = "stage unreachable from the second machine";
 
 /** Why a part gives no verdict, or null when it gave one. */
 function partProblem({ result, data, refused, unreachable }, sha) {

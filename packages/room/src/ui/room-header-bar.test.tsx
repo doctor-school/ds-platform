@@ -147,7 +147,10 @@ describe("006 EARS-12/EARS-15 the host-injected room header bar", () => {
     const displayName = "Иван Петров";
     renderBar({
       userCluster: (
-        <span data-testid="room-avatar" aria-label={copy.avatarLabel(displayName)}>
+        <span
+          data-testid="room-avatar"
+          aria-label={copy.avatarLabel(displayName)}
+        >
           {initialsFromDisplayName(displayName)}
         </span>
       ),
@@ -172,7 +175,9 @@ describe("006 EARS-12/EARS-15 the host-injected room header bar", () => {
     renderBar({ linkComponent: HostLink });
 
     expect(seen).toEqual(["/webinars", "/webinars/hsn-therapy"]);
-    const brand = screen.getByLabelText(copy.brandHome);
+    const brand = screen.getByRole("link", {
+      name: "Doctor.School — К списку эфиров",
+    });
     const exit = screen.getByLabelText(copy.exit);
     expect(brand).toHaveAttribute("data-host-link", "1");
     expect(brand).toHaveAttribute("href", "/webinars");
@@ -196,7 +201,9 @@ describe("006 EARS-12/EARS-15 the host-injected room header bar", () => {
     expect(screen.getByTestId("room-presence-count").textContent).toBe(
       "3 врачей в комнате",
     );
-    expect(screen.getByTestId("room-live-duration").textContent).toBe(" · 24 мин");
+    expect(screen.getByTestId("room-live-duration").textContent).toBe(
+      " · 24 мин",
+    );
   });
 });
 
@@ -229,7 +236,9 @@ describe("006 EARS-7 the ended room's header pill", () => {
 
     expect(screen.getByTestId("room-avatar")).toBeInTheDocument();
     expect(screen.getByTestId("room-presence-count")).toBeInTheDocument();
-    expect(screen.getByLabelText(copy.brandHome)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Doctor.School — К списку эфиров" }),
+    ).toBeInTheDocument();
   });
 
   it("EARS-7.9: a live room still shows the live pill with its duration", () => {

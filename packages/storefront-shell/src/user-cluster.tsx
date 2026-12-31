@@ -58,7 +58,7 @@ export function HeaderProfileChip({
   testId,
   className,
 }: {
-  /** The link's accessible name (the catalog `profile` / `avatarLabel`). */
+  /** The profile label to announce alongside the visible initials. */
   label: string;
   /** The doctor's initials; `null` → the neutral silhouette fallback (#997). */
   initials: string | null;
@@ -70,7 +70,11 @@ export function HeaderProfileChip({
 }) {
   return (
     <DsLink asChild className={cn(AVATAR_CHIP, className)}>
-      <a href={href} aria-label={label} data-testid={testId}>
+      <a
+        href={href}
+        aria-label={initials ? `${label} ${initials}` : label}
+        data-testid={testId}
+      >
         {initials ? initials : avatarFallbackIcon}
       </a>
     </DsLink>

@@ -1,4 +1,5 @@
 import { waitForClientReady } from "../lib/page-ready.js";
+import { orderedForViewer, viewerZoneOf } from "../lib/shown-order.js";
 import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
 import { golden } from "@ds/db/seed/golden";
 import {
@@ -260,25 +261,29 @@ Then(
         state(world).readAt! - 6 * 60 * 60 * 1000,
       );
     }
-    expect(cards.map(({ startsAt, id }) => `${startsAt}/${id}`)).toEqual(
-      cards.map(({ startsAt, id }) => `${startsAt}/${id}`).sort(),
+    // The read orders the cards as Moscow sees them, the page as its viewer does
+    // (004 EARS-12 «Order inside a day»).
+    expect(cards.map(({ slug }) => slug)).toEqual(
+      orderedForViewer(cards, "Europe/Moscow").map(({ slug }) => slug),
     );
+    const shown = orderedForViewer(cards, await viewerZoneOf(page));
     const rendered = page.locator("[data-webinar-card]");
-    await expect(rendered).toHaveCount(cards.length);
-    const links = await rendered.evaluateAll((nodes) =>
-      nodes.map((node) => node.querySelector("h3 a")?.getAttribute("href")),
-    );
-    expect(links).toEqual(
-      cards.map((card) => `${host.eventsPath}/${card.slug}`),
-    );
+    await expect(rendered).toHaveCount(shown.length);
+    await expect
+      .poll(() =>
+        rendered.evaluateAll((nodes) =>
+          nodes.map((node) => node.querySelector("h3 a")?.getAttribute("href")),
+        ),
+      )
+      .toEqual(shown.map((card) => `${host.eventsPath}/${card.slug}`));
+    // The next step reads the cards in the order of the page.
+    state(world).cards = shown;
   },
 );
 Then(
   /^each card shows its displayed date, time and zone, title, school\/series, specialties, and speakers$/u,
   async ({ page, world }) => {
-    const viewerZone = await page.evaluate(
-      () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-    );
+    const viewerZone = await viewerZoneOf(page);
     for (const [index, card] of state(world).cards!.entries()) {
       const rendered = page.locator("[data-webinar-card]").nth(index);
       for (const value of [

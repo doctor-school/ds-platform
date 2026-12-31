@@ -45,7 +45,7 @@ import {
   RelationshipEndpointPicker,
   relationshipEndpointPickerId,
 } from "@/components/relationship-endpoint-picker";
-import type { EventCityFields } from "@/lib/event-city";
+import { cityIsOptional, type EventCityFields } from "@/lib/event-city";
 import {
   FORM_SYNC_RESET_OPTIONS,
   eventFormFields,
@@ -288,7 +288,18 @@ export function EventForm({
   const cityTime = cityTimeOf(typedTime);
   // 007 EARS-27 — the end is typed in person and the minutes otherwise; the days
   // and the line of the site are read off a pair that can be saved.
-  const eventLength = useEventLength(form, detail, typedTime, loaded);
+  // Without a zone the hours are МСК only for an event that may stay without a city.
+  const zoneKnown =
+    !inPerson ||
+    typedTime.venueTimeZone !== "" ||
+    (!awaitsZone && cityIsOptional(detail));
+  const eventLength = useEventLength(
+    form,
+    detail,
+    typedTime,
+    zoneKnown,
+    loaded,
+  );
   const start = startMoment(typedTime, detail);
   const length = typedLength(typedTime, detail);
   const inPersonEvent =

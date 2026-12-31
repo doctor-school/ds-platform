@@ -18,37 +18,23 @@ import type { EventFormFields } from "@/lib/form-schemas";
  * An end that gives no length (before the start, over 14 days) is refused at its
  * field and is not moved, so what was typed can be corrected on either side; once
  * the start is left with a valid pair, the end follows again.
+ *
+ * An end typed before the zone is known has hours and no length yet: both typed
+ * times stay, and the length is taken once the zone is chosen.
  */
 export function useEventLength(
   form: UseFormReturn<EventFormFields>,
   detail: StoredEventTime | undefined,
   typed: TypedTime,
+  /** `false` while the zone the time is typed in is still to be chosen. */
+  zoneKnown: boolean,
   /** Bumped when the form takes the event as it is stored. */
   loaded: number,
 ) {
   const follows = useRef(true);
+  const endAwaitsZone = useRef(false);
   const zone = typingZone(typed);
   const minutes = Number(form.watch("durationMin"));
-
-  useEffect(() => {
-    follows.current = true;
-  }, [loaded]);
-
-  useEffect(() => {
-    const start = startMoment(typed, detail);
-    const known =
-      Number.isInteger(minutes) &&
-      minutes > 0 &&
-      (minutes <= EVENT_LENGTH_MAX_MINUTES.offline ||
-        minutes === detail?.durationMin);
-    if (follows.current && start && known) {
-      const end = wallClockOfEnd(start, minutes, zone);
-      if (end !== form.getValues("endsAt").slice(0, 16)) {
-        form.setValue("endsAt", end, { shouldDirty: true });
-      }
-    }
-    if (form.getFieldState("endsAt").error) void form.trigger("endsAt");
-  }, [typed.startsAt, zone, minutes]);
 
   /** Take the length the pair gives now; the end follows only a valid one. */
   const measure = useCallback(
@@ -62,9 +48,39 @@ export function useEventLength(
     [form, detail],
   );
 
+  useEffect(() => {
+    follows.current = true;
+    endAwaitsZone.current = false;
+  }, [loaded]);
+
+  useEffect(() => {
+    if (zoneKnown && endAwaitsZone.current) {
+      endAwaitsZone.current = false;
+      measure(typed);
+      void form.trigger("endsAt");
+      return;
+    }
+    const start = startMoment(typed, detail);
+    const known =
+      Number.isInteger(minutes) &&
+      minutes > 0 &&
+      (minutes <= EVENT_LENGTH_MAX_MINUTES.offline ||
+        minutes === detail?.durationMin);
+    if (follows.current && start && known) {
+      const end = wallClockOfEnd(start, minutes, zone);
+      if (end !== form.getValues("endsAt").slice(0, 16)) {
+        form.setValue("endsAt", end, { shouldDirty: true });
+      }
+    }
+    if (form.getFieldState("endsAt").error) void form.trigger("endsAt");
+  }, [typed.startsAt, zone, minutes, zoneKnown]);
+
   return {
     /** The operator typed the end. */
-    endTyped: (endsAt: string) => measure({ ...typed, endsAt }),
+    endTyped: (endsAt: string) => {
+      endAwaitsZone.current = !zoneKnown && endsAt !== "";
+      measure({ ...typed, endsAt });
+    },
     /** The operator left the start. */
     startLeft: () => {
       if (!follows.current) measure(typed);

@@ -192,6 +192,10 @@
     "S6": {
       "status": "FULL",
       "gap": null
+    },
+    "S7": {
+      "status": "FULL",
+      "gap": null
     }
   },
   "tests": [
@@ -2835,6 +2839,20 @@
         [
           "052 — Polls in the broadcast room",
           "A vote that got no answer is repeated and counted once"
+        ]
+      ]
+    },
+    {
+      "rows": ["S7"],
+      "leg": "live/admin/event-lifecycle",
+      "file": "stage-stream-change.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "006 EARS-25: the operator changes the stream and the rooms open on the doctor storefront show the new player without a reload"
+        ],
+        [
+          "006 EARS-25: the operator changes the stream and the rooms open on the academy storefront show the new player without a reload"
         ]
       ]
     }

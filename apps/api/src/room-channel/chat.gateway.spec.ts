@@ -154,3 +154,16 @@ describe("CentrifugoChatGateway.publishPollResults (052 EARS-9)", () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 });
+
+describe("CentrifugoChatGateway.publishStreamChanged (006 EARS-25)", () => {
+  it("006 EARS-25: the room channel gets the version alone, with skip_history", async () => {
+    await new CentrifugoChatGateway(CONFIG).publishStreamChanged(EVENT, 7);
+
+    const { body } = sentPublish();
+    expect(body).toEqual({
+      channel: `room:event:${EVENT}`,
+      data: { type: "stream-changed", streamVersion: 7 },
+      skip_history: true,
+    });
+  });
+});

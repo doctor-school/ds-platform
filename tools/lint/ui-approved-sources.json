@@ -816,17 +816,25 @@
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [
         "apps/admin/components/event-city-field.tsx",
+        "apps/admin/components/event-copy-action.tsx",
         "apps/admin/components/event-form.tsx",
-        "apps/admin/messages/ru.json"
+        "apps/admin/messages/ru.json",
+        "apps/showcase/app/lib/registry.ts",
+        "apps/showcase/app/primitives/primitives-view.tsx",
+        "packages/design-system/src/index.ts",
+        "packages/design-system/src/primitives/date-time-input.tsx",
+        "packages/design-system/src/primitives/date-time-mask.ts"
       ],
       "states": [
         "in-person-range",
         "in-person-range-refused",
         "hybrid-city-time",
-        "long-length-refused"
+        "long-length-refused",
+        "date-time-24h"
       ],
       "approvalProvenance": [
-        "https://github.com/doctor-school/ds-platform/issues/5207#issuecomment-8244437242"
+        "https://github.com/doctor-school/ds-platform/issues/5207#issuecomment-8244437242",
+        "https://github.com/doctor-school/ds-platform/issues/5207#issuecomment-8249271333"
       ]
     },
     "feature-007-stream-change-live-v1": {

@@ -33,7 +33,7 @@ import { eventClassification } from "../setup/event-classification.js";
 // config is recorded from an EXPLICIT provider in the closed enum
 // `rutube | youtube` plus an embed reference (the provider-scoped stream id,
 // never a URL to be sniffed). An unknown provider is rejected at config time
-// (400) with no config recorded; the config is correctable while `published`
+// (400) with no config recorded; the config is correctable while `published` and `live` (EARS-32)
 // (an idempotent upsert, no state reversal); the persisted config is exactly
 // what the 006 room read consumes and the provider is never derived from the
 // URL. `platform_admin`-only (EARS-8): a doctor_guest / public caller never
@@ -179,6 +179,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       cookie: string | undefined,
       id: string,
       payload: unknown,
+      version?: Record<string, string>,
     ) {
       return app.inject({
         method: "PUT",
@@ -186,7 +187,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers: {
           ...device,
           "content-type": "application/json",
-          ...(await ifMatch(id)),
+          ...(version ?? (await ifMatch(id))),
           ...(cookie ? { ...authHeaders(cookie) } : {}),
         },
         payload: payload as Record<string, unknown>,
@@ -212,6 +213,25 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         state,
         id,
       ]);
+    }
+
+    /** A closed state of either machine, with what its CHECKs ask for. */
+    async function arrange(
+      id: string,
+      state: EventLifecycleState,
+      origin: "platform" | "legacy",
+    ) {
+      await pool.query(
+        `UPDATE events SET state = $1, origin = $2,
+           cancelled_from = $3, cancellation_reason = $4
+         WHERE id = $5`,
+        [
+          state,
+          origin,
+          ...(state === "cancelled" ? ["published", "other"] : [null, null]),
+          id,
+        ],
+      );
     }
 
     beforeAll(async () => {
@@ -355,12 +375,72 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
-    it("EARS-3: configuring is refused (409) once the event is past the pre-air window", async () => {
+    it("007 EARS-32: on a live event every provider gives way to every other one", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const { id } = await createDraft(cookie);
+      await forceState(id, "live");
+      for (const from of TYPED_STREAM_PROVIDERS)
+        for (const to of TYPED_STREAM_PROVIDERS) {
+          if (from === to) continue;
+          for (const provider of [from, to]) {
+            const embedRef = VALID_EMBED_REFS[provider];
+            const res = await configureStream(cookie, id, {
+              provider,
+              embedRef,
+            });
+            expect(res.statusCode, `${from} → ${to}: ${res.body}`).toBe(200);
+            expect(res.json()).toMatchObject({
+              state: "live",
+              streamConfig: { provider, embedRef },
+            });
+          }
+          expect(await persistedConfig(id)).toEqual({
+            provider: to,
+            embed_ref: VALID_EMBED_REFS[to],
+          });
+        }
+    });
+
+    it("007 EARS-32: a save read before the room was opened is refused (412) and changes nothing", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const { id } = await createDraft(cookie);
+      const stream = { provider: "rutube", embedRef: VALID_EMBED_REFS.rutube };
+      expect((await configureStream(cookie, id, stream)).statusCode).toBe(200);
+      for (const command of ["publish", "open"]) {
+        const readBefore = await ifMatch(id);
+        const done = await app.inject({
+          method: "POST",
+          url: `/v1/admin/events/${id}/${command}`,
+          headers: { ...device, ...authHeaders(cookie), ...readBefore },
+        });
+        expect(done.statusCode, done.body).toBe(200);
+        if (command === "publish") continue;
+        const res = await configureStream(
+          cookie,
+          id,
+          { provider: "youtube", embedRef: VALID_EMBED_REFS.youtube },
+          readBefore,
+        );
+        expect(res.statusCode, res.body).toBe(412);
+      }
+      expect(await persistedConfig(id)).toEqual({
+        provider: "rutube",
+        embed_ref: VALID_EMBED_REFS.rutube,
+      });
+    });
+
+    it("007 EARS-32: a stream change is refused (409) in ended, hidden and cancelled and on a legacy event", async () => {
       const cookie = await session(uniqueEmail("admin"), "platform_admin");
       const { id } = await createDraft(cookie);
 
-      for (const state of ["live", "ended", "hidden"] as const) {
-        await forceState(id, state);
+      for (const [state, origin] of [
+        ["ended", "platform"],
+        ["hidden", "platform"],
+        ["cancelled", "platform"],
+        ["hidden", "legacy"],
+        ["in_archive", "legacy"],
+      ] as const) {
+        await arrange(id, state, origin);
         const res = await configureStream(cookie, id, {
           provider: "rutube",
           embedRef: VALID_EMBED_REFS.rutube,

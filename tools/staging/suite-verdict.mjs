@@ -3,7 +3,7 @@
  * The one verdict of a stage suite that ran in parts (#5178).
  *
  *   PART_<NAME>=<job result> REPORT_<NAME>=<job output> [REFUSED_<NAME>=<reason>]
- *     [UNREACHABLE_<NAME>=true] [PART_<NAME>_AGAIN=… REPORT_<NAME>_AGAIN=… …] …
+ *     [UNREACHABLE_<NAME>=true] [PART_<NAME>_AGAIN=… REPORT_<NAME>_AGAIN=… …] [PART_<NAME>_THIRD=… …] …
  *   node tools/staging/suite-verdict.mjs --out <file> [--expect-sha <sha>] [--grep <re>] [--project <name>]
  *
  * Green only when EVERY part of `suite-parts.mjs` ran, on one commit, and passed. A part
@@ -13,8 +13,11 @@
  *
  * A part whose machine got no answer from the stage before its first test (#5284), or did
  * not ask it because of its region (#5291), ended green and empty, and its `-again` job ran
- * it on another machine: that job alone is then read. `UNREACHABLE_<NAME>` never
- * counts as a pass.
+ * it on another machine, or handed it to the `-third` one (#5306): the job that ran it is the
+ * only one read. `UNREACHABLE_<NAME>` never counts as a pass.
+ *
+ * A part that lost the stage in the middle of its tests (#5306) is red with that as its
+ * reason; what it had run until then still counts.
  *
  * A test that passed on its second try (§6.5) is a passed one, and named.
  *
@@ -35,13 +38,15 @@ import {
   keyJourneyVerdict,
   renderVerdictBlock,
   reportTally,
+  STATUS_DESCRIPTION_MAX,
   suiteStatusDescription,
   summarizeReport,
 } from "./e2e-stage.mjs";
-import { decodePartResult, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
+import { decodePartResult, MACHINES, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
 
 const NOT_RUN = "not run";
-const UNREACHABLE = "stage unreachable from the second machine";
+const LOST = "lost the stage during its tests";
+const UNREACHABLE = "stage unreachable from the third machine";
 
 /** Why a part gives no verdict, or null when it gave one. */
 function partProblem({ result, data, refused, unreachable }, sha) {
@@ -52,6 +57,7 @@ function partProblem({ result, data, refused, unreachable }, sha) {
   if (data?.refusal) return "refused";
   if (!data || !Array.isArray(data.legs) || data.legs.length === 0) return "no report";
   if (sha !== undefined && data.sha !== sha) return "another commit";
+  if (data.lost === true) return LOST;
   const green = [...data.legs, ...(data.live ?? [])].every((leg) => leg.ok === true);
   return green && result !== "success" ? `job ${result}` : null;
 }
@@ -60,7 +66,12 @@ function partProblem({ result, data, refused, unreachable }, sha) {
 function notRunDescription(problems) {
   const [reason, ...others] = new Set(problems.map(({ why }) => why));
   if (others.length === 0) return `suite not run: ${reason}`;
-  return `suite not run: ${problems.map(({ name, why }) => `${name} (${why})`).join(", ")}`;
+  const named = `suite not run: ${problems.map(({ name, why }) => `${name} (${why})`).join(", ")}`;
+  if (named.length <= STATUS_DESCRIPTION_MAX) return named;
+  // Each reason once, with its parts.
+  const parts = Map.groupBy(problems, ({ why }) => why);
+  const grouped = [...parts].map(([why, all]) => `${why} (${all.map(({ name }) => name).join(", ")})`);
+  return `suite not run: ${grouped.join(", ")}`;
 }
 
 /**
@@ -93,14 +104,18 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
   );
   legs.push(...problems.map(({ name, why }) => ({ name: `part ${name} (${why})`, ok: false })));
 
-  const union = (key) => [...new Set(ran.flatMap((p) => p.data.verdict?.[key] ?? []))];
+  const isLost = (name) => problems.some((p) => p.name === name && p.why === LOST);
+  // A leg that was cut off with its part ended in no way of its own.
+  const whole = ran.filter((p) => !isLost(p.name));
+  const union = (key) => [...new Set(whole.flatMap((p) => p.data.verdict?.[key] ?? []))];
   const verdict = {
-    parts: problems.map(({ name, why }) => `${name} (${why})`),
+    parts: problems.filter((p) => !isLost(p.name)).map(({ name, why }) => `${name} (${why})`),
+    lost: problems.filter((p) => isLost(p.name)).map(({ name }) => name),
     died: union("died"),
     exited: union("exited"),
     axeBlocking: union("axeBlocking"),
     keyJourneyRows: [],
-    suiteExited: ran.some((p) => p.data.verdict?.suiteExited === true),
+    suiteExited: whole.some((p) => p.data.verdict?.suiteExited === true),
     providers: ran.flatMap((p) => p.data.verdict?.providers ?? []),
     unstable: ran.flatMap((p) =>
       (p.data.verdict?.unstable ?? []).map((test) => ({ ...test, part: p.name })),
@@ -164,21 +179,24 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
   };
 }
 
-/** The parts as the workflow hands them over; one variable per part and kind. */
+/** The parts as the workflow hands them over; one variable per job and kind. */
 export function partsFromEnv(env) {
-  const job = (key) => ({
-    result: env[`PART_${key}`],
-    data: decodePartResult(env[`REPORT_${key}`]),
-    refused: env[`REFUSED_${key}`] || undefined,
-    unreachable: env[`UNREACHABLE_${key}`] === "true",
-  });
+  const jobOf = (name, machine) => {
+    const key = `${name}${machine}`.toUpperCase().replace("-", "_");
+    return {
+      result: env[`PART_${key}`],
+      data: decodePartResult(env[`REPORT_${key}`]),
+      refused: env[`REFUSED_${key}`] || undefined,
+      unreachable: env[`UNREACHABLE_${key}`] === "true",
+    };
+  };
   return Object.fromEntries(
     PART_NAMES.map((name) => {
-      const first = job(name.toUpperCase());
-      // The condition of the `-again` job in stage.yml.
-      const again = first.result === "success" && first.unreachable;
-      // A first job that ended otherwise is judged by its end: no second machine tried.
-      return [name, again ? job(`${name.toUpperCase()}_AGAIN`) : { ...first, unreachable: false }];
+      const jobs = MACHINES.map((machine) => jobOf(name, machine));
+      const last = jobs.pop();
+      // The condition of the next job in stage.yml. One that ended otherwise is judged by its end.
+      const ran = jobs.find((job) => !(job.result === "success" && job.unreachable));
+      return [name, ran ? { ...ran, unreachable: false } : last];
     }),
   );
 }

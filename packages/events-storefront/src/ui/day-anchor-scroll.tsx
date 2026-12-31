@@ -8,9 +8,11 @@ import { useEffect } from "react";
  * read takes. A soft navigation (`router.push(…, { scroll: false })`, so the
  * shell never remounts) does not re-run the browser's fragment scrolling, so
  * this effect brings the day's group (`id="day-<ISO>"`, or the month group
- * `day-<YYYY-MM>` of «Прошедшие») to the top on every `day` change and on
- * first paint — a shared `?day=` link lands where a click does. A day with no
- * group lands on the nearest following one.
+ * `day-<YYYY-MM>` of «Прошедшие») into view on every `day` change and on
+ * first paint — a shared `?day=` link lands where a click does. The group comes
+ * to the top of the screen; in a result shorter than the filter panel, whose
+ * column sticks beside the panel on a desktop, it only stays in view. A day with
+ * no group lands on the nearest following one.
  */
 export function DayAnchorScroll({ day }: { day: string | null }) {
   useEffect(() => {
@@ -25,7 +27,11 @@ export function DayAnchorScroll({ day }: { day: string | null }) {
       const groups = Array.from(
         document.querySelectorAll<HTMLElement>('section[id^="day-"]'),
       );
-      return groups.find((group) => group.id.slice(4) >= day) ?? groups.at(-1) ?? null;
+      return (
+        groups.find((group) => group.id.slice(4) >= day) ??
+        groups.at(-1) ??
+        null
+      );
     };
     const run = () => {
       const node = target();

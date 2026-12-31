@@ -1,0 +1,1 @@
+ALTER TABLE "stream_config" ADD COLUMN "version" integer DEFAULT 0 NOT NULL;

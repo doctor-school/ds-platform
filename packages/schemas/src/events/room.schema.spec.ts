@@ -3,6 +3,7 @@ import {
   PresenceHeartbeatAckSchema,
   RoomChatMessageSchema,
   RoomConfigSchema,
+  RoomStreamChangedMessageSchema,
   RoomPresenceCountMessageSchema,
 } from "./room.schema.js";
 
@@ -96,6 +97,7 @@ describe("006 EARS-19 presence-count visibility in the room contract", () => {
     liveAt: null,
     presenceCount: null,
     stream: null,
+    streamVersion: 0,
     chat: {
       url: "ws://centrifugo.test/connection/websocket",
       token: "t",
@@ -135,7 +137,33 @@ describe("006 EARS-19 presence-count visibility in the room contract", () => {
         beatAt: "2026-07-13T10:00:00.000Z",
         presenceCount: null,
         pollVersion: 0,
+        streamVersion: 0,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("006 EARS-25 the version of the stream in the room contract", () => {
+  it("006 EARS-25: the message carries the version alone; a reference or a token beside it is dropped", () => {
+    expect(
+      RoomStreamChangedMessageSchema.parse({
+        type: "stream-changed",
+        streamVersion: 4,
+        embedRef: "live-1",
+        viewerToken: "T",
+      }),
+    ).toEqual({ type: "stream-changed", streamVersion: 4 });
+  });
+
+  it("006 EARS-25: no other message of the room channel reads as a change of the stream", () => {
+    for (const data of [
+      { type: "poll-state", version: 1 },
+      { type: "presence-count", count: 1, at: "2026-07-13T10:00:00.000Z" },
+      { streamVersion: 1 },
+      { type: "stream-changed", streamVersion: -1 },
+    ])
+      expect(RoomStreamChangedMessageSchema.safeParse(data).success).toBe(
+        false,
+      );
   });
 });

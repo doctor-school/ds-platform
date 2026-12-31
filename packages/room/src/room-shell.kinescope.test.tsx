@@ -30,6 +30,7 @@ const grant = (token: string, expiresInSec = 43_200): RoomConfig => ({
     embedRef: "live-1",
     viewerToken: { value: token, expiresInSec },
   },
+  streamVersion: 1,
   chat: null,
 });
 
@@ -83,6 +84,7 @@ beforeEach(() => {
           beatAt: new Date().toISOString(),
           presenceCount: 1,
           pollVersion: 0,
+          streamVersion: 1,
         });
       if (path === "room") return roomAnswer();
       return reply(503, {});

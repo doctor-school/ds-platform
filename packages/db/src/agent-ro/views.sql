@@ -40,9 +40,9 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (event_id, provider, record_status, deleted_at) ON public.stream_config TO agent_ro_owner;
+  GRANT SELECT (event_id, provider, version, record_status, deleted_at) ON public.stream_config TO agent_ro_owner;
   CREATE VIEW agent_ro.stream_config AS
-    SELECT event_id, provider, record_status, deleted_at
+    SELECT event_id, provider, version, record_status, deleted_at
     FROM public.stream_config;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.stream_config is not re-created: %', SQLERRM;

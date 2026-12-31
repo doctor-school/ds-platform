@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse } from "yaml";
 
+import { classifyDeployCheckRuns } from "../deploy/ci-gate.mjs";
 import { slotRunTitle } from "../staging/e2e-stage.mjs";
 import { PART_LIMIT_MINUTES, PART_NAMES, encodePartResult } from "../staging/suite-parts.mjs";
 
@@ -28,7 +29,9 @@ const SLOT_SUITE_JOBS = PART_NAMES.map((name) => `slot-suite-${name}`);
 const suiteJob = stage.jobs[SUITE_JOBS[0]];
 /** The job of the second machine (#5284). */
 const again = (name) => `${name}-again`;
-const withAgain = (names) => names.flatMap((name) => [name, again(name)]);
+const third = (name) => `${name}-third`;
+/** The three machines of a job (#5284, #5306), in their order. */
+const machines = (names) => names.flatMap((name) => [name, again(name), third(name)]);
 
 const environmentOf = (job) =>
   typeof job.environment === "string" ? job.environment : job.environment?.name;
@@ -52,11 +55,11 @@ describe("stage.yml", () => {
       .filter(([, job]) => environmentOf(job) === "stage")
       .map(([name]) => name)
       .sort();
-    assert.deepEqual(withStage, withAgain(["converge", ...SUITE_JOBS]).sort());
+    assert.deepEqual(withStage, machines(["converge", ...SUITE_JOBS]).sort());
     const withStagePr = Object.entries(stage.jobs)
       .filter(([, job]) => environmentOf(job) === "stage-pr")
       .map(([name]) => name);
-    assert.deepEqual(withStagePr.sort(), withAgain(SLOT_SUITE_JOBS).sort());
+    assert.deepEqual(withStagePr.sort(), machines(SLOT_SUITE_JOBS).sort());
   });
 
   it("is the only workflow that names environment `stage`", () => {
@@ -94,7 +97,7 @@ describe("stage.yml", () => {
     );
     assert.deepEqual(stage.permissions, { contents: "read" });
     for (const name of SUITE_JOBS)
-      assert.deepEqual(stage.jobs[name].needs, ["converge", "converge-again"]);
+      assert.deepEqual(stage.jobs[name].needs, machines(["converge"]));
   });
 
   it("runs the suite in public-log mode, as the release check", () => {
@@ -205,7 +208,7 @@ describe("stage.yml", () => {
     ]) {
       const prefix = names[0].slice(0, -PART_NAMES[0].length);
       const inFile = Object.keys(stage.jobs).filter((name) => name.startsWith(prefix));
-      assert.deepEqual(inFile.sort(), withAgain(names).sort(), "a job without a part, or a part without a job");
+      assert.deepEqual(inFile.sort(), machines(names).sort(), "a job without a part, or a part without a job");
       for (const name of names) assert.deepEqual(stage.jobs[name], definition, name);
       assert.equal(definition["timeout-minutes"], PART_LIMIT_MINUTES);
       assert.equal(definition.strategy, undefined);
@@ -213,7 +216,7 @@ describe("stage.yml", () => {
       assert.match(run, /--part "\$PART" --part-result "\$RUNNER_TEMP\/part\.json"/);
       // The part is the job's own name.
       const naming = definition.steps.find((s) => s.name === "Name the part and its report dir");
-      for (const [at, name] of [...names.entries(), ...names.map(again).entries()]) {
+      for (const [at, name] of [names, names.map(again), names.map(third)].flatMap((all) => [...all.entries()])) {
         const env = path.join(mkdtempSync(path.join(tmpdir(), "stage-part-")), "env");
         execFileSync("bash", ["-e", "-c", naming.run], {
           env: { ...process.env, GITHUB_ENV: env, GITHUB_JOB: name, RUNNER_TEMP: "/t" },
@@ -225,18 +228,18 @@ describe("stage.yml", () => {
 
   it("5178: only the verdict job writes the suite's status, after ALL parts, however they ended", () => {
     const { verdict } = stage.jobs;
-    assert.deepEqual([...verdict.needs].sort(), withAgain(["converge", ...SUITE_JOBS]).sort());
+    assert.deepEqual([...verdict.needs].sort(), machines(["converge", ...SUITE_JOBS]).sort());
     assert.match(verdict.if, /^always\(\) && needs\.converge\.result == 'success' &&/);
     assert.equal(environmentOf(verdict), undefined);
     const writers = Object.entries(stage.jobs)
       .filter(([, job]) => (job.steps ?? []).some((s) => /\/statuses\//.test(s.run ?? "")))
       .map(([name]) => name);
-    assert.deepEqual(writers.sort(), ["converge", "converge-again", "verdict"]);
+    assert.deepEqual(writers.sort(), [...machines(["converge"]), "verdict"]);
     for (const name of SUITE_JOBS) assert.equal(stage.jobs[name].permissions.statuses, undefined);
     const { env } = verdict.steps.find((s) => s.id === "merge");
     for (const name of PART_NAMES) {
       const key = name.toUpperCase();
-      for (const [suffix, job] of [["", `suite-${name}`], ["_AGAIN", `suite-${name}-again`]]) {
+      for (const [suffix, job] of [["", `suite-${name}`], ["_AGAIN", `suite-${name}-again`], ["_THIRD", `suite-${name}-third`]]) {
         assert.equal(env[`PART_${key}${suffix}`], `\${{ needs.${job}.result }}`);
         for (const output of ["report", "refused", "unreachable"])
           assert.equal(env[`${output.toUpperCase()}_${key}${suffix}`], `\${{ needs.${job}.outputs.${output} }}`);
@@ -360,7 +363,7 @@ describe("stage.yml", () => {
   const SHA = "0123456789abcdef0123456789abcdef01234567";
   const TIMED_OUT = [255, "", "ssh: connect to host box port 22: Connection timed out\r"];
   const STARTED = [0, "ds-release-driver: started ds-stage-main-x-driver\nsecond line", ""];
-  const runStart = (...replies) => runStartAs("converge-again", ...replies);
+  const runStart = (...replies) => runStartAs("converge-third", ...replies);
   const runStartAs = (job, ...replies) => {
     const dir = mkdtempSync(path.join(tmpdir(), "stage-start-"));
     const file = (name) => path.join(dir, name);
@@ -484,10 +487,10 @@ cat "out-$n"; cat "err-$n" >&2; exit "$(cat "rc-$n")"`);
     }
   });
 
-  it("5284: the status names a stage that two machines could not reach", () => {
-    const post = stage.jobs["converge-again"].steps.find((s) => s.name === "Commit status — converge failed");
+  it("5284: the status names a stage that no machine could reach", () => {
+    const post = stage.jobs["converge-third"].steps.find((s) => s.name === "Commit status — converge failed");
     assert.equal(post.env.UNREACHABLE, "${{ steps.start.outputs.unreachable }}");
-    assert.match(post.run, /stage unreachable from the second machine/);
+    assert.match(post.run, /stage unreachable from the third machine/);
   });
 
   it("5242: the checkout comes before the manifest, which it would remove", () => {
@@ -621,8 +624,9 @@ cat "out-$n"; cat "err-$n" >&2; exit "$(cat "rc-$n")"`);
     assert.equal(fresh.id, "fresh", "before anything else of the job");
     assert.equal(
       fresh.env.START_BY,
-      "${{ needs.converge.outputs.start-by || needs.converge-again.outputs.start-by }}",
+      "${{ needs.converge.outputs.start-by || needs.converge-again.outputs.start-by || needs.converge-third.outputs.start-by }}",
     );
+    assert.equal(fresh.env.REPEAT, fresh.env.START_BY.replaceAll("start-by", "repeat"));
     const { output } = runGolden(seeded(45));
     const startBy = Number(/^start-by=(\d+)$/m.exec(output)[1]);
     const repeat = /^repeat=(.+)$/m.exec(output)[1];
@@ -713,7 +717,7 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
     // No status function: the default success() holds, so slot-suite runs only when
     // the gate succeeded — and never under main's ref.
     assert.equal(slotSuite.if, "github.ref != 'refs/heads/main'");
-    assert.deepEqual([...slotVerdict.needs].sort(), ["slot-gate", ...withAgain(SLOT_SUITE_JOBS)].sort());
+    assert.deepEqual([...slotVerdict.needs].sort(), ["slot-gate", ...machines(SLOT_SUITE_JOBS)].sort());
     assert.equal(slotVerdict.if, "always() && github.event_name == 'workflow_dispatch'");
     assert.ok(
       stage.concurrency.group.startsWith(
@@ -837,13 +841,19 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
       PART_NAMES.map((name) => name.toUpperCase()).flatMap((key) => [
         [`PART_${key}`, "success"],
         [`UNREACHABLE_${key}`, "true"],
-        [`PART_${key}_AGAIN`, "failure"],
+        [`PART_${key}_AGAIN`, "success"],
         [`UNREACHABLE_${key}_AGAIN`, "true"],
+        [`PART_${key}_THIRD`, "failure"],
+        [`UNREACHABLE_${key}_THIRD`, "true"],
       ]),
     );
-    assert.match(comment(lost), /— FAIL[\s\S]*Refused: suite not run: stage unreachable from the second machine/);
+    assert.match(comment(lost), /— FAIL[\s\S]*Refused: suite not run: stage unreachable from the third machine/);
+    // #5306: a run stopped after a hand-over: the end of the last jobs, not «success» of the first.
+    const stopped = comment({ ...lost, ...Object.fromEntries(PART_NAMES.map((name) => [`PART_${name.toUpperCase()}_THIRD`, "cancelled"])), ...Object.fromEntries(PART_NAMES.map((name) => [`UNREACHABLE_${name.toUpperCase()}_THIRD`, ""])) });
+    assert.match(stopped, /Refused: suite not run: cancelled/);
+    assert.doesNotMatch(stopped, /success|rebase/);
     for (const name of PART_NAMES)
-      for (const [suffix, job] of [["", `slot-suite-${name}`], ["_AGAIN", `slot-suite-${name}-again`]]) {
+      for (const [suffix, job] of [["", `slot-suite-${name}`], ["_AGAIN", `slot-suite-${name}-again`], ["_THIRD", `slot-suite-${name}-third`]]) {
         assert.equal(post.env[`PART_${name.toUpperCase()}${suffix}`], `\${{ needs.${job}.result }}`);
         for (const output of ["report", "unreachable"])
           assert.equal(
@@ -868,7 +878,7 @@ describe("stage.yml — no release from here (#4761)", () => {
 });
 
 // --- #5284: a machine without a path to the stage ---
-describe("5284: the second machine", () => {
+describe("5284, 5306: the second and the third machine", () => {
   const MAIN = { event_name: "push", ref: "refs/heads/main" };
   const DISPATCH = { event_name: "workflow_dispatch", ref: "refs/heads/ci/7-x" };
 
@@ -906,7 +916,7 @@ describe("5284: the second machine", () => {
     return { done, started: Object.keys(done).filter((n) => done[n].started).sort() };
   };
   const LOST = { outputs: { unreachable: "true" } };
-  const LOST_AGAIN = { result: "failure", outputs: { unreachable: "true" } };
+  const LOST_AT_LAST = { result: "failure", outputs: { unreachable: "true" } };
   const HEALTHY = ["converge", ...SUITE_JOBS, "verdict"].sort();
 
   it("a healthy run starts no second job, and nothing waits for one", () => {
@@ -933,9 +943,42 @@ describe("5284: the second machine", () => {
             assert.equal(play(github, { [name]: { result, outputs } }).done[again(name)].started, false);
   });
 
-  it("a part never runs a third time", () => {
+  it("5306: a second job without a path, or in us-west-2, hands its work to a third; there is no fourth", () => {
+    for (const [github, names] of [[MAIN, SUITE_JOBS], [DISPATCH, SLOT_SUITE_JOBS]])
+      for (const name of names) {
+        const { started } = play(github, { [name]: LOST, [again(name)]: LOST });
+        assert.deepEqual(started.filter((n) => n.startsWith(name)), machines([name]));
+        const verdict = stage.jobs[github === MAIN ? "verdict" : "slot-verdict"];
+        assert.ok(verdict.needs.includes(third(name)));
+        // Whatever the third one ends with, no other job starts.
+        const lost = play(github, { [name]: LOST, [again(name)]: LOST, [third(name)]: LOST_AT_LAST });
+        assert.deepEqual(lost.started, started);
+      }
     for (const job of Object.values(stage.jobs))
-      assert.doesNotMatch(String(job.if ?? ""), /-again\.outputs\.unreachable/);
+      assert.doesNotMatch(String(job.if ?? ""), /suite-\w+-third|converge-third\.outputs\.unreachable/);
+  });
+
+  it("5306: a second job that did the work, failed, was cancelled or was refused starts no third", () => {
+    for (const [github, names] of [[MAIN, SUITE_JOBS], [DISPATCH, SLOT_SUITE_JOBS]])
+      for (const name of names)
+        for (const end of [
+          {},
+          ...["failure", "cancelled"].flatMap((result) =>
+            [{}, LOST.outputs, { refused: "golden data too old" }].map((outputs) => ({ result, outputs })),
+          ),
+        ])
+          assert.equal(play(github, { [name]: LOST, [again(name)]: end }).done[third(name)].started, false, JSON.stringify(end));
+    for (const result of ["failure", "cancelled"])
+      for (const outputs of [{}, LOST.outputs])
+        assert.equal(play(MAIN, { converge: LOST, "converge-again": { result, outputs } }).done["converge-third"].started, false);
+  });
+
+  it("5306: the parts follow the third converge, each with three machines of its own", () => {
+    const ends = { converge: LOST, "converge-again": LOST };
+    const { started } = play(MAIN, ends);
+    assert.deepEqual(started, [...machines(["converge"]), ...SUITE_JOBS, "verdict"].sort());
+    const all = play(MAIN, { ...ends, "suite-doors": LOST, "suite-doors-again": LOST }).started;
+    assert.deepEqual(all, [...started, "suite-doors-again", "suite-doors-third"].sort());
   });
 
   it("a converge that started nothing runs on a second machine, and the parts follow it", () => {
@@ -952,23 +995,27 @@ describe("5284: the second machine", () => {
         assert.deepEqual(play(MAIN, { converge: { result, outputs } }).started, ["converge"]);
   });
 
-  it("no part starts after two converges without a path, and the second one keeps the word", () => {
-    assert.deepEqual(play(MAIN, { converge: LOST, "converge-again": LOST_AGAIN }).started, ["converge", "converge-again"]);
+  it("no part starts after three converges without a path, and the last one keeps the word", () => {
+    const lost = { converge: LOST, "converge-again": LOST };
+    assert.deepEqual(play(MAIN, { ...lost, "converge-third": LOST_AT_LAST }).started, machines(["converge"]));
+    assert.deepEqual(play(MAIN, { converge: LOST, "converge-again": { result: "failure" } }).started, ["converge", "converge-again"]);
     // Cancelled before it could write the status: the verdict closes it.
-    const { started } = play(MAIN, { converge: LOST, "converge-again": { result: "cancelled" } });
-    assert.deepEqual(started, ["converge", "converge-again", "verdict"]);
+    const cancelled = { result: "cancelled" };
+    assert.deepEqual(play(MAIN, { converge: LOST, "converge-again": cancelled }).started, ["converge", "converge-again", "verdict"]);
+    assert.deepEqual(play(MAIN, { ...lost, "converge-third": cancelled }).started, [...machines(["converge"]), "verdict"]);
   });
 
-  it("a cancelled run starts no second machine", () => {
-    const ends = { converge: LOST, "suite-doors": LOST };
+  it("a cancelled run starts no other machine", () => {
+    const ends = Object.fromEntries(machines(["converge", "suite-doors"]).map((n) => [n, LOST]));
     const { started } = play(MAIN, ends, { cancelled: true });
-    assert.deepEqual(started.filter((n) => n.endsWith("-again") || n.startsWith("suite-")), []);
+    assert.deepEqual(started.filter((n) => /-(again|third)$/.test(n) || n.startsWith("suite-")), []);
   });
 
-  it("the second job is the first one: steps, inputs, secrets, limit, rights and machine", () => {
+  it("the second and the third job are the first one: steps, inputs, secrets, limit, rights and machine", () => {
     for (const name of ["converge", ...SUITE_JOBS, ...SLOT_SUITE_JOBS]) {
       const own = { needs: undefined, if: undefined };
-      assert.deepEqual({ ...stage.jobs[again(name)], ...own }, { ...stage.jobs[name], ...own }, name);
+      for (const other of [again(name), third(name)])
+        assert.deepEqual({ ...stage.jobs[other], ...own }, { ...stage.jobs[name], ...own }, other);
     }
   });
 
@@ -1059,8 +1106,10 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
     assert.match(out, /HTTP 401 \(attempt 3\)/);
   });
 
-  it("no answer within a minute: the first job ends green with the reason, the second red", () => {
-    for (const [job, rc, line] of [["suite-doors", 0, "warning"], ["suite-doors-again", 1, "error"], ["slot-suite-staff", 0, "warning"], ["slot-suite-staff-again", 1, "error"]]) {
+  it("no answer within a minute: the first two jobs end green with the reason, the third red", () => {
+    for (const [job, rc, line] of ["suite-doors", "slot-suite-staff"].flatMap((name) => [
+      [name, 0, "warning"], [again(name), 0, "warning"], [third(name), 1, "error"],
+    ])) {
       const { status, out, output, calls } = runPath(job, [28, 0]);
       assert.equal(status, rc, out);
       assert.equal(output, "unreachable=true\n");
@@ -1096,11 +1145,11 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
 
   it("a path lost between that check and the first test counts too", () => {
     for (const [job, definition] of SUITES) {
-      const first = runSuite(job, definition, 2, { refusal: "no answer", unreachable: true });
-      assert.equal(first.status, 0, first.out);
-      assert.match(first.output, /^unreachable=true$/m);
-      const second = runSuite(again(job), definition, 2, { refusal: "no answer", unreachable: true });
-      assert.equal(second.status, 2, second.out);
+      for (const [name, rc] of [[job, 0], [again(job), 0], [third(job), 2]]) {
+        const { status, output, out } = runSuite(name, definition, 2, { refusal: "no answer", unreachable: true });
+        assert.equal(status, rc, out);
+        assert.match(output, /^unreachable=true$/m);
+      }
     }
   });
 
@@ -1112,6 +1161,8 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
         [1, { legs: [{ name: "suite", ok: false }] }],
         [1, { unreachable: true }],
         [0, { legs: [{ name: "suite", ok: true }] }],
+        // #5306: a part that lost the stage in the middle of its tests is not handed over.
+        [1, { lost: true, legs: [{ name: "suite", ok: false }] }],
       ]) {
         const { status, output, out } = runSuite(job, definition, rc, part);
         assert.equal(status, rc, out);
@@ -1122,7 +1173,7 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
   it("the region comes from the file «Set up job» prints, and its absence stops nothing", () => {
     const step = suiteJob.steps.find((s) => s.name === "The region of this machine");
     const info = JSON.stringify([{ group: "Runner Image Provisioner", detail: "Hosted Compute Agent\nRegion: us-west-2\nCloud: x" }]);
-    const found = runStep(step, { job: "converge-again", bins: { find: 'shift; /usr/bin/find "$DIR" "$@"' }, files: { ".setup_info": info } });
+    const found = runStep(step, { job: "converge-third", bins: { find: 'shift; /usr/bin/find "$DIR" "$@"' }, files: { ".setup_info": info } });
     assert.equal(found.status, 0, found.out);
     assert.equal(found.env, "MACHINE=machine: region us-west-2\n");
     const none = runStep(step, { job: "converge", bins: { find: "exit 1" } });
@@ -1130,7 +1181,7 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
     assert.equal(none.env, "MACHINE=machine: region unknown\n");
   });
 
-  // --- #5291: a first job in us-west-2 hands its work over before it contacts the box ---
+  // --- #5291, #5306: a first or second job in us-west-2 hands its work over before it contacts the box ---
   const setupInfo = (region) =>
     JSON.stringify([{ group: "Runner Image Provisioner", detail: `Hosted Compute Agent\nVersion: 1\nRegion: ${region}\nCloud: x` }]);
   const SHA = "a".repeat(40);
@@ -1221,12 +1272,13 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
     return { result: failed ? "failure" : "success", outputs, out, ran, calls };
   };
   const FIRST_JOBS = ["converge", ...SUITE_JOBS, ...SLOT_SUITE_JOBS];
+  const HANDING_JOBS = FIRST_JOBS.flatMap((name) => [name, again(name)]);
   /** The step in which a job first contacts the box. */
   const contact = (name) => (name.startsWith("converge") ? "start" : "path");
   const toBox = (calls) => calls.filter((c) => /^(ssh|curl) /.test(c));
 
-  it("5291: a first job in us-west-2 ends green with `unreachable`, and contacts no box", () => {
-    for (const name of FIRST_JOBS) {
+  it("5291, 5306: a first or second job in us-west-2 ends green with `unreachable`, and contacts no box", () => {
+    for (const name of HANDING_JOBS) {
       const { result, outputs, out, ran, calls } = runJob(name, "us-west-2");
       assert.equal(result, "success", out);
       assert.equal(outputs.unreachable, "true", name);
@@ -1239,7 +1291,7 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
   });
 
   it("5291: the log gives the region as the reason, apart from a lost path", () => {
-    for (const name of FIRST_JOBS) {
+    for (const name of HANDING_JOBS) {
       const { out } = runJob(name, "us-west-2");
       assert.equal(out.match(/^machine: region /gm).length, 1, out);
       assert.match(out, /^machine: region us-west-2; stage: not asked, handed over by region$/m);
@@ -1248,26 +1300,26 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
     }
   });
 
-  it("5291: the second job does the work in us-west-2 too, with the same checks", () => {
+  it("5306: the third job does the work in us-west-2 too, with the same checks", () => {
     for (const name of FIRST_JOBS) {
-      const { outputs, out, calls } = runJob(again(name), "us-west-2", { until: contact(name) });
+      const { outputs, out, calls } = runJob(third(name), "us-west-2", { until: contact(name) });
       assert.ok(toBox(calls).length > 0, name);
       assert.doesNotMatch(out, /by region/);
       assert.match(out, name === "converge" ? /^machine: region us-west-2; stage box over ssh: /m : /^machine: region us-west-2; stage: HTTP 401/m);
       // No box for the converge, an answer for a part.
       assert.equal(outputs.unreachable, name === "converge" ? "true" : "");
     }
-    assert.equal(runJob("converge-again", "us-west-2").result, "failure");
+    assert.equal(runJob("converge-third", "us-west-2").result, "failure");
   });
 
   it("5291: any other region, or one that cannot be read, is asked as before", () => {
     for (const region of ["westus3", "us-west-1", "us-west-20", "westus2", undefined])
-      for (const name of ["converge", "suite-doors", "slot-suite-doors"]) {
+      for (const name of ["converge", "suite-doors", "slot-suite-doors"].flatMap((n) => [n, again(n)])) {
         const { result, out, ran, calls } = runJob(name, region, { until: contact(name) });
         assert.equal(result, "success", out);
         assert.ok(toBox(calls).length > 0, `${name} in ${region}`);
         assert.match(out, new RegExp(`^machine: region ${region ?? "unknown"}; stage`, "m"));
-        if (name === "converge") {
+        if (name.startsWith("converge")) {
           assert.ok(ran.includes("Commit status — pending") && ran.includes("Write the ssh key"));
           assert.equal(ran.filter((s) => s.startsWith("actions/")).length, 1);
         }
@@ -1298,39 +1350,80 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
       part, slot, sha: SHA, healthUrl: "u", axeNote: "a", legs: [{ name: "suite", ok: true }], live: [], verdict: {}, reports: { suite: { suites: [] } },
     });
 
-  it("5291: converge and all parts handed over at once still end in one verdict over the second jobs", () => {
-    for (const [github, names, job, slot, args] of [
-      [MAIN, SUITE_JOBS, "verdict", "main", ["--expect-sha", SHA]],
-      [DISPATCH, SLOT_SUITE_JOBS, "slot-verdict", "pr-7", []],
-    ]) {
-      const firsts = github === MAIN ? ["converge", ...names] : names;
-      const handedOver = Object.fromEntries(firsts.map((n) => [n, runJob(n, "us-west-2")]));
-      const reports = (suffix) =>
-        Object.fromEntries(names.map((n, i) => [`${n}${suffix}`, { outputs: { report: reportOf(PART_NAMES[i], slot) } }]));
-      const { done, started } = play(github, { ...handedOver, ...reports("-again") });
-      const rest = github === MAIN ? ["verdict"] : ["slot-gate", "slot-verdict"];
-      assert.deepEqual(started, [...withAgain(firsts), ...rest].sort());
-      const merged = mergedVerdict(done, job, args);
-      // The very verdict of a run in which the first jobs did the work.
-      assert.deepEqual(merged, mergedVerdict(play(github, reports("")).done, job, args));
-      assert.equal(merged.unreachable, false);
-      if (github === DISPATCH) assert.equal(merged.ok, true);
+  /** How GitHub lists the jobs of a played run on its commit. */
+  const checkRuns = (done) =>
+    Object.entries(done).map(([name, { result }]) => ({ name: `stage / ${name}`, status: "completed", conclusion: result, check_suite: { id: 1 } }));
+  const gate = (done) =>
+    classifyDeployCheckRuns(checkRuns(done), [
+      { id: 1, name: "Main candidate", path: ".github/workflows/main-candidate.yml", event: "push", status: "completed", conclusion: "success", check_suite_id: 1 },
+    ]);
+
+  it("5291, 5306: converge and all parts handed over once or twice still end in one verdict over the last jobs", () => {
+    for (const hops of [[again], [again, third]])
+      for (const [github, names, job, slot, args] of [
+        [MAIN, SUITE_JOBS, "verdict", "main", ["--expect-sha", SHA]],
+        [DISPATCH, SLOT_SUITE_JOBS, "slot-verdict", "pr-7", []],
+      ]) {
+        const firsts = github === MAIN ? ["converge", ...names] : names;
+        const handing = hops.length === 1 ? firsts : firsts.flatMap((n) => [n, again(n)]);
+        const handedOver = Object.fromEntries(handing.map((n) => [n, runJob(n, "us-west-2")]));
+        const reports = (of) =>
+          Object.fromEntries(names.map((n, i) => [of(n), { outputs: { report: reportOf(PART_NAMES[i], slot) } }]));
+        const { done, started } = play(github, { ...handedOver, ...reports(hops.at(-1)) });
+        const rest = github === MAIN ? ["verdict"] : ["slot-gate", "slot-verdict"];
+        assert.deepEqual(started, [...firsts, ...hops.flatMap((hop) => firsts.map(hop)), ...rest].sort());
+        const merged = mergedVerdict(done, job, args);
+        // The very verdict of a run in which the first jobs did the work.
+        assert.deepEqual(merged, mergedVerdict(play(github, reports((n) => n)).done, job, args));
+        assert.equal(merged.unreachable, false);
+        if (github === DISPATCH) assert.equal(merged.ok, true);
+        // The release gate reads every check-run: a handed-over job must hold nothing.
+        const board = gate(done);
+        assert.deepEqual([board.state, board.red], ["green", []]);
+      }
+  });
+
+  it("5306: a second hand-over never counts as a pass: a third job that is missing, red or without a report is red", () => {
+    for (const [github, names, job, slot] of [[MAIN, SUITE_JOBS, "verdict", "main"], [DISPATCH, SLOT_SUITE_JOBS, "slot-verdict", "pr-7"]]) {
+      const good = Object.fromEntries(names.map((n, i) => [n, { outputs: { report: reportOf(PART_NAMES[i], slot) } }]));
+      const [name] = names;
+      for (const [end, why] of [
+        [{ result: "skipped", outputs: {} }, /staff \(not run\)/],
+        [{ result: "cancelled", outputs: {} }, /staff \(cancelled\)/],
+        [{ result: "success", outputs: {} }, /staff \(no report\)/],
+        [{ result: "failure", outputs: {} }, /staff \(no report\)/],
+        [LOST_AT_LAST, /staff \(stage unreachable from the third machine\)/],
+      ]) {
+        const { done } = play(github, { ...good, [name]: LOST, [again(name)]: LOST, [third(name)]: end });
+        const merged = mergedVerdict(done, job, []);
+        assert.equal(merged.ok, false);
+        assert.match(merged.description, why);
+        if (end.result === "failure") assert.equal(gate(done).state, "red");
+      }
     }
   });
 
-  it("5291: a second machine without an answer is red after a hand-over by region too", () => {
-    const converge = runJob("converge", "us-west-2");
-    const second = runJob("converge-again", "us-west-2");
-    assert.equal(second.result, "failure");
-    assert.deepEqual(play(MAIN, { converge, "converge-again": second }).started, ["converge", "converge-again"]);
-    // Its closing step writes the red status; the first job wrote none.
-    const status = second.calls.join("\n");
-    assert.match(status, /state=failure .*description=stage unreachable from the second machine — converge not started/);
+  it("5291, 5306: a third machine without an answer is red after hand-overs by region too", () => {
+    const converge = { converge: runJob("converge", "us-west-2"), "converge-again": runJob("converge-again", "us-west-2") };
+    const last = runJob("converge-third", "us-west-2");
+    assert.equal(last.result, "failure");
+    assert.deepEqual(play(MAIN, { ...converge, "converge-third": last }).started, machines(["converge"]));
+    // Its closing step writes the red status; the jobs before it wrote none.
+    const status = last.calls.join("\n");
+    assert.match(status, /state=failure .*description=stage unreachable from the third machine — converge not started/);
     for (const [github, names, job] of [[MAIN, SUITE_JOBS, "verdict"], [DISPATCH, SLOT_SUITE_JOBS, "slot-verdict"]]) {
-      const ends = Object.fromEntries(names.flatMap((n) => [[n, runJob(n, "us-west-2")], [again(n), LOST_AGAIN]]));
+      const ends = Object.fromEntries(
+        names.flatMap((n) => [...[n, again(n)].map((j) => [j, runJob(j, "us-west-2")]), [third(n), LOST_AT_LAST]]),
+      );
       const merged = mergedVerdict(play(github, ends).done, job, []);
       assert.equal(merged.ok, false);
-      assert.equal(merged.description, "suite not run: stage unreachable from the second machine");
+      assert.equal(merged.description, "suite not run: stage unreachable from the third machine");
     }
+  });
+
+  it("5306: a report that cannot reach the box ends its upload within about a minute", () => {
+    const { run } = stage.jobs["suite-doors"].steps.find((s) => s.name === "Ship the report to the box");
+    const [, every, times] = /-o ServerAliveInterval=(\d+) -o ServerAliveCountMax=(\d+)/.exec(run);
+    assert.ok(every * times <= 60);
   });
 });

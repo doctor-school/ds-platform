@@ -194,15 +194,17 @@ export function isEventEditable(
 }
 
 /**
- * May the stream config be written in `state` (007 EARS-3)? Only before the
- * broadcast: once the room is live the config is locked. A `legacy` event never
- * has one (014 EARS-27).
+ * May the stream config be written in `state` (007 EARS-3, EARS-32)? Before and
+ * during the broadcast. A `legacy` event never has one (014 EARS-27).
  */
 export function isStreamConfigurable(
   state: EventLifecycleState,
   origin: EventOrigin,
 ): boolean {
-  return origin === "platform" && (state === "draft" || state === "published");
+  return (
+    origin === "platform" &&
+    (state === "draft" || state === "published" || state === "live")
+  );
 }
 
 /**
@@ -484,8 +486,8 @@ export const EMBED_REF_SHAPES = {
  * (`rutube`, `youtube`, `vk`) it is an opaque id and a URL-shaped paste is refused
  * (the legacy sniff mistake); `cdnvideo` is the recorded stored-URL exception —
  * its reference IS the host-allowlisted player URL. Configuring is an idempotent
- * upsert (one config per event); it is correctable while the event is `published`
- * (US-3), so a wrong reference is fixed with an edit, never a state reversal.
+ * upsert (one config per event); it is correctable before and during the
+ * broadcast (US-3, 007 EARS-32), so a wrong reference is fixed with an edit, never a state reversal.
  */
 // NB: the cross-field checks live on the OBJECT (the URL ban + shape both depend
 // on the chosen provider) and stay silent while either field is still invalid on

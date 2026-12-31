@@ -12,6 +12,7 @@ import { EventsService } from "./events.service.js";
 import { LegacyBroadcastsAdminController } from "./legacy-broadcasts.admin.controller.js";
 import { RegistrationModule } from "../registration/registration.module.js";
 import { RoomModule } from "../room/room.module.js";
+import { RoomChannelModule } from "../room-channel/room-channel.module.js";
 import { EventPollsModule } from "../event-polls/event-polls.module.js";
 import { ParticipationService } from "./participation.service.js";
 import { EventsLiveService } from "./events-live.service.js";
@@ -61,6 +62,8 @@ import { MailerModule } from "../mailer/mailer.module.js";
     RecordingsModule,
     RegistrationModule,
     RoomModule,
+    // 006 EARS-25 (#5236): a change of the stream tells the open rooms.
+    RoomChannelModule,
     MailerModule,
     EventPollsModule,
     FilesModule,

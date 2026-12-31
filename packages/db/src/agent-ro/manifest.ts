@@ -109,6 +109,7 @@ export const AGENT_RO_VIEWS = {
   stream_config: {
     event_id: "internal-id",
     provider: "enum",
+    version: "number",
     record_status: "enum",
     deleted_at: "timestamp",
   },
@@ -1087,6 +1088,7 @@ export const AGENT_RO_SOURCE_COLUMNS = {
   stream_config: {
     event_id: "internal-id",
     provider: "enum",
+    version: "number",
     record_status: "enum",
     deleted_at: "timestamp",
   },

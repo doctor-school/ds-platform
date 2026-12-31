@@ -29,7 +29,7 @@
 import { randomBytes } from "node:crypto";
 
 import { CANDIDATE_WORKFLOW } from "../deploy/lib/registry.mjs";
-import { PART_LIMIT_MINUTES, PART_NAMES, PART_QUEUE_MINUTES } from "./suite-parts.mjs";
+import { MACHINES, PART_LIMIT_MINUTES, PART_NAMES, PART_QUEUE_MINUTES } from "./suite-parts.mjs";
 
 /** The hold record on the stage box; `/var/lib/ds-platform` already holds the e2e reports. */
 export const SLOT_HOLD_DIR = "/var/lib/ds-platform/slot-holds";
@@ -158,9 +158,9 @@ const STAGE_PART = "stage / ";
  * When the live stage part of a Main candidate run started (ms), or `null` when the part
  * has not begun or is over. Between the converge and the suite no job of it runs and the
  * slot is still held, so it ends with the LAST part of its suite, or with a converge that
- * did not succeed. A first job that ended green may have handed its work over, for want of
- * a path to the box (#5284) or by its region (#5291): then its `-again` job does it,
- * and GitHub lists that one as skipped otherwise.
+ * did not succeed. A job that ended green may have handed its work over, for want of a path
+ * to the box (#5284) or by its region (#5291): then the next of MACHINES does it, and
+ * GitHub lists that one as skipped otherwise.
  * The start is its newest job's: a re-run lists the converge of an earlier
  * attempt, and the run itself may have waited for hours. An unreadable one falls back to
  * the run's creation.
@@ -169,14 +169,17 @@ function stagePartStart(run) {
   const part = (run.jobs ?? []).filter((j) => String(j?.name).startsWith(STAGE_PART));
   if (part.length === 0) return null;
   const job = (name) => part.find((j) => j.name === `${STAGE_PART}${name}`);
-  const suites = PART_NAMES.map((name) => job(`suite-${name}`));
   const converge = job("converge");
-  const ended = (suite, n) =>
-    suite?.status === "completed" &&
-    (suite.conclusion !== "success" ||
-      job(`suite-${PART_NAMES[n]}-again`)?.status === "completed");
-  const over = suites.some(Boolean)
-    ? suites.every(ended)
+  const ended = (name) => {
+    for (const machine of MACHINES) {
+      const suite = job(`suite-${name}${machine}`);
+      if (suite?.status !== "completed") return false;
+      if (suite.conclusion !== "success") return true;
+    }
+    return true;
+  };
+  const over = PART_NAMES.some((name) => job(`suite-${name}`))
+    ? PART_NAMES.every(ended)
     : converge?.status === "completed" && converge.conclusion !== "success";
   if (over) return null;
   const starts = part.map((j) => Date.parse(j.startedAt)).filter((t) => !Number.isNaN(t));

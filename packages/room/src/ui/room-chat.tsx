@@ -6,6 +6,7 @@ import { Button, Skeleton, cn } from "@ds/design-system";
 import {
   ChatMessageTextSchema,
   RoomChatMessageSchema,
+  RoomStreamChangedMessageSchema,
   type RoomChatCredential,
   type RoomChatMessage,
 } from "@ds/schemas";
@@ -72,6 +73,7 @@ export function RoomChat({
   copy,
   collapsed = false,
   onIncomingWhileCollapsed,
+  onStreamVersion,
   ended = false,
 }: {
   /** The room's ONE browser transport — `createBrowserRoomApi({ slug })`. */
@@ -83,6 +85,8 @@ export function RoomChat({
   collapsed?: boolean;
   /** Reports how many messages arrived while the chat was collapsed. */
   onIncomingWhileCollapsed?: (delta: number) => void;
+  /** 006 EARS-25 — the room channel named a newer stream. Stable. */
+  onStreamVersion?: ((version: number) => void) | undefined;
   /**
    * 006 EARS-7 — the broadcast is over (server-proven). The pane DEGRADES, it does
    * not vanish (design §8.3): the ledger stays readable and the live connection is
@@ -185,6 +189,11 @@ export function RoomChat({
       // count. Route it to the header (discriminated by its `type` literal) and
       // stop — it is not a chat message, so it never enters the ledger.
       if (applyPresenceCountPublication(ctx.data, setPresenceCount)) return;
+      const change = RoomStreamChangedMessageSchema.safeParse(ctx.data);
+      if (change.success) {
+        onStreamVersion?.(change.data.streamVersion);
+        return;
+      }
       const parsed = RoomChatMessageSchema.safeParse(ctx.data);
       if (!parsed.success) {
         // 052 EARS-10 — not the chat's: it goes to the poll as it came.
@@ -263,6 +272,7 @@ export function RoomChat({
     receiveOther,
     channelSubscribed,
     channelLost,
+    onStreamVersion,
   ]);
 
   // React to the log growing: stuck → autoscroll to newest (scrollTop 0 in the

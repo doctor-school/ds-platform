@@ -22,6 +22,7 @@ const GRANT = {
   liveAt: "2026-07-17T16:03:00.000Z",
   presenceCount: 1,
   stream: null,
+  streamVersion: 0,
   chat: {
     url: "ws://stand.example/connection/websocket",
     token: "fresh-token-from-the-gate",

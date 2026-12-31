@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
@@ -60,6 +60,9 @@ import { useLocalizedResolver } from "@/lib/use-localized-resolver";
  * before the round-trip. Writes via `PUT /v1/admin/events/:id/stream` through the
  * Refine custom mutation, conditional on the version the form shows (EARS-25).
  * Stock DS controls (EARS-11).
+ *
+ * On a `live` event the save first enters the inline confirm of EARS-16 (EARS-32):
+ * the fields stay on the screen locked, so what is confirmed is what is sent.
  */
 export function StreamConfigForm({
   detail,
@@ -95,9 +98,22 @@ export function StreamConfigForm({
     onEdited: save.setEdited,
   });
   const [ok, setOk] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (confirming || !cancelled.current) return;
+    cancelled.current = false;
+    saveButton.current?.focus();
+  }, [confirming]);
 
-  async function submit(values: StreamConfigFields) {
+  function submit(values: StreamConfigFields) {
     setOk(false);
+    if (detail.state === "live") return setConfirming(true);
+    return send(values);
+  }
+
+  async function send(values: StreamConfigFields) {
     const body: ConfigureStreamRequest = {
       provider: values.provider,
       embedRef: values.embedRef.trim(),
@@ -110,7 +126,9 @@ export function StreamConfigForm({
         meta: { version },
       }),
     );
-    if (applied !== null) setOk(applied);
+    if (applied === null) return;
+    setConfirming(false);
+    setOk(applied);
   }
 
   // 007 EARS-17 — a cancelled event has no stream card, unless its edit is held.
@@ -136,61 +154,82 @@ export function StreamConfigForm({
                   {t("events.toast.streamConfigured")}
                 </Alert>
               ) : null}
-              <FormField
-                control={form.control}
-                name="provider"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel htmlFor="provider">
-                      {t("events.fields.provider")}
-                    </FormLabel>
-                    <FormControl>
-                      <TokenSelect
-                        id="provider"
-                        data-testid="provider"
-                        {...field}
-                      >
-                        {TYPED_STREAM_PROVIDERS.map((p) => (
-                          <option key={p} value={p}>
-                            {t(`events.providers.${p}`)}
-                          </option>
-                        ))}
-                      </TokenSelect>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="embedRef"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel htmlFor="embedRef">
-                      {t("events.fields.embedRef")}
-                    </FormLabel>
-                    <FormControl>
-                      <Input id="embedRef" data-testid="embed-ref" {...field} />
-                    </FormControl>
-                    {/* The reference shape differs per provider (id vs VK triple vs the
-                  cdnvideo player URL, #1134) — the hint tracks the selected one. */}
-                    <FormMessage>
-                      {t(
-                        `events.fields.embedRefHint.${form.watch("provider")}`,
-                      )}
-                    </FormMessage>
-                  </FormItem>
-                )}
-              />
-              <div>
-                <Button
-                  type="submit"
-                  loading={mutation.isPending}
-                  data-testid="save-stream"
-                >
-                  {t("events.action.configureStream")}
-                </Button>
-              </div>
+              <fieldset
+                disabled={confirming}
+                className="flex min-w-0 flex-col gap-4"
+              >
+                <FormField
+                  control={form.control}
+                  name="provider"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel htmlFor="provider">
+                        {t("events.fields.provider")}
+                      </FormLabel>
+                      <FormControl>
+                        <TokenSelect
+                          id="provider"
+                          data-testid="provider"
+                          {...field}
+                        >
+                          {TYPED_STREAM_PROVIDERS.map((p) => (
+                            <option key={p} value={p}>
+                              {t(`events.providers.${p}`)}
+                            </option>
+                          ))}
+                        </TokenSelect>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="embedRef"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel htmlFor="embedRef">
+                        {t("events.fields.embedRef")}
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          id="embedRef"
+                          data-testid="embed-ref"
+                          {...field}
+                        />
+                      </FormControl>
+                      {/* The reference shape differs per provider (id vs VK triple vs the
+                    cdnvideo player URL, #1134) — the hint tracks the selected one. */}
+                      <FormMessage>
+                        {t(
+                          `events.fields.embedRefHint.${form.watch("provider")}`,
+                        )}
+                      </FormMessage>
+                    </FormItem>
+                  )}
+                />
+              </fieldset>
+              {confirming ? (
+                <StreamChangeConfirm
+                  pending={mutation.isPending}
+                  onCancel={() => {
+                    cancelled.current = true;
+                    setConfirming(false);
+                  }}
+                  onConfirm={() => void form.handleSubmit(send)()}
+                />
+              ) : (
+                <div>
+                  <Button
+                    ref={saveButton}
+                    type="submit"
+                    loading={mutation.isPending}
+                    data-testid="save-stream"
+                  >
+                    {t("events.action.configureStream")}
+                  </Button>
+                </div>
+              )}
             </form>
           </Form>
         ) : (
@@ -198,5 +237,70 @@ export function StreamConfigForm({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * 007 EARS-32 — the confirmation of a change on a `live` event, by the rules of
+ * EARS-16: it takes the focus, Esc cancels, and the second click of a double-click
+ * on the save, or the repeats of an Enter held down there, which land on the confirm
+ * button, do not confirm.
+ */
+function StreamChangeConfirm({
+  pending,
+  onCancel,
+  onConfirm,
+}: {
+  pending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const t = useTranslations();
+  const textId = useId();
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => confirmButton.current?.focus(), []);
+  return (
+    <div
+      role="group"
+      aria-label={t("events.streamChange.confirm")}
+      className="flex flex-col gap-3"
+      data-testid="stream-confirm"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || pending) return;
+        event.preventDefault();
+        onCancel();
+      }}
+    >
+      <p id={textId} className="text-sm font-bold">
+        {t("events.streamChange.warning")}
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          ref={confirmButton}
+          type="button"
+          loading={pending}
+          aria-describedby={textId}
+          data-testid="stream-confirm-submit"
+          onKeyDown={(event) => {
+            if (event.repeat) event.preventDefault();
+          }}
+          onClick={(event) => {
+            if (event.detail > 1) return;
+            onConfirm();
+          }}
+        >
+          {t("events.streamChange.confirm")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          data-testid="stream-confirm-cancel"
+          onClick={onCancel}
+        >
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </div>
   );
 }

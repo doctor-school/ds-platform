@@ -45,8 +45,8 @@ export interface MyEventListContext {
  * row in the zone of its city.
  *
  * The room CTA of a registered live row is the `roomHref` the api resolved for
- * the calling host (gate §4.3 D8) — the projection never builds a room path. An
- * `ended` row's CTA leads back to its event page on the host, where the recording
+ * the calling host (gate §4.3 D8) — the projection never builds a room path. A
+ * finished row's CTA leads back to its event page on the host, where the recording
  * lives; its recording-state line (under the date) carries the state (including `preparing`).
  */
 export function buildMyEventListItems(

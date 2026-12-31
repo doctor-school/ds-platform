@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { EVENT_VENUE_SHAPE } from "./event-venue.schema.js";
 import { RecordingProjectionSchema } from "../recordings/recordings.schema.js";
-import { EventLifecycleStateSchema } from "./events.schema.js";
+import {
+  EventLifecycleStateSchema,
+  PAST_BROADCAST_STATES,
+} from "./events.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
 // 005 — Event-registration contracts (API SSOT, ADR-0002 §3, ADR-0006 §6.2).
@@ -77,8 +80,9 @@ export type MyEventsQuery = z.infer<typeof MyEventsQuerySchema>;
 /**
  * The lifecycle states a «Мои события» row can carry (014 EARS-9). The union of
  * the two tabs' membership rules: `published`/`live` and an event cancelled from
- * `published` (020 EARS-31) on the Предстоящие side, and `ended` on the Записи
- * side. `hidden` is deliberately ABSENT — feature 004's
+ * `published` (020 EARS-31) on the Предстоящие side, and the finished states
+ * (`PAST_BROADCAST_STATES`: `ended`, and `in_archive` of a legacy event) on the
+ * Записи side. `hidden` is deliberately ABSENT — feature 004's
  * visibility policy hides a hidden event from every listing surface, so it
  * belongs to NEITHER tab, and leaving it out of the field type means the SQL
  * filter and the contract cannot drift apart. `draft` is unreachable: it is never
@@ -87,7 +91,7 @@ export type MyEventsQuery = z.infer<typeof MyEventsQuerySchema>;
 export const MY_EVENT_STATES = [
   "published",
   "live",
-  "ended",
+  ...PAST_BROADCAST_STATES,
   // A draft-cancelled event is never public, so its registration is in neither tab.
   "cancelled",
 ] as const;
@@ -117,7 +121,7 @@ export type MyEventState = z.infer<typeof MyEventStateSchema>;
  * canonical resolver, so the badge a doctor sees on their own row can never
  * disagree with the badge on the public card. It is `null` on an `upcoming` row
  * (a not-yet-finished event has no recording state to speak of) and always PRESENT
- * on a `recordings` row: an `ended` event with nothing published resolves to
+ * on a `recordings` row: a finished event with nothing published resolves to
  * `preparing`, which is why every finished registration appears on the Записи tab
  * whether or not a recording exists (EARS-9).
  */

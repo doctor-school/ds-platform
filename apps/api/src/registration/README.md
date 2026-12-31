@@ -68,15 +68,17 @@ state, recording, participationFormat, roomHref }`. `roomHref` is the CALLING
     while its start is in the future — it never airs, so it leaves at its start;
     **nearest `startsAt` first**, `recording` always `null`. An event cancelled
     as a draft is in neither tab.
-  - **`recordings`** — the doctor's **full** `ended` history, **newest first**,
-    with NO temporal window: an эфир from two years ago is still listed. Each row
+  - **`recordings`** — the doctor's **full** finished history
+    (`PAST_BROADCAST_STATES`: `ended`, and `in_archive` of a legacy event),
+    **newest first**, with NO temporal window: an эфир from two years ago is still listed. Each row
     carries feature 014's source-free `RecordingProjection`, resolved through
     014's own `RecordingsProjectionService` (#1340) in one batched statement —
     never re-derived here, so the badge on a doctor's own row and the badge on the
-    public card have one implementation. An `ended` event with nothing published
+    public card have one implementation. A finished event with nothing published
     resolves to `preparing`, which is why it is still listed and still badged.
-  - `hidden` registrations are in **neither** tab and **neither** count
-    (feature 004's visibility policy). Tab membership is one SQL predicate
+  - A `hidden` event (feature 004's visibility policy), a retired registration and
+    a retired event (ADR-0003 design §3.6 rule 3) are in **neither** tab and
+    **neither** count. Tab membership is one SQL predicate
     (`tabMembership`) shared by the row query and the count query, so a listed row
     and a counted row can never be different sets.
 

@@ -202,8 +202,9 @@ export class RegistrationService {
    * predicate: `upcoming` is `published`/`live` inside the 004 air window
    * (`starts_at ≥ now − AIR_WINDOW_MS`) plus an event cancelled from `published`
    * (020 EARS-31) while its start is in the future, nearest-first, `recordings` is the
-   * doctor's FULL `ended` history newest-first, and `hidden` and a draft-cancelled
-   * event are in neither.
+   * doctor's FULL finished history (`ended` and the legacy `in_archive`)
+   * newest-first, and a `hidden`, draft-cancelled or retired event and a retired
+   * registration are in neither.
    *
    * The `recording` badge is resolved through feature 014's own canonical
    * projection service (#1340) in ONE batched statement for the whole page — the
@@ -247,8 +248,8 @@ export class RegistrationService {
       data: rows.map((row) => ({
         ...row,
         // `resolveRecordingProjections` sets an entry for EVERY requested id
-        // (`preparing` when nothing is published), which is precisely why an
-        // ended event with no recording is still LISTED and still badged.
+        // (`preparing` when nothing is published), which is precisely why a
+        // finished event with no recording is still LISTED and still badged.
         recording: projections.get(row.eventId) ?? null,
         roomHref: myEventRoomHref(row, routes),
       })),

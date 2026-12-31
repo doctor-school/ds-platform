@@ -405,11 +405,32 @@ Feature: A finished broadcast keeps its value as a recording, and the archive is
       Then that event is listed with the preparing badge
       And its link opens the event page showing the plaque
 
+    @EARS-9 @core @happy @rule @proof:api
+    Scenario: An archived old broadcast is listed among the finished ones
+      Given a doctor registered for ended events and for a legacy event in the archive
+      When the doctor opens the «Записи» tab
+      Then the archived event is listed in its newest-first place with its recording state
+      And the tab count includes it
+
     @EARS-9 @core @failure
     Scenario: A hidden registered event appears in neither tab
       Given a doctor registered for an event that was later hidden
       When the doctor opens either tab of «Мои события»
       Then that event is not listed
+
+    @EARS-9 @core @failure @rule @proof:api
+    Scenario: A retired registration appears in neither tab
+      Given a doctor whose registrations for an upcoming and for a past event were retired
+      When the doctor opens either tab of «Мои события»
+      Then neither event is listed
+      And neither tab count includes them
+
+    @EARS-9 @core @failure @rule @proof:api
+    Scenario: A retired event appears in neither tab
+      Given a doctor registered for an event that was later retired
+      When the doctor opens either tab of «Мои события»
+      Then that event is not listed
+      And neither tab count includes it
 
     # ---------------------------------------------------------------- shared unit
 

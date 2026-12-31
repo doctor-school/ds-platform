@@ -212,7 +212,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ...(overrides.participationFormat === "offline"
           ? {
               startsAtMsk: undefined,
+              durationMin: undefined,
               startsAtLocal: "2031-03-17T19:00",
+              endsAtLocal: "2031-03-17T20:30",
               venueCity: "Москва",
               venueTimeZone: "Europe/Moscow",
             }

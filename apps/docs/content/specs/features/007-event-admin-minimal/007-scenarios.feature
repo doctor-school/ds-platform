@@ -591,7 +591,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator opens its card again
     Then the form shows the same city, start and end
 
-  @EARS-26 @rule @happy
+  @EARS-26 @rule @proof:api @proof:app-e2e @happy
   Scenario: A city abroad is typed and its zone is chosen from the list
     Given a platform_admin operator on the create form with the format in person
     When the operator types the city "Берлин", chooses the zone "Europe/Berlin" and enters a start and an end
@@ -631,7 +631,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When a later load of the book renames and retires that settlement
     Then the event keeps the name and the zone it was stored with
 
-  @EARS-27 @rule @failure
+  @EARS-27 @rule @proof:api @proof:app-e2e @failure
   Scenario Outline: A wrong start or end of an in-person event is refused at its field
     Given a platform_admin operator editing an in-person event in Берлин
     When the operator saves the start <start> and the end <end>
@@ -644,13 +644,13 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
       | 2027-04-23 10:00 | 2027-05-07 10:01 | end   |
       | 2027-03-28 02:30 | 2027-03-28 12:00 | start |
 
-  @EARS-27 @rule @edge
+  @EARS-27 @rule @proof:api @proof:app-e2e @edge
   Scenario: Moving the start keeps the length
     Given an in-person event from 23 April 10:00 to 24 April 18:00
     When the operator moves the start to 14 May 10:00 in the form
     Then the end reads 15 May 18:00
 
-  @EARS-27 @rule @failure
+  @EARS-27 @rule @proof:api @proof:app-e2e @failure
   Scenario: An event over several days cannot become an online one
     Given an in-person event of 32 hours
     When an operator switches it to online and saves

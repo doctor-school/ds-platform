@@ -202,9 +202,10 @@ default** so an omitted key leaves the stored value and `venue: null`
 explicitly clears it) plus an **optional** `programPdf` file (a PDF-only
 replacement carries no field edits, so an absent payload is an empty patch, not a
 400). A present `speakers` list replaces the stored ordered list wholesale; the
-re-entered start is re-folded into one canonical instant by `event-city.ts` (007 EARS-26, EARS-28):
-`startsAtLocal` by the clock of the city in person, `startsAtMsk` otherwise; another zone
-keeps the hours and moves the instant. A new
+re-entered time is re-folded into one canonical instant and a length by `event-city.ts`
+(007 EARS-26 to EARS-28): `startsAtLocal` with `endsAtLocal` by the clock of the city in person,
+`startsAtMsk` with `durationMin` otherwise and for an архивный эфир; another zone
+keeps the hours and the length and moves the instant. A new
 program PDF lands under a **fresh, event-scoped key** — the replacement never
 overwrites the superseded object in place, so the aggregate simply points at the
 new key. An edit to an **`hidden`** event is refused with a **409**

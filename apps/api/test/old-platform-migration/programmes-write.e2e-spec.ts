@@ -697,20 +697,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
               includeRetired: false,
             } as never),
           );
+          const msk = (minutes: number) =>
+            new Date(Date.parse(d.startsAt) + 3 * 3_600_000 + minutes * 60_000)
+              .toISOString()
+              .slice(0, 16);
           const saved = await service.update(
             eventId,
             UpdateEventRequestSchema.parse({
               title: d.title,
               school: d.school,
-              // No city yet, so an in-person event is typed in МСК too.
-              [d.participationFormat === "offline"
-                ? "startsAtLocal"
-                : "startsAtMsk"]: new Date(
-                Date.parse(d.startsAt) + 3 * 3_600_000,
-              )
-                .toISOString()
-                .slice(0, 16),
-              durationMin: d.durationMin,
+              // An архивный эфир is typed in МСК and minutes in every format; so
+              // is any event with no city yet, but in person by its end (EARS-27).
+              ...(d.participationFormat === "offline" && d.origin !== "legacy"
+                ? {
+                    startsAtLocal: msk(0),
+                    endsAtLocal: msk(d.durationMin),
+                  }
+                : { startsAtMsk: msk(0), durationMin: d.durationMin }),
               description: d.description,
               specialties: d.specialties,
               specialtyLinks: d.specialtyLinks.map((l) => ({

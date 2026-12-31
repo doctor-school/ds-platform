@@ -5,7 +5,7 @@ import {
 } from "@ds/schemas";
 import type { EventFormFields, StreamConfigFields } from "@/lib/form-schemas";
 import { eventCityFields } from "@/lib/event-city";
-import { startFieldValue } from "@/lib/event-time";
+import { endFieldValue, startFieldValue } from "@/lib/event-time";
 
 /**
  * The server aggregate → form fields projection for the event detail surface
@@ -30,6 +30,9 @@ export function eventFormFields(detail?: EventAdminDetail): EventFormFields {
     school: detail?.school ?? "",
     // 007 EARS-26 — the hours on the wall of the hall in person, МСК otherwise.
     startsAt: detail ? startFieldValue(detail) : "",
+    // 007 EARS-27 — the end is the length by the same clock; the form shows it in
+    // person and the minutes otherwise, and keeps the two in step.
+    endsAt: detail ? endFieldValue(detail) : "",
     ...eventCityFields(detail),
     durationMin: detail?.durationMin ?? 60,
     description: detail?.description ?? "",

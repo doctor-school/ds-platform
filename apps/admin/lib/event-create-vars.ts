@@ -3,14 +3,21 @@ import { eventCityVars } from "@/lib/event-city";
 import type { CreateEventVars } from "@/providers/data-provider";
 
 /**
- * The start in the one field of the format, and the city (007 EARS-26): the
- * server reads the typed hours in the zone of the city, or in МСК.
+ * The time in the one pair of the format, and the city (007 EARS-26, EARS-27): a
+ * start and an end the server reads in the zone of the city, or a start in МСК
+ * with the minutes. An архивный эфир takes the second pair in every format.
  */
-export function eventStartVars(values: EventFormValues) {
+export function eventTimeVars(
+  values: EventFormValues,
+  { legacy }: { legacy: boolean },
+) {
   return {
-    ...(values.participationFormat === "offline"
-      ? { startsAtLocal: values.startsAt.slice(0, 16) }
-      : { startsAtMsk: values.startsAt }),
+    ...(values.participationFormat === "offline" && !legacy
+      ? {
+          startsAtLocal: values.startsAt.slice(0, 16),
+          endsAtLocal: values.endsAt.slice(0, 16),
+        }
+      : { startsAtMsk: values.startsAt, durationMin: values.durationMin }),
     ...eventCityVars(values.city, values.participationFormat),
   };
 }
@@ -27,8 +34,7 @@ export function eventCreateVars(values: EventFormValues): CreateEventVars {
   return {
     title: values.title,
     school: values.school,
-    ...eventStartVars(values),
-    durationMin: values.durationMin,
+    ...eventTimeVars(values, { legacy: false }),
     description: values.description,
     specialties: values.specialties,
     specialtyLinks: values.specialtyLinks,

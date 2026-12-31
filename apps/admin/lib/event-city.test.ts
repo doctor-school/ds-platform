@@ -14,7 +14,7 @@ import {
   settlementLabel,
   timeZoneOption,
 } from "./event-city";
-import { eventTimeRefusal } from "./event-time-refusal";
+import { eventTimeRefusal, eventTimeRefusalKey } from "./event-time-refusal";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const chosen = {
@@ -211,5 +211,27 @@ describe("007 EARS-26 — the city in the form and in the request", () => {
       reason: "skipped",
     });
     expect(refusal("specialtyLinks", "primary")).toBe(null);
+  });
+
+  it("007 EARS-27: a refused end or length stands at its field in its own words", () => {
+    const key = (path: string, reason: string) => {
+      const refused = eventTimeRefusal({
+        statusCode: 400,
+        issues: [{ path: [path], params: { reason } }],
+      });
+      return refused && [refused.field, eventTimeRefusalKey(refused)];
+    };
+    expect(key("endsAtLocal", "order")).toEqual([
+      "endsAt",
+      "events.city.refused.order",
+    ]);
+    expect(key("endsAtLocal", "tooLong")).toEqual([
+      "endsAt",
+      "events.city.refused.tooLong",
+    ]);
+    expect(key("durationMin", "tooLong")).toEqual([
+      "durationMin",
+      "events.validation.durationMax",
+    ]);
   });
 });

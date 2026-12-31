@@ -69,7 +69,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
 
     // The city says that the time goes by its clock, so the date field no
     // longer says МСК.
-    await expect(page.getByLabel("Дата и время (местное)")).toBeVisible();
+    await expect(page.getByLabel("Начало")).toBeVisible();
     await expect(page.getByTestId("event-form")).toContainText(
       "Время будет прочитано по часам города, когда вы выберете часовой пояс.",
     );
@@ -131,6 +131,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
     await expect(page.getByTestId("event-moscow-time")).toHaveText(
       "По Москве: 23 апреля 2031 г., 11:00",
     );
+    await page.locator("#endsAt").fill("2031-04-24T18:00");
     await evidenceShot(page, "admin-city-abroad");
     await page.getByTestId("submit-event").click();
     await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
@@ -140,6 +141,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       "(Europe/Berlin)",
     );
     await expect(page.locator("#startsAt")).toHaveValue("2031-04-23T10:00");
+    await expect(page.locator("#endsAt")).toHaveValue("2031-04-24T18:00");
     await expect(page.getByTestId("event-detail-header")).toContainText(
       "23 апреля 2031 г., 10:00 МСК−1",
     );

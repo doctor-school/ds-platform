@@ -192,6 +192,34 @@ export function formatEventTime(input: EventTimeInput): EventTime {
   };
 }
 
+const MINUTE_MS = 60_000;
+/** An evening meeting that ends after midnight stays a one-day event. */
+const ONE_DAY_MAX_MINUTES = 12 * 60;
+
+/**
+ * 004 EARS-22 — the number of days an event is over, by the clock of its city: 1
+ * unless it is in person, longer than 12 hours, and its last minute falls on a
+ * later date than its start. An end at exactly 00:00 adds no day.
+ */
+export function eventDayCount(
+  event: { startsAt: string | Date; durationMin: number } & EventZoneFacts,
+): number {
+  if (
+    event.participationFormat !== "offline" ||
+    event.durationMin <= ONE_DAY_MAX_MINUTES
+  ) {
+    return 1;
+  }
+  const { dayKey } = formatsFor(shownTimeZoneOf(event, MOSCOW_TIME_ZONE));
+  const start = new Date(event.startsAt);
+  const lastMinute = new Date(
+    start.getTime() + (event.durationMin - 1) * MINUTE_MS,
+  );
+  const days =
+    Date.parse(dayKey.format(lastMinute)) - Date.parse(dayKey.format(start));
+  return Math.round(days / (24 * 60 * MINUTE_MS)) + 1;
+}
+
 /** The fields that decide the order of two events inside one shown day. */
 export type EventDayOrderFacts = EventZoneFacts & {
   id: string;

@@ -215,7 +215,6 @@
 007 | A caller who may not edit the event cannot change the option [2]
 007 | A cancelled confirmation changes nothing | #4987
 007 | A cancelled event takes no edit, no stream change, no room and no registration | #4412
-007 | A city abroad is typed and its zone is chosen from the list | #5207
 007 | A copied event has no broadcast | #4987
 007 | A copy carries the authored data and none of the per-occasion data | #4412
 007 | A copy that fails the create validation writes nothing | #4412
@@ -233,10 +232,8 @@
 007 | A second press creates no second broadcast | #4987
 007 | A silent Kinescope does not hold the close of the room | #4987
 007 | A typed Kinescope reference is refused | #4987
-007 | A wrong start or end of an in-person event is refused at its field | #4986
 007 | Absolute admin times render in МСК regardless of the operator's timezone
 007 | Admin state is exactly what the portal surfaces reflect
-007 | An event over several days cannot become an online one | #4986
 007 | An event that existed before the default changed reads hidden
 007 | An event that existed before the option reads it as off
 007 | An invalid lifecycle jump is refused server-side and never offered in the UI
@@ -251,7 +248,6 @@
 007 | Cancelling an event outside draft and published is refused with nothing changed | #4412
 007 | Kinescope cannot be chosen before its broadcast is ready | #4987
 007 | Kinescope is not offered where there is no live project | #4987
-007 | Moving the start keeps the length | #4986
 007 | No broadcast is created when Kinescope does not confirm the viewer check | #4987
 007 | One operator runs a webinar end to end, from creation to archive
 007 | Opening and closing the room are the live and ended transitions

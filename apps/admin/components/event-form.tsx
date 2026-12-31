@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useList, useOne } from "@refinedev/core";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
@@ -23,6 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from "@ds/design-system/form";
+import { eventPageDateLine } from "@ds/design-system/blocks";
 import {
   ADMIN_LIST_PAGE_SIZE_MAX,
   type AttachRecordingRequest,
@@ -32,6 +33,7 @@ import {
   type EventKindAdminListItem,
   type EventParticipationFormat,
   type EventSpecialtyLinksInput,
+  eventDayCount,
   type ProjectAdminDetail,
   RECORDING_KINDS,
 } from "@ds/schemas";
@@ -43,21 +45,32 @@ import {
   RelationshipEndpointPicker,
   relationshipEndpointPickerId,
 } from "@/components/relationship-endpoint-picker";
-import { cityIsOptional, type EventCityFields } from "@/lib/event-city";
+import type { EventCityFields } from "@/lib/event-city";
 import {
   FORM_SYNC_RESET_OPTIONS,
   eventFormFields,
 } from "@/lib/event-form-fields";
 import {
-  EventEditFormSchema,
-  EventEditWithoutCityFormSchema,
+  eventEditFormSchema,
   EventFormSchema,
   type EventFormFields,
 } from "@/lib/form-schemas";
 import type { EventSpecialtyRefused } from "@/lib/event-specialty-refusal";
 import { showsRescheduleHint } from "@/lib/event-reschedule-hint";
-import type { EventTimeRefused } from "@/lib/event-time-refusal";
-import { moscowTimeOf, typingZone } from "@/lib/event-time";
+import {
+  type EventTimeRefused,
+  eventTimeRefusalKey,
+} from "@/lib/event-time-refusal";
+import {
+  cityTimeOf,
+  moscowTimeOf,
+  startMoment,
+  typedAs,
+  typedLength,
+  type TypedTime,
+  typingZone,
+} from "@/lib/event-time";
+import { useEventLength } from "@/lib/use-event-length";
 import { useRenderedVersion } from "@/lib/use-event-card";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
 import { useRevealingSubmit } from "@/lib/use-revealing-submit";
@@ -72,8 +85,11 @@ export interface EventFormValues {
   title: string;
   school: string;
   startsAt: string;
+  /** The end of an in-person event, typed the same way (007 EARS-27). */
+  endsAt: string;
   /** 007 EARS-26 — the city as the form holds it. */
   city: EventCityFields;
+  /** The length of any other event. */
   durationMin: number;
   description: string;
   /** «Для кого» of an event for `experts`; empty for `doctors`. */
@@ -158,7 +174,7 @@ function legacySubmission(
  * The shared create/edit aggregate form (design §4, §8). Client-side validation
  * (#665) is DERIVED from the `@ds/schemas` SSOT via {@link EventFormSchema} and
  * rendered as inline RU messages (EARS-10) through the design-system `<FormMessage>`
- * — required / bounds (МСК datetime, duration ≥ 1, ≤ 24h, field lengths, per-token
+ * — required / bounds (the start, the end or the minutes, field lengths, per-token
  * specialty length). The server Zod DTO stays the authority; this only surfaces the
  * error before the round-trip. Validation fires on blur (`mode: onTouched`) so it
  * never nags mid-typing. 012 EARS-24 (#1607): the form carries NO speaker list —
@@ -200,12 +216,16 @@ export function EventForm({
   loaded?: number;
   /** The specialty choice the last save was refused for, marked at its field. */
   specialtyRefusal?: EventSpecialtyRefused | null;
-  /** The city, zone or start the last save was refused for. */
+  /** The city, zone, start, end or length the last save was refused for. */
   timeRefusal?: EventTimeRefused | null;
   /** Told whether the form holds an unsaved edit (007 EARS-25). */
   onEdited?: (edited: boolean) => void;
 }) {
   const t = useTranslations();
+  const schema = useMemo(
+    () => (detail ? eventEditFormSchema(detail) : EventFormSchema),
+    [detail],
+  );
   const form = useForm<EventFormFields>({
     mode: "onTouched",
     // Create and edit author the same aggregate, but only the create form
@@ -213,14 +233,7 @@ export function EventForm({
     // BLOCKER: the edit form of an архивный эфир refused to save against a
     // recording it does not render).
     resolver: useLocalizedResolver(
-      (!detail
-        ? EventFormSchema
-        : cityIsOptional(detail)
-          ? EventEditWithoutCityFormSchema
-          : EventEditFormSchema) as unknown as z.ZodType<
-        EventFormFields,
-        EventFormFields
-      >,
+      schema as unknown as z.ZodType<EventFormFields, EventFormFields>,
     ),
     defaultValues: eventFormFields(detail),
     // The form FOLLOWS the server aggregate (#1593). The detail page re-reads the
@@ -255,34 +268,44 @@ export function EventForm({
   const isCreateLegacy = !detail && legacyChecked;
   // 007 EARS-19 — a changed start on a published event is a reschedule, and
   // its registrants get a letter about the new time (EARS-20).
-  const typedStart = {
+  const typedTime: TypedTime = {
     startsAt: form.watch("startsAt"),
+    endsAt: form.watch("endsAt"),
     // An архивный эфир is authored in МСК whatever its format (014 EARS-24).
-    participationFormat: isCreateLegacy
-      ? ("" as const)
-      : form.watch("participationFormat"),
+    participationFormat: legacyVariant ? "" : form.watch("participationFormat"),
     venueTimeZone: form.watch("venueTimeZone"),
   };
-  const inPerson = typedStart.participationFormat === "offline";
+  const inPerson = typedTime.participationFormat === "offline";
   // 007 EARS-26 — a named city whose zone is still to be chosen: the hours are
   // that city's, but no moment is known yet.
   const awaitsZone =
     inPerson &&
-    typedStart.venueTimeZone === "" &&
+    typedTime.venueTimeZone === "" &&
     form.watch("venueCity").trim() !== "";
-  const localStart =
-    inPerson && (typedStart.venueTimeZone !== "" || awaitsZone);
-  const rescheduleHint = !awaitsZone && showsRescheduleHint(detail, typedStart);
-  const moscowTime = moscowTimeOf(typedStart);
+  const localStart = inPerson && (typedTime.venueTimeZone !== "" || awaitsZone);
+  const rescheduleHint = !awaitsZone && showsRescheduleHint(detail, typedTime);
+  const moscowTime = moscowTimeOf(typedTime);
+  const cityTime = cityTimeOf(typedTime);
+  // 007 EARS-27 — the end is typed in person and the minutes otherwise; the days
+  // and the line of the site are read off a pair that can be saved.
+  const eventLength = useEventLength(form, detail, typedTime, loaded);
+  const start = startMoment(typedTime, detail);
+  const length = typedLength(typedTime, detail);
+  const inPersonEvent =
+    inPerson && !awaitsZone && start && typeof length === "number"
+      ? {
+          startsAt: start.toISOString(),
+          durationMin: length,
+          format: "offline" as const,
+          participationFormat: "offline" as const,
+          venueTimeZone: typedTime.venueTimeZone || null,
+        }
+      : null;
   // 007 EARS-28 — another zone keeps the hours and moves the moment.
   const hoursKept =
     detail !== undefined &&
     !awaitsZone &&
-    typingZone(typedStart) !==
-      typingZone({
-        participationFormat: detail.participationFormat,
-        venueTimeZone: detail.venueTimeZone ?? "",
-      });
+    typingZone(typedTime) !== typingZone(typedAs(detail));
 
   const audience = form.watch("audience");
   const losesSpecialties =
@@ -308,7 +331,7 @@ export function EventForm({
     if (!timeRefusal) return;
     form.setError(timeRefusal.field, {
       type: "server",
-      message: t(`events.city.refused.${timeRefusal.reason}`),
+      message: t(eventTimeRefusalKey(timeRefusal)),
     });
   }, [timeRefusal, form, t]);
 
@@ -317,6 +340,7 @@ export function EventForm({
       title: fieldsValue.title,
       school: fieldsValue.school,
       startsAt: fieldsValue.startsAt,
+      endsAt: fieldsValue.endsAt,
       city: {
         cityTyped: fieldsValue.cityTyped,
         settlementId: fieldsValue.settlementId,
@@ -513,14 +537,22 @@ export function EventForm({
             render={({ field }) => (
               <FormItem>
                 <FormLabel htmlFor="startsAt">
-                  {localStart
+                  {inPerson
                     ? t("events.fields.startsAtLocal")
                     : legacyVariant
                       ? t("events.fields.heldAtMsk")
                       : t("events.fields.startsAtMsk")}
                 </FormLabel>
                 <FormControl>
-                  <Input id="startsAt" type="datetime-local" {...field} />
+                  <Input
+                    id="startsAt"
+                    type="datetime-local"
+                    {...field}
+                    onBlur={() => {
+                      field.onBlur();
+                      eventLength.startLeft();
+                    }}
+                  />
                 </FormControl>
                 {/* One helper element per field (one description id): the
                     EARS-19 reschedule line joins the МСК helper. */}
@@ -533,6 +565,11 @@ export function EventForm({
                   {moscowTime && (
                     <span className="block" data-testid="event-moscow-time">
                       {t("events.fields.moscowTime", { time: moscowTime })}
+                    </span>
+                  )}
+                  {cityTime && (
+                    <span className="block" data-testid="event-city-time">
+                      {t("events.fields.cityTime", { time: cityTime })}
                     </span>
                   )}
                   {hoursKept && (
@@ -549,26 +586,74 @@ export function EventForm({
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="durationMin"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel htmlFor="durationMin">
-                  {t("events.fields.durationMin")}
-                </FormLabel>
-                <FormControl>
-                  <Input
-                    id="durationMin"
-                    type="number"
-                    inputMode="numeric"
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          {inPerson ? (
+            <FormField
+              control={form.control}
+              name="endsAt"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel htmlFor="endsAt">
+                    {t("events.fields.endsAtLocal")}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      id="endsAt"
+                      type="datetime-local"
+                      {...field}
+                      onChange={(e) => {
+                        field.onChange(e);
+                        eventLength.endTyped(e.target.value);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage>
+                    {t("events.fields.endsAtLocalHint")}
+                    {inPersonEvent && (
+                      <>
+                        <span className="block" data-testid="event-days">
+                          {t("events.fields.days", {
+                            count: eventDayCount(inPersonEvent),
+                          })}
+                        </span>
+                        {/* What the event page says now, by its own function:
+                            minutes until #4986 brings the range of days. */}
+                        <span className="block" data-testid="event-site-line">
+                          {t("events.fields.siteLine", {
+                            line: eventPageDateLine(inPersonEvent),
+                          })}
+                        </span>
+                      </>
+                    )}
+                  </FormMessage>
+                </FormItem>
+              )}
+            />
+          ) : (
+            <FormField
+              control={form.control}
+              name="durationMin"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel htmlFor="durationMin">
+                    {t("events.fields.durationMin")}
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      id="durationMin"
+                      type="number"
+                      inputMode="numeric"
+                      {...field}
+                      onChange={(e) => {
+                        field.onChange(e);
+                        eventLength.minutesTyped();
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
         </div>
 
         <FormField

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Event, NewEvent } from "@ds/db";
+import { z } from "zod";
 import {
   type CancelEventRequest,
   canTransition,
@@ -11,6 +12,7 @@ import {
   type CreateEventRequest,
   CreateEventFieldsSchema,
   doctorEventsFeedDayOf,
+  EVENT_LENGTH_MAX_MINUTES,
   type EventAdminCancellation,
   type EventAdminDetail,
   type EventParticipationFormat,
@@ -33,6 +35,7 @@ import {
   type PastBroadcastCard,
   type PublicEventListingPage,
   type PublicEventListingQuery,
+  MOSCOW_TIME_ZONE,
   mskLocalToInstant,
   mskMonthRange,
   mskYearRange,
@@ -40,6 +43,7 @@ import {
   type SignUpProof,
   type PublicEventPageSpeaker,
   type PublicEventState,
+  shownTimeZoneOf,
   slugifyTaxonomyTitle,
   type UpcomingBroadcastCard,
   type UpcomingBroadcastCardState,
@@ -69,12 +73,11 @@ import {
 import { SettlementsRepository } from "../addresses/settlements.repository.js";
 import {
   type CityInput,
-  editedStart,
+  createdTime,
+  editedTime,
   resolveEventCity,
-  startInput,
   type StoredCity,
-  typedStart,
-  typingZoneOf,
+  typedMoment,
 } from "./event-city.js";
 import { EventClassificationError } from "./event-classification.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
@@ -363,15 +366,26 @@ export class EventNotCancelledError extends Error {
   }
 }
 
-/** The `CreateEvent` payload rules a copy re-runs — all but the start, which the copy takes itself, and the city, which it carries as stored. */
+/**
+ * The `CreateEvent` payload rules a copy re-runs — all but the start, which the
+ * copy takes itself, and the city, which it carries as stored. The length is the
+ * stored one in minutes for every format, up to the limit of the format.
+ */
 const COPY_VALIDATION = CreateEventFieldsSchema.omit({
   startsAtMsk: true,
   startsAtLocal: true,
+  endsAtLocal: true,
   // The copy carries what the source stores, not a new choice (007 EARS-26).
   settlementId: true,
   venueCity: true,
   venueTimeZone: true,
-});
+})
+  .extend({ durationMin: z.number().int().positive() })
+  .refine(
+    (copy) =>
+      copy.durationMin <= EVENT_LENGTH_MAX_MINUTES[copy.participationFormat],
+    { path: ["durationMin"], message: "longer than this format allows" },
+  );
 
 /**
  * A writer a transition command enlists in its OWN transaction — 014 EARS-18's
@@ -677,7 +691,8 @@ export class EventsService {
   /**
    * EARS-1 — create an event in `draft` with the full field set. The typed
    * wall-clock — in the zone of the city in person, МСК otherwise (EARS-26) — is
-   * folded into ONE canonical UTC instant; the program PDF (when
+   * folded into ONE canonical UTC instant, and the end typed in person into the
+   * length (EARS-27); the program PDF (when
    * present) is uploaded to object storage and becomes the event's first
    * programme file. Speakers are NOT part of this payload: since 012 EARS-24 the
    * only speaker source is the `event_experts` link table, curated through the
@@ -690,12 +705,11 @@ export class EventsService {
     const slug = eventSlug(input.title);
     const { participationFormat } = input;
     const city = await this.cityOf(input, participationFormat, null);
-    const start = startInput(input, participationFormat);
-    const startsAt = typedStart(
-      start.value!,
-      typingZoneOf({ ...city, participationFormat }),
-      start.field,
-    );
+    const time = createdTime(input, {
+      participationFormat,
+      venueTimeZone: city.venueTimeZone,
+      origin: "platform",
+    });
 
     const programPdf = pdf ? await this.storeProgramPdf(slug, pdf) : undefined;
 
@@ -704,9 +718,8 @@ export class EventsService {
         slug,
         title: input.title,
         school: input.school,
-        startsAt,
+        ...time,
         ...city,
-        durationMin: input.durationMin,
         description: input.description,
         specialties: input.specialties,
         // #2517 — a blank venue is stored as "no venue", never as "".
@@ -787,7 +800,11 @@ export class EventsService {
     const startsAt =
       input.startsAtLocal === undefined
         ? new Date(input.startsAt!)
-        : typedStart(input.startsAtLocal, typingZoneOf(e), "startsAtLocal");
+        : typedMoment(
+            input.startsAtLocal,
+            shownTimeZoneOf(e, MOSCOW_TIME_ZONE),
+            "startsAtLocal",
+          );
 
     const parsed = COPY_VALIDATION.safeParse({
       title: e.title,
@@ -971,8 +988,9 @@ export class EventsService {
    * {@link EventNotEditableError} (`isEventEditable`) — the aggregate
    * is untouched and no PDF is replaced. Only the fields present in `input` are
    * overwritten (an omitted key leaves that field; `venue: null` explicitly
-   * clears it). The start is typed in the zone of the city in person and in МСК
-   * otherwise, and a new zone keeps the typed hours ({@link editedStart}).
+   * clears it). The start and the end are typed in the zone of the city in person,
+   * a start in МСК and minutes otherwise; a new zone keeps the typed hours and the
+   * length ({@link editedTime}).
    *
    * **GC-on-supersede (#627).** The transaction that swaps the file enqueues the
    * retained cleanup job of the superseded object, so the object goes after the
@@ -1031,18 +1049,20 @@ export class EventsService {
         | "showPresenceCount"
       >
     > = {};
-    // 007 EARS-26, EARS-28 — the city this edit leaves, and the start with it.
+    // 007 EARS-26 to EARS-28 — the city this edit leaves, and the time with it.
     // The write is a compare-and-set on the version read here, so what these
     // rules compared is what the write replaces.
     const participationFormat =
       input.participationFormat ?? current.event.participationFormat;
     const city = await this.cityOf(input, participationFormat, current.event);
-    Object.assign(patch, city);
-    const startsAt = editedStart(input, current.event, {
-      participationFormat,
-      venueTimeZone: city.venueTimeZone,
-    });
-    if (startsAt !== undefined) patch.startsAt = startsAt;
+    Object.assign(
+      patch,
+      city,
+      editedTime(input, current.event, {
+        participationFormat,
+        venueTimeZone: city.venueTimeZone,
+      }),
+    );
     // 012 EARS-26 / EARS-29 — the repository re-checks the EFFECTIVE pair.
     if (input.kindId !== undefined) patch.kindId = input.kindId;
     if (input.participationFormat !== undefined)
@@ -1056,7 +1076,6 @@ export class EventsService {
       patch.showPresenceCount = input.showPresenceCount;
     if (input.title !== undefined) patch.title = input.title;
     if (input.school !== undefined) patch.school = input.school;
-    if (input.durationMin !== undefined) patch.durationMin = input.durationMin;
     if (input.description !== undefined) patch.description = input.description;
     if (input.specialties !== undefined) patch.specialties = input.specialties;
     // #2517 — `null` clears the venue, a string sets it, `undefined` leaves it;

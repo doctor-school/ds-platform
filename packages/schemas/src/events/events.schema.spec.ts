@@ -593,6 +593,49 @@ describe("007 events schema", () => {
       ).toBe(false);
     });
 
+    it("007 EARS-27: in person the time is a start and an end; online and hybrid a start in МСК and minutes; the other pair is refused", () => {
+      const refused = (event: object) =>
+        (
+          CreateEventRequestSchema.safeParse({ ...base, ...event }).error
+            ?.issues ?? []
+        ).map((issue) => {
+          const { reason } =
+            (issue as { params?: { reason?: string } }).params ?? {};
+          return `${issue.path.join(".")}: ${reason ?? issue.code}`;
+        });
+      const inPerson = {
+        participationFormat: "offline",
+        startsAtMsk: undefined,
+        durationMin: undefined,
+        startsAtLocal: "2027-04-23T10:00",
+        endsAtLocal: "2027-04-24T18:00",
+      };
+      expect(refused(inPerson)).toEqual([]);
+      expect(refused({ ...inPerson, endsAtLocal: undefined })).toEqual([
+        "endsAtLocal: required",
+      ]);
+      expect(refused({ ...inPerson, durationMin: 1920 })).toContain(
+        "durationMin: too_big",
+      );
+      expect(refused({ ...inPerson, durationMin: 90 })).toEqual([
+        "durationMin: format",
+      ]);
+      for (const participationFormat of ["online", "hybrid"]) {
+        const event = { participationFormat };
+        expect(refused(event)).toEqual([]);
+        expect(refused({ ...event, durationMin: undefined })).toEqual([
+          "durationMin: required",
+        ]);
+        expect(refused({ ...event, endsAtLocal: "2027-04-24T18:00" })).toEqual([
+          "endsAtLocal: format",
+        ]);
+        expect(refused({ ...event, durationMin: 1440 })).toEqual([]);
+        expect(refused({ ...event, durationMin: 1500 })).toEqual([
+          "durationMin: too_big",
+        ]);
+      }
+    });
+
     it("012 EARS-24: create/update refuse the free-text speakers field", () => {
       // The cutover release (#1607) removed the free-text list from the event
       // contract: speakers are `event_experts` links only. The object schemas

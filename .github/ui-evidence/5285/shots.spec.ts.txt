@@ -1,0 +1,26 @@
+import { waitForClientReady } from "@ds/e2e/page-ready";
+import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+
+// Full-page captures of the build that serves :3004 (`SHOT` = before | after), whole matrix.
+const DIR = process.env.DRIVE_DIR!;
+const SEED = JSON.parse(readFileSync(`${DIR}/seed.json`, "utf8")) as { rich: string; live: string };
+for (const role of ["guest", "mid", "end"])
+  for (const theme of ["light", "dark"])
+    test(`shots ${role} ${theme}`, async ({ browser }) => {
+      for (const width of [1280, 390]) {
+        const context = await browser.newContext({ locale: "ru-RU", timezoneId: "Europe/Moscow", viewport: { width, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce", ...(role === "guest" ? {} : { storageState: `${DIR}/${role}.json` }) });
+        await context.addInitScript((t) => localStorage.setItem("ds-theme", t), theme);
+        const page = await context.newPage();
+        for (const course of ["rich", "live"] as const) {
+          await page.goto(`${process.env.E2E_DOCTOR_URL}/courses/${SEED[course]}`);
+          await waitForClientReady(page);
+          if (width === 1280) await expect(page.locator("#path aside")).toBeVisible();
+          await page.waitForLoadState("networkidle").catch(() => undefined);
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          await page.waitForTimeout(900);
+          await page.screenshot({ path: `${DIR}/${process.env.SHOT}-${course}-${role}-${width}-${theme}.png`, fullPage: true, animations: "disabled" });
+        }
+        await context.close();
+      }
+    });

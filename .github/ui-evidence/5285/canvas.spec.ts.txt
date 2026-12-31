@@ -1,0 +1,44 @@
+import { openRuntimeCanvas } from "@ds/e2e/canvas-runtime";
+import { test } from "@playwright/test";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+const CSS = readdirSync(".next/static/chunks").filter((f) => f.endsWith(".css")).map((f) => readFileSync(`.next/static/chunks/${f}`, "utf8")).filter((c) => c.includes("--color-primary-action")).join("\n");
+const DIR = process.env.DRIVE_DIR!;
+for (const dark of [false, true])
+  test(`canvas ${dark}`, async ({ browser }) => {
+    for (const [name, props] of [
+      ["sample", { signedIn: true, "участие": "обязательно", "курс": "длинные названия" }],
+      ["live", { signedIn: true, "курс": "как живой курс" }],
+    ] as const) {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+      const { page } = await openRuntimeCanvas(context, "doctor-course.dc.html", { props: { ...props, dark, "досрочная сдача": "нет попытки" } });
+      await page.addStyleTag({ content: CSS });
+      await page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${DIR}/canvas-${name}-390-${dark ? "dark" : "light"}.png`, fullPage: true });
+      if (!dark) {
+        const read = (sel: string) => [sel] as const;
+        const look = (els: Element[]) => els.map((el) => { const c = getComputedStyle(el); return [c.fontSize, c.fontWeight, c.lineHeight, c.letterSpacing, c.textAlign, c.color, c.webkitLineClamp].join(" "); });
+        const box = (els: Element[]) => els.map((l) => { const r = l.getBoundingClientRect(); return `${Math.round(r.left)}..${Math.round(r.right)}`; });
+        const uniq = (a: string[]) => [...new Set(a)];
+        void read;
+        const out: Record<string, string[]> = {};
+        out["canvas kicker"] = uniq(await page.locator("[data-path-label] > :nth-child(1)").evaluateAll(look));
+        out["canvas title"] = uniq(await page.locator("[data-path-label] > :nth-child(2)").evaluateAll(look));
+        out["canvas label"] = uniq(await page.locator("[data-path-label]").evaluateAll(box));
+        out["canvas node"] = uniq(await page.locator("button[id^='node-'], [data-course-event] > a").evaluateAll(box));
+        const seed = JSON.parse(readFileSync(`${DIR}/seed.json`, "utf8"));
+        const c2 = await browser.newContext({ locale: "ru-RU", viewport: { width: 390, height: 844 }, storageState: `${DIR}/mid.json` });
+        const p2 = await c2.newPage();
+        await p2.goto(`${process.env.E2E_DOCTOR_URL}/courses/${name === "live" ? seed.live : seed.rich}`);
+        await p2.waitForTimeout(800);
+        out["app kicker"] = uniq(await p2.locator("[data-snake-row] > :last-child > :nth-child(1)").evaluateAll(look));
+        out["app title"] = uniq(await p2.locator("[data-snake-row] > :last-child > span:nth-child(2), [data-course-event] > :last-child a").evaluateAll(look));
+        out["app label"] = uniq(await p2.locator("[data-snake-row] > :last-child").evaluateAll(box));
+        out["app node"] = uniq(await p2.locator("[data-snake-row] > button, [data-snake-row] > div > a[aria-hidden]").evaluateAll(box));
+        await c2.close();
+        console.log(name, JSON.stringify(out, null, 1));
+        writeFileSync(`${DIR}/parity-${name}.json`, JSON.stringify(out, null, 1));
+      }
+      await context.close();
+    }
+  });

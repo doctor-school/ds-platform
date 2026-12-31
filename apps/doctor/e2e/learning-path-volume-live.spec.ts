@@ -55,14 +55,15 @@ async function shoot(page: Page, name: string, fullPage = false) {
 }
 
 /**
- * Every title the snake clamps to two lines ends with «…», on either side of
+ * Every title the snake clamps to two lines (a desktop only; on a phone a step
+ * title shows whole) ends with «…», on either side of
  * the axis. Chrome right-aligns a clamped line without its «…» and draws the
  * «…» after the line's end, past a right-aligned box's edge; a clamped title
  * on the left of the axis is therefore left-aligned and draws it inside its
  * box. Returns how many titles are clamped on each side.
  */
 async function clampedTitlesKeepTheirEllipsis(page: Page): Promise<{ left: number; right: number }> {
-  const titles = await page.locator("span.line-clamp-2[title]").evaluateAll((els) => {
+  const titles = await page.locator("[data-snake-row] span[title]").evaluateAll((els) => {
     // Chrome draws a clamped line's «…» after the line's end: inside the box
     // only when the clamped line is start-aligned, never when right-aligned.
     return els
@@ -229,7 +230,7 @@ test.describe("024 — the course path at volume", () => {
     await expect(page.getByRole("navigation", { name: "Модули и уроки" })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const clamped = await clampedTitlesKeepTheirEllipsis(page);
-    console.log(`clamped titles at 390: left ${clamped.left}, right ${clamped.right}`);
+    expect(clamped).toEqual({ left: 0, right: 0 });
     console.log(`guest rows grown at 390: ${await labelsNeverOverlap(page)}`);
     await plates.nth(count - 1).scrollIntoViewIfNeeded();
     await shoot(page, `path-${count}-modules-390`);

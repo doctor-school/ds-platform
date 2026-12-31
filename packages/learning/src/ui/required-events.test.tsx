@@ -139,12 +139,11 @@ describe("024 EARS-64 — a required event on the path", () => {
     ]);
   });
 
-  it("024 EARS-64: a left-side event is laid out on the left of the line, a right-side one on the right", () => {
+  it("024 EARS-64: a left-side event has its label on the left on a desktop and on the free right side on a phone, a right-side one the other way round", () => {
     showPath(pathWith([required({}, { slug: "l" }), required({}, { slug: "r" })]));
     const [left, right] = rows().map((r) => r.lastElementChild!);
-    expect(left).toHaveClass("lg:text-right");
-    expect(right).toHaveClass("text-left");
-    expect(right).not.toHaveClass("lg:text-right");
+    expect(left).toHaveClass("text-left", "lg:text-right");
+    expect(right).toHaveClass("text-right", "lg:text-left");
   });
 });
 

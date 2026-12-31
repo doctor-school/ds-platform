@@ -1,0 +1,156 @@
+import { adminCall, authorJourneyEvent, addJourneyLessonEvent, markJourneyPresence, moveJourneyEvent, openRulesEditor, type JourneyEvent } from "@ds/e2e/admin-events";
+import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
+import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+
+// Seed of the #5245 drive through the production admin API and the doctor's own endpoints.
+const OUT = process.env.DRIVE_DIR!;
+const DOCTOR_URL = process.env.E2E_DOCTOR_URL!;
+const DAY = 86_400_000;
+const L = "/v1/admin/learning";
+type K = "V" | "T" | "F" | "C" | "X";
+const LONG = [
+  "Повреждение передней крестообразной связки у бегуньи: диагностика и выбор тактики",
+  "PRP-терапия при частичном повреждении связок коленного сустава",
+  "Тендинопатия ахиллова сухожилия: консервативное лечение и сроки возвращения к спорту",
+];
+const EV_LONG = "Межрегиональный конгресс по травматологии и ортопедии: ортобиологические методы, реабилитация и возвращение к спорту";
+const RICH: [string, [string, K[]][]][] = [
+  ["Травма коленного сустава", [[LONG[0]!, ["V", "C", "T"]], [LONG[1]!, ["V", "X", "T"]], [LONG[2]!, ["V", "F", "T"]]]],
+  ["Рентгенэлектростимуляция и электронейромиография", [["Шкала CHA₂DS₂-VA и гепарин-индуцированная тромбоцитопения", ["V", "T"]], ["Разбор", ["F", "T"]]]],
+];
+const LIVE: typeof RICH = [
+  ["Онбординг", [["Серия 1", ["V"]], ["Пре-тест: слепая проверка", ["T"]]]],
+  ["Диагностика и лечение переломов", [["Рентген обманул", ["V", "T"]], ["Методы исследования", ["V", "T"]], ["Репарация кости", ["V", "T"]], ["Тактика лечения", ["V", "T"]]]],
+  ["PRP: от технологии к практике", [["Что такое PRP", ["V", "T"]], ["PRP. Полное руководство", ["F"]], ["Технологии и классификация PRP", ["T"]], ["Когда использовать PRP", ["V", "T"]], ["Доказательная и правовая база", ["V", "T"]]]],
+  ["Красные флаги несращения", [["Красные флаги несращения", ["V", "T"]]]],
+];
+
+async function must<T = { id: string; version: number }>(page: Page, ...a: [Parameters<typeof adminCall>[1], string, Parameters<typeof adminCall>[3]?]): Promise<T> {
+  const r = await adminCall<T>(page, ...a);
+  expect(r.status, `${a[0]} ${a[1]} ${JSON.stringify(r.json)}`).toBeLessThan(300);
+  return r.json;
+}
+const publish = async (page: Page, path: string) => {
+  const { version } = await must(page, "GET", path);
+  await must(page, "POST", `${path}/publish`, { version });
+};
+async function upload(page: Page, id: string, version: number) {
+  const status = await page.evaluate(async ({ url, version }) => {
+    const csrf = decodeURIComponent(document.cookie.split("; ").find((p) => p.startsWith("__Host-ds_admin_csrf="))?.split("=")[1] ?? "");
+    const form = new FormData();
+    form.append("file", new File(["%PDF-1.4\n% drive\n"], "memo.pdf", { type: "application/pdf" }));
+    return (await fetch(url, { method: "PUT", credentials: "include", headers: { "x-ds-admin-csrf": csrf, "idempotency-key": crypto.randomUUID(), "if-match": `W/"${version}"` }, body: form })).status;
+  }, { url: `${L}/steps/${id}/media`, version });
+  expect(status).toBe(200);
+}
+async function course(page: Page, base: { project: string; school: string }, slug: string, title: string, shape: typeof RICH, bare: boolean) {
+  const c = await must(page, "POST", `${L}/courses`, { body: { schoolId: base.school, projectId: base.project, slug, title, documentKind: bare ? "none" : "certificate" } });
+  if (bare) {
+    const path = `${L}/rules/course/${c.id}`;
+    const r = await must<{ values: object; layerVersion: number }>(page, "GET", path);
+    await must(page, "PUT", path, { version: r.layerVersion, body: { values: { ...r.values, "course.closingClub": false, "test.exitRequired": false }, earnedProgress: "keep" } });
+  }
+  const lessons: string[] = [];
+  for (const [mt, ls] of shape) {
+    const m = await must(page, "POST", `${L}/modules`, { body: { courseId: c.id, title: mt } });
+    for (const [lt, kinds] of ls) {
+      const l = await must(page, "POST", `${L}/lessons`, { body: { moduleId: m.id, projectId: base.project, title: lt } });
+      lessons.push(l.id);
+      for (const k of kinds) {
+        const [type, payload, t, min] = ({
+          V: ["video", { durationSec: 1 }, lt, 12],
+          T: ["test", { kind: "exit", questions: [{ text: "Какой тест первым?", options: [{ text: "Верно", correct: true }, { text: "Нет", correct: false }] }] }, lt.startsWith("Пре") ? lt : `Тест: ${lt}`, 10],
+          F: ["download", { fileName: "memo.pdf" }, "Методичка по протоколу", 5],
+          C: ["microlearning", { cards: [{ title: "Признак", text: "Отёк в первые часы." }] }, "Ключевые признаки", 8],
+          X: ["clinical-case", { stages: [{ text: "Пациентка 28 лет, боль в колене." }] }, "Разбор пациента", 10],
+        } as const)[k];
+        const s = await must(page, "POST", `${L}/steps`, { body: { lessonId: l.id, type, title: t, durationMin: min, payload } });
+        if (k === "V") await must(page, "PUT", `${L}/steps/${s.id}/source`, { version: s.version, body: { provider: "youtube", embedRef: "dQw4w9WgXcQ" } });
+        if (k === "F") await upload(page, s.id, s.version);
+      }
+      await publish(page, `${L}/lessons/${l.id}`);
+    }
+  }
+  await publish(page, `${L}/courses/${c.id}`);
+  return { id: c.id, slug, lessons };
+}
+
+interface PathRead { modules: { lessons: { steps: { id: string; type: string; state: { status: string } }[] }[] }[] }
+/** Passes the first `count` steps through the doctor's own endpoints, in order. */
+async function walk(doctor: Page, slug: string, count: number) {
+  await doctor.goto(`${DOCTOR_URL}/courses/${slug}`);
+  const done = await doctor.evaluate(async ({ slug, count }) => {
+    const j = async (url: string, body?: unknown) => {
+      const r = await fetch(url, { credentials: "include", cache: "no-store", ...(body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+      const v = await r.json();
+      if (!r.ok) throw new Error(`${url} ${r.status} ${JSON.stringify(v)}`);
+      return v;
+    };
+    const path = await j(`/v1/learning/courses/${slug}/path`);
+    const steps = path.modules.flatMap((m: { lessons: { steps: { id: string }[] }[] }) => m.lessons.flatMap((l) => l.steps)).slice(0, count);
+    for (const { id } of steps) {
+      const { step, body } = await j(`/v1/me/learning/steps/${id}`);
+      const fact = (kind: string, data: object) => j("/v1/me/learning/facts", { eventId: crypto.randomUUID(), stepId: id, source: "web", kind, data });
+      if (step.type === "video") {
+        await fact("position", { positionSec: 0 });
+        await new Promise((r) => setTimeout(r, 1100));
+        await fact("position", { positionSec: 1 });
+      } else if (step.type === "download") await fact("opened", {});
+      else if (step.type === "microlearning") for (const c of body.cards) await fact("card-viewed", { cardId: c.cardId });
+      else if (step.type === "clinical-case") await fact("case-end", {});
+      else {
+        const a = await j(`/v1/me/learning/tests/${body.testId}/attempts`, {});
+        await j(`/v1/me/learning/attempts/${a.attemptId}/submit`, { answers: a.questions.map((q: { id: string; options: { id: string; text: string }[] }) => ({ questionId: q.id, optionId: q.options.find((o) => o.text === "Верно")!.id })) });
+      }
+    }
+    const after = await j(`/v1/learning/courses/${slug}/path`);
+    return after.modules.flatMap((m: { lessons: { steps: { state: { status: string } }[] }[] }) => m.lessons.flatMap((l) => l.steps)).filter((s: { state: { status: string } }) => s.state.status === "done").length;
+  }, { slug, count });
+  expect(done).toBe(count);
+}
+
+test("seed", async ({ browser }) => {
+  const run = randomUUID().slice(0, 6);
+  const { page: editor } = await openRulesEditor(browser);
+  const direction = await must(editor, "POST", "/v1/admin/directions", { body: { title: `Ортопедия ${run}` } });
+  const expert = await must(editor, "POST", "/v1/admin/experts", { body: { familyName: `Учебная${run}`, givenName: "Анна", professionalRole: "Ортопед", credentials: "к. м. н.", affiliation: "Академия Doctor.School", bio: "Ведёт школу ортопедии." } });
+  const project = await must(editor, "POST", "/v1/admin/projects", { body: { title: `Школа ортопедии ${run}`, stage: "running", defaultAudience: "doctors" } });
+  const school = await must(editor, "POST", `${L}/schools`, { body: { directionId: direction.id, leadExpertId: expert.id, projectId: project.id, slug: `school-${run}`, title: `Школа ортопедии ${run}` } });
+  const base = { project: project.id, school: school.id };
+  const rich = await course(editor, base, `rich-${run}`, "Ортобиология и травма колена", RICH, false);
+  const live = await course(editor, base, `live-${run}`, "Переломы и ортобиология", LIVE, true);
+
+  const mid = await registerSignedInAccount(browser, "doctor", DOCTOR_URL, { email: `d5245-mid-${run}@ds.test`, password: `Doc-${run}-aA1!` });
+  const endEmail = `d5245-end-${run}@ds.test`;
+  const end = await registerSignedInAccount(browser, "doctor", DOCTOR_URL, { email: endEmail, password: `Doc-${run}-aA1!` });
+
+  const made: JourneyEvent[] = [];
+  const ev = async (lesson: number, participation: "optional" | "required", title: string, o: { startsInMs?: number; attend?: boolean; move?: string[] } = {}) => {
+    const e = await authorJourneyEvent(editor, { title, ...(o.startsInMs === undefined ? {} : { startsInMs: o.startsInMs }) }, made);
+    await addJourneyLessonEvent(editor, rich.lessons[lesson]!, e, participation);
+    if (o.attend) {
+      const s = await end.evaluate(async (slug) => (await fetch(`/v1/events/${slug}/registration`, { method: "POST", credentials: "include" })).status, e.slug);
+      expect(s).toBe(200);
+      await markJourneyPresence(editor, e, endEmail);
+    }
+    if (o.move) await moveJourneyEvent(editor, e.id, o.move);
+  };
+  await ev(0, "required", EV_LONG);
+  await ev(0, "optional", "PRP при повреждении связок коленного сустава: показания, протоколы введения и ответы на вопросы врачей первичного звена");
+  await ev(1, "required", "Осмотр коленного сустава при острой травме", { attend: true, startsInMs: -10 * DAY });
+  await ev(2, "optional", "Боль в пятке", { move: ["open"] });
+  await ev(2, "optional", "Инъекции в коленный сустав под контролем УЗИ", { move: ["cancel"] });
+  await ev(3, "required", "Разбор снимков коленного сустава с рентгенологом", { move: ["cancel"] });
+  await ev(4, "optional", "Реабилитация после операции", { startsInMs: -5 * DAY });
+
+  const total = (s: typeof RICH) => s.flatMap(([, l]) => l.flatMap(([, k]) => k)).length;
+  await walk(mid, rich.slug, 4);
+  await walk(mid, live.slug, 9);
+  await walk(end, rich.slug, total(RICH));
+  await walk(end, live.slug, total(LIVE));
+  await mid.context().storageState({ path: `${OUT}/mid.json` });
+  await end.context().storageState({ path: `${OUT}/end.json` });
+  writeFileSync(`${OUT}/seed.json`, JSON.stringify({ rich: rich.slug, live: live.slug, steps: { rich: total(RICH), live: total(LIVE) } }));
+});

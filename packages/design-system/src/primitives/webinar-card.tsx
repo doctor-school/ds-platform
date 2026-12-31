@@ -77,7 +77,7 @@ export interface WebinarCardProps extends Omit<
   time: string;
   /** The explicit timezone label — «МСК» (copy from the catalog, EARS-13). */
   tzLabel: string;
-  /** «day · weekday» sub-label, e.g. `16 июля · ср` (copy from the catalog). */
+  /** «day · weekday» sub-label, e.g. `16 июля 2026 · чт` (copy from the catalog). */
   dateLabel: string;
   /** School / series kicker. */
   school: string;

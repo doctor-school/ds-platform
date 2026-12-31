@@ -17,7 +17,7 @@ describe("005 EARS-5 МСК join-signpost time presentation (EARS-11)", () => {
   // clock time and possibly a different calendar day — the formatter must not.
   const CANONICAL_INSTANT = "2026-07-16T16:00:00.000Z";
 
-  it("EARS-11: the broadcast start renders in Europe/Moscow (19:00, 16 июля) from the canonical UTC instant, not the viewer's timezone", () => {
+  it("EARS-11: the broadcast start renders in Europe/Moscow (19:00, 16 июля 2026) from the canonical UTC instant, not the viewer's timezone", () => {
     const { date, time } = formatMskParts(CANONICAL_INSTANT);
     expect(time).toBe("19:00");
     expect(date).toBe("16 июля 2026");

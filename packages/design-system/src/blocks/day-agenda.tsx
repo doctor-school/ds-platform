@@ -43,7 +43,7 @@ export interface DayAgendaRow {
 }
 
 export interface DayAgendaProps {
-  /** The day heading — «16 июля, среда» (+ the app-appended «· сегодня» when today). */
+  /** The day heading — «16 июля 2026, четверг» (+ the app-appended «· сегодня» when today). */
   title: string;
   /** The selected day's event rows, nearest-first. */
   rows: readonly DayAgendaRow[];

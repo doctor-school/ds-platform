@@ -1,6 +1,7 @@
 /**
- * The second try of a failed stage test (#5158; staging spec §6.5): what runs again after
- * a leg ended, and what its outcome is worth. Pure functions over Playwright's JSON
+ * The repeats of a failed stage test (staging spec §6.5), the second try (#5158) and the
+ * repeat over a provider outage (#5178): what runs again after a leg ended, and what its
+ * outcome is worth. Pure functions over Playwright's JSON
  * reports; `runLeg` of `e2e-stage.mjs` launches the runs.
  *
  * A failed test runs once more in a fresh Playwright process. With it go its whole serial
@@ -71,7 +72,7 @@ export function testListLines({ project, spec, file, title }) {
 }
 
 /**
- * What the second try of a leg runs, or null when it gets none: no failed test, an error
+ * What a repeat of a leg runs, or null when it gets none: no failed test, an error
  * outside the tests, or a test the report does not name.
  */
 export function secondTryPlan(report) {
@@ -91,15 +92,16 @@ export function secondTryPlan(report) {
 }
 
 /**
- * The leg's report after its second try. `usable: false` = it died, ran fewer tests than
- * asked or left no complete report: the first attempt stands and its tests stay failed.
- * Else each asked test has its second outcome, and one that failed first and passed now
- * carries `secondTry: true` with both results; `recovered` names those.
+ * The leg's report after a run of `plan`'s tests. `usable: false` = that run died, ran fewer
+ * tests than asked or left no complete report: `first` stands and its tests stay failed.
+ * Else `merge(before, now)` writes the new outcome of each test that ran into the report.
+ * `ok` also asks for a pass of every test in `mustPass` (keys): one that failed earlier in
+ * the leg and now only skips itself proves nothing.
  *
- * @returns {{ usable: boolean, ok: boolean, report: object, recovered: object[] }}
+ * @returns {{ usable: boolean, ok: boolean, report: object }}
  */
-export function foldSecondTry({ first, plan, second, status }) {
-  const unusable = { usable: false, ok: false, report: first, recovered: [] };
+function foldRun({ first, plan, second, status, mustPass = new Set() }, merge) {
+  const unusable = { usable: false, ok: false, report: first };
   if ((second?.errors ?? []).length > 0) return unusable;
   const ran = reportTests(second);
   const byKey = Map.groupBy(ran, testKey);
@@ -110,11 +112,34 @@ export function foldSecondTry({ first, plan, second, status }) {
 
   const report = JSON.parse(JSON.stringify(first));
   delete report.stats;
-  const recovered = [];
-  const asked = new Set(plan.keys);
+  // A cut line of the list can start more tests than asked: a failure there counts too.
   for (const before of reportTests(report)) {
-    if (!asked.has(testKey(before))) continue;
-    const [now] = byKey.get(testKey(before));
+    const now = byKey.get(testKey(before));
+    if (now) merge(before, now.find(isFailed) ?? now[0]);
+  }
+  const open = (t) =>
+    isFailed(t) || isUnrun(t) || (mustPass.has(testKey(t)) && t.test.status !== "expected");
+  const ok = status === 0 && !anyFailed && !reportTests(report).some(open);
+  return { usable: true, ok, report };
+}
+
+/**
+ * After a repeat over a provider outage each test that ran has its new outcome alone, as if
+ * the whole leg had run again: the outage says nothing about the test, so nothing marks it.
+ */
+export function foldRepeat(run) {
+  return foldRun(run, (before, now) => Object.assign(before.test, now.test));
+}
+
+/**
+ * After the second try each test that ran has its second outcome, and one that failed first and
+ * passed now carries `secondTry: true` with both results; `recovered` names those.
+ *
+ * @returns {{ usable: boolean, ok: boolean, report: object, recovered: object[] }}
+ */
+export function foldSecondTry(run) {
+  const recovered = [];
+  const fold = foldRun(run, (before, now) => {
     const results = [...(before.test.results ?? []), ...(now.test.results ?? [])];
     if (isFailed(now)) Object.assign(before.test, now.test, { results });
     else if (isUnrun(before)) Object.assign(before.test, now.test);
@@ -124,10 +149,8 @@ export function foldSecondTry({ first, plan, second, status }) {
       recovered.push({ project, file, title });
     }
     // A failed test that did not run again or skipped itself stays failed.
-  }
-  const left = reportTests(report);
-  const ok = status === 0 && !anyFailed && !left.some((t) => isFailed(t) || isUnrun(t));
-  return { usable: true, ok, report, recovered };
+  });
+  return { ...fold, recovered };
 }
 
 /** A test's name for a public log or comment: no line break, no URL. */

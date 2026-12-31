@@ -87,6 +87,7 @@ import {
 import { GOLDEN_LIVE_ENV, LIVE_TIERS } from "./live-tiers.mjs";
 import { boxObservingGrep, boxObservingTests } from "./box-observing.mjs";
 import {
+  foldRepeat,
   foldSecondTry,
   isFailed,
   publicTestName,
@@ -615,7 +616,7 @@ export function liveLegVerdict({ name, plan, status, report }) {
 export const PROVIDER_FAILURE_ANNOTATION = "external-provider-failure";
 const VIDEO_PROVIDERS = ["Kinescope", "RuTube"];
 
-/** How many times one live leg is repeated over an outage of its video provider. */
+/** How many times a live leg's failed tests are repeated over an outage of its video provider. */
 export const PROVIDER_REPEATS_MAX = 2;
 
 /** The providers whose outage a test's own evidence names. */
@@ -1950,19 +1951,21 @@ export async function runE2eStage(
 
 /**
  * One leg with its repeats (§6.5). `launch(extra)` starts its Playwright once and returns
- * the exit code; `dir` holds its report. Two kinds of repeat share one way to keep the
- * replaced attempt, `<leg>-attempt-<N>/`:
+ * the exit code; `dir` holds its report. Both kinds of repeat run the failed tests alone
+ * (`secondTryPlan`), one worker, the same env, and keep the replaced attempt as
+ * `<leg>-attempt-<N>/`:
  *
- * - `outages`: an outage of the external video provider, proven by EVERY failed test,
- *   repeats the whole leg, at most PROVIDER_REPEATS_MAX times;
- * - any other failure gets one second try: the failed tests alone, one worker, the same
- *   env. Never for more than SECOND_TRY_MAX failed tests in the run (`tally.failed` adds
- *   up its legs), and never when a test that already failed on an outage failed again.
+ * - `outages`: an outage of the external video provider, proven by EVERY failed test, is
+ *   repeated at most PROVIDER_REPEATS_MAX times. Failed tests that cannot be chosen get no
+ *   repeat: nothing could show that they passed;
+ * - any other failure gets one second try. Never for more than SECOND_TRY_MAX failed tests in
+ *   the run (`tally.failed` adds up its legs), and never when a test that already failed on
+ *   an outage failed again.
  *
  * A part that lost the stage (`stop`, #5306) gets neither.
  *
- * The report file ends as the one that stands: the last attempt, or the first with the
- * outcomes of the second try folded in, whose own report is `second-try.json`.
+ * The report file ends as the one that stands: the first attempt with the outcomes of each
+ * repeat folded in. The repeat's own report is `repeat.json` or `second-try.json`.
  */
 async function runLeg({ name, dir, entries, launch, effects, tally, stop, outages = false }) {
   const reportFile = path.join(dir, "results.json");
@@ -1973,18 +1976,43 @@ async function runLeg({ name, dir, entries, launch, effects, tally, stop, outage
     const status = await launch(extra);
     return { status, report: effects.readReport(reportFile) };
   };
-  const again = (prepareTry) => {
+  /** Tests that failed on an outage: the leg is green only when each of them passed. */
+  const repeated = new Set();
+  const rerun = async (kind, plan, fold) => {
     attempts += 1;
     effects.keepAttempt(dir, attemptDir(keptDir, attempts), entries);
-    return start(prepareTry?.());
+    const listFile = toPosix(path.join(dir, `${kind}.txt`));
+    effects.writeFile(listFile, `${plan.lines.join("\n")}\n`);
+    const again = await start(["--workers=1", `--test-list=${listFile}`]);
+    const folded = fold({
+      first: report,
+      plan,
+      second: again.report,
+      status: again.status,
+      mustPass: repeated,
+    });
+    effects.writeFile(path.join(dir, `${kind}.json`), JSON.stringify(again.report ?? {}));
+    effects.writeFile(reportFile, JSON.stringify(folded.report));
+    report = folded.report;
+    status = folded.ok ? 0 : again.status || 1;
+    return folded;
   };
+  const unusable = (kind) => `${kind}: ${name} — it gave no usable result; its tests stay failed`;
+  const toRun = (plan) =>
+    `${plural(plan.failed, "failed test", "failed tests")}, ${plan.keys.length} to run alone`;
 
   let { status, report } = await start();
   const outageOf = () => (outages && status !== 0 ? providerOutage(report) : null);
   let outage;
   let down = outageOf();
-  const repeated = new Set();
   while (down && !stop?.aborted && (outage?.repeats ?? 0) < PROVIDER_REPEATS_MAX) {
+    const plan = secondTryPlan(report);
+    if (plan === null) {
+      effects.log(
+        `live: ${name} failed on an outage of ${down.join(" + ")} — no repeat: its failed tests cannot be chosen`,
+      );
+      break;
+    }
     const repeats = (outage?.repeats ?? 0) + 1;
     outage = {
       provider: [
@@ -1993,11 +2021,12 @@ async function runLeg({ name, dir, entries, launch, effects, tally, stop, outage
       repeats,
     };
     effects.log(
-      `live: ${name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}`,
+      `live: ${name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}: ${toRun(plan)}`,
     );
     for (const test of reportTests(report).filter(isFailed)) repeated.add(testKey(test));
-    ({ status, report } = await again());
-    down = outageOf();
+    const { usable } = await rerun("repeat", plan, foldRepeat);
+    if (!usable) effects.log(unusable("repeat"));
+    down = usable ? outageOf() : null;
   }
   const ended = (more) => ({
     status,
@@ -2018,26 +2047,14 @@ async function runLeg({ name, dir, entries, launch, effects, tally, stop, outage
     );
     return ended();
   }
-  effects.log(
-    `second try: ${name} — ${plural(plan.failed, "failed test", "failed tests")}, ${plan.keys.length} to run alone`,
-  );
-  const first = report;
-  const second = await again(() => {
-    const listFile = toPosix(path.join(dir, "second-try.txt"));
-    effects.writeFile(listFile, `${plan.lines.join("\n")}\n`);
-    return ["--workers=1", `--test-list=${listFile}`];
-  });
-  const fold = foldSecondTry({ first, plan, second: second.report, status: second.status });
-  effects.writeFile(path.join(dir, "second-try.json"), JSON.stringify(second.report ?? {}));
-  effects.writeFile(reportFile, JSON.stringify(fold.report));
+  effects.log(`second try: ${name} — ${toRun(plan)}`);
+  const fold = await rerun("second-try", plan, foldSecondTry);
   effects.log(
     fold.usable
       ? `second try: ${name} — ${fold.recovered.length} of ${plan.failed} passed`
-      : `second try: ${name} — it gave no usable result; its tests stay failed`,
+      : unusable("second try"),
   );
   return ended({
-    status: fold.ok ? 0 : second.status || 1,
-    report: fold.report,
     recovered: fold.recovered.map((test) => ({ leg: name, ...test })),
   });
 }
@@ -2335,7 +2352,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
         const selection = [...again];
         const chosen = share.only ?? tier.include;
         if (again.length > 0) {
-          // The list of the second try names tests of this leg's own selection.
+          // The list of a repeat names tests of this leg's own selection.
         } else if (chosen) {
           const listFile = `${reporting.dir}/selected.txt`;
           const files = chosen.map((file) =>

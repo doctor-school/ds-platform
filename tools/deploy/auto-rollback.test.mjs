@@ -14,12 +14,14 @@ import {
   REHEARSAL_PREFIX,
   AUTO_ROLLBACK_PREFIX,
   ROLLBACK_PHASES,
+  bakeEvidence,
   buildAutoRollbackNotice,
   classifiedMigrationsViaGit,
   decideAutoRollback,
   oneLine,
   parseArgs,
   probeHealth,
+  reportTwoMachines,
   runAutoRollbackNotice,
   runBake,
 } from "./auto-rollback.mjs";
@@ -31,6 +33,11 @@ import { DEPLOY_PLAN } from "./prod.mjs";
  */
 const SHA = "a".repeat(40);
 const PREV = "b".repeat(40);
+/** What `AbortSignal.timeout` makes fetch throw. */
+const timeoutError = () =>
+  Object.assign(new Error("The operation was aborted due to timeout"), {
+    name: "TimeoutError",
+  });
 
 const decide = (over = {}) =>
   decideAutoRollback({
@@ -222,7 +229,11 @@ describe("the bake window", () => {
     let i = 0;
     const r = await runBake({
       sha: SHA,
-      probe: async () => ({ ok: seq[i++ % seq.length], detail: "d" }),
+      probe: async () => ({
+        ok: seq[i++ % seq.length],
+        answered: true,
+        detail: "d",
+      }),
       ...c,
       log: () => {},
     });
@@ -231,7 +242,7 @@ describe("the bake window", () => {
     assert.equal(r.probes, BAKE_MINUTES * 2 + 1);
   });
 
-  it("red on RED_STREAK failed probes in a row, naming the last", async () => {
+  it("red on RED_STREAK failed answers in a row, naming the last", async () => {
     const c = clock();
     let n = 0;
     const r = await runBake({
@@ -240,7 +251,7 @@ describe("the bake window", () => {
         n += 1;
         return n < 4
           ? { ok: true, detail: "ok" }
-          : { ok: false, detail: `/v1/health → 502` };
+          : { ok: false, answered: true, detail: `/v1/health → 502` };
       },
       ...c,
       log: () => {},
@@ -248,6 +259,323 @@ describe("the bake window", () => {
     assert.equal(r.verdict, "red");
     assert.equal(r.probes, 3 + RED_STREAK);
     assert.equal(r.detail, `/v1/health → 502 (${RED_STREAK} probes in a row)`);
+  });
+});
+
+/** #5267: a lost connection of one machine is not a broken release. */
+describe("5267: an answer and a missing answer are different evidence", () => {
+  const OK = { ok: true, answered: true, detail: "ok" };
+  const BAD = { ok: false, answered: true, detail: "/v1/health → 502" };
+  const LOST = {
+    ok: false,
+    answered: false,
+    detail: "/v1/health unreachable (no answer in time)",
+  };
+  /** The window over a list of probes; past its end the last one repeats. */
+  const bake = (probes, over = {}) => {
+    let t = Date.parse("2026-12-30T10:59:34Z");
+    let i = 0;
+    return runBake({
+      sha: SHA,
+      probe: async () => probes[Math.min(i++, probes.length - 1)],
+      now: () => t,
+      sleep: async (ms) => void (t += ms),
+      log: () => {},
+      ...over,
+    });
+  };
+  const second = (probes, over = {}) =>
+    bake(probes, {
+      second: true,
+      region: "eastus",
+      firstRegion: "us-west-2",
+      ...over,
+    });
+
+  describe("the first machine", () => {
+    it("three probes without an answer are unreachable, never red", async () => {
+      for (const before of [[], [OK, OK], [OK, BAD, OK]]) {
+        const r = await bake([...before, LOST]);
+        assert.equal(r.verdict, "unreachable");
+        assert.equal(r.probes, before.length + RED_STREAK);
+        assert.match(r.detail, /no answer in time.*3 probes in a row/);
+      }
+    });
+
+    it("one unhealthy answer among the three is red, wherever it stands, and is the one named", async () => {
+      for (const probes of [
+        [BAD, LOST, LOST],
+        [LOST, BAD, LOST],
+        [LOST, LOST, BAD],
+        [BAD, BAD, BAD],
+      ]) {
+        const r = await bake(probes);
+        assert.equal(r.verdict, "red");
+        assert.equal(r.probes, RED_STREAK);
+        assert.match(r.detail, /^\/v1\/health → 502 \(/);
+      }
+    });
+
+    it("an unhealthy answer before a healthy one is not of the streak", async () => {
+      assert.equal((await bake([BAD, OK, LOST])).verdict, "unreachable");
+    });
+
+    it("a healthy answer inside a no-answer streak starts the count again", async () => {
+      const r = await bake([LOST, LOST, OK, LOST, LOST, OK]);
+      assert.equal(r.verdict, "green");
+    });
+  });
+
+  describe("the second machine", () => {
+    it("a healthy window is green, a blip included", async () => {
+      assert.equal((await second([OK])).verdict, "green");
+      const r = await second([LOST, LOST, OK]);
+      assert.equal(r.verdict, "green");
+      assert.equal(r.probes, BAKE_MINUTES * 2 + 1);
+    });
+
+    it("an unhealthy answer is red by the rule of the first machine, in one region too", async () => {
+      for (const probes of [[BAD], [LOST, LOST, BAD], [OK, BAD, LOST, LOST]])
+        for (const region of ["eastus", "us-west-2", ""])
+          assert.equal((await second(probes, { region })).verdict, "red");
+    });
+
+    it("no answer from its first probe on, in another region, is red: two observers agree", async () => {
+      const r = await second([LOST]);
+      assert.equal(r.verdict, "red");
+      assert.equal(r.probes, RED_STREAK);
+      assert.match(r.detail, /no answer in time/);
+    });
+
+    it("a region nobody could read counts as different, on either side and on both", async () => {
+      for (const [region, firstRegion] of [
+        ["", "us-west-2"],
+        ["us-west-2", ""],
+        ["", ""],
+        [undefined, undefined],
+      ])
+        assert.equal(
+          (await second([LOST], { region, firstRegion })).verdict,
+          "red",
+          `${region} / ${firstRegion}`,
+        );
+    });
+
+    it("no answer in the region of the first machine is unconfirmed, and says so", async () => {
+      const r = await second([LOST], { region: "us-west-2" });
+      assert.equal(r.verdict, "unconfirmed");
+      assert.match(r.detail, /both machines in us-west-2/);
+    });
+
+    it("a healthy answer, then a lost path: unconfirmed, whatever the regions", async () => {
+      for (const region of ["eastus", "us-west-2", ""]) {
+        const r = await second([OK, OK, LOST], { region });
+        assert.equal(r.verdict, "unconfirmed", region);
+        assert.match(r.detail, /healthy answers before/);
+      }
+    });
+  });
+
+  it("the result keeps the last error with its time, for the evidence line", async () => {
+    const r = await bake([LOST]);
+    assert.deepEqual(r.lastError, {
+      detail: LOST.detail,
+      at: "2026-12-30T11:00:34.000Z",
+    });
+    assert.equal(
+      bakeEvidence({ region: "us-west-2", ...r }),
+      "region us-west-2, probes 3, last error 2026-12-30T11:00:34.000Z: /v1/health unreachable (no answer in time)",
+    );
+    const blip = await second([LOST, OK]);
+    assert.equal(blip.lastError.at, "2026-12-30T10:59:34.000Z");
+    const healthy = await second([OK]);
+    assert.equal(healthy.lastError, null);
+    assert.equal(
+      bakeEvidence({ region: "", ...healthy }),
+      "region unknown, probes 21, no error up to 2026-12-30T11:09:34.000Z",
+    );
+  });
+
+  it("a release that stands on two machines leaves a warning and summary lines with both", () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "bake-")), "s.md");
+    const report = (verdict, summaryFile = file) => {
+      const logs = [];
+      writeFileSync(file, "");
+      reportTwoMachines({
+        verdict,
+        first: "FIRST",
+        second: "SECOND",
+        summaryFile,
+        log: (l) => logs.push(l),
+      });
+      return { logs, summary: readFileSync(file, "utf8") };
+    };
+    for (const verdict of ["green", "unconfirmed"]) {
+      const { logs, summary } = report(verdict);
+      assert.equal(logs.length, 1);
+      assert.match(logs[0], /^::warning::[^\n]*FIRST[^\n]*SECOND$/);
+      assert.match(summary, /- first machine: FIRST\n- second machine: SECOND/);
+    }
+    // A rollback has its own notice.
+    const red = report("red");
+    assert.deepEqual(red.logs, []);
+    assert.match(red.summary, /: red\n/);
+    assert.equal(report("green", undefined).logs.length, 1);
+  });
+
+  describe("the decision", () => {
+    const TWO = {
+      terminal: "succeeded",
+      failedPhase: "",
+      failedReason: "",
+      bakeResult: "success",
+      bakeVerdict: "unreachable",
+      bakeDetail: `${LOST.detail} (3 probes in a row)`,
+      bakeRegion: "us-west-2",
+      bakeAgainRegion: "eastus",
+    };
+
+    it("green on the second machine: the release stands, nothing runs", () => {
+      const d = decide({
+        ...TWO,
+        bakeAgainResult: "success",
+        bakeAgainVerdict: "green",
+      });
+      assert.deepEqual(d, { action: "none", target: "", text: "" });
+    });
+
+    it("red on the second machine rolls back, the reason naming what both saw, uncut", () => {
+      for (const detail of [
+        "/v1/health → 502 (3 probes in a row)",
+        `/v1/health version=${"b".repeat(39)}… is not aaaaaaaaaaaa (3 probes in a row)`,
+      ]) {
+        const d = decide({
+          ...TWO,
+          bakeAgainResult: "success",
+          bakeAgainVerdict: "red",
+          bakeAgainDetail: detail,
+        });
+        assert.equal(d.action, "rollback");
+        assert.equal(d.target, PREV);
+        assert.ok(d.text.startsWith(AUTO_ROLLBACK_PREFIX), d.text);
+        for (const part of [
+          SHA.slice(0, 12),
+          "us-west-2",
+          "no answer in time",
+          "eastus",
+          detail,
+        ])
+          assert.ok(d.text.includes(part), `${part} in ${d.text}`);
+      }
+    });
+
+    it("red on the second machine over a held or unread migration notifies", () => {
+      for (const migrations of [
+        [{ file: "0090_x.sql", hold: "DropStmt DROP TABLE x" }],
+        null,
+      ])
+        assert.equal(
+          decide({
+            ...TWO,
+            bakeAgainResult: "success",
+            bakeAgainVerdict: "red",
+            bakeAgainDetail: "x",
+            migrations,
+          }).action,
+          "notify",
+        );
+    });
+
+    it("the hold stays readable behind two long observations", () => {
+      const long = `/v1/health → 502 ${"x".repeat(200)}`;
+      const d = decide({
+        ...TWO,
+        bakeDetail: long,
+        bakeAgainResult: "success",
+        bakeAgainVerdict: "red",
+        bakeAgainDetail: long,
+        migrations: [{ file: "0091_drop.sql", hold: "y".repeat(200) }],
+      });
+      assert.match(
+        d.text,
+        /0091_drop\.sql не аддитивна .* ждёт решения владельца$/,
+      );
+    });
+
+    it("unconfirmed, failed, cancelled, never run or without a verdict: a notice and no rollback", () => {
+      for (const [bakeAgainResult, bakeAgainVerdict] of [
+        ["success", "unconfirmed"],
+        ["success", ""],
+        ["success", "unreachable"],
+        ["failure", ""],
+        ["failure", "red"],
+        ["failure", "green"],
+        ["cancelled", ""],
+        ["skipped", ""],
+        ["", ""],
+        [undefined, undefined],
+      ]) {
+        const d = decide({ ...TWO, bakeAgainResult, bakeAgainVerdict });
+        const label = `${bakeAgainResult}/${bakeAgainVerdict}`;
+        assert.equal(d.action, "notify", label);
+        assert.match(d.text, /не подтвержд/, label);
+        assert.match(d.text, /проверьте прод/, label);
+        assert.match(d.text, /us-west-2/, label);
+      }
+    });
+
+    it("a first job that broke after its verdict is never read as good", () => {
+      for (const bakeResult of ["failure", "cancelled"])
+        assert.equal(
+          decide({ ...TWO, bakeResult, bakeAgainResult: "skipped" }).action,
+          "notify",
+        );
+    });
+  });
+
+  it("the incident of 2026-12-30: three time-outs, a healthy second machine, no rollback", async () => {
+    const timeout = async () => {
+      throw timeoutError();
+    };
+    const healthy = async () => ({
+      status: 200,
+      text: async () => JSON.stringify({ status: "ok", version: SHA }),
+    });
+    const probeBy = (fetchImpl) => (sha) => probeHealth({ sha, fetchImpl });
+    const first = await bake([], { probe: probeBy(timeout) });
+    assert.equal(first.verdict, "unreachable");
+    const again = await second([], { probe: probeBy(healthy) });
+    assert.equal(again.verdict, "green");
+    const d = decide({
+      terminal: "succeeded",
+      bakeResult: "success",
+      bakeVerdict: first.verdict,
+      bakeDetail: first.detail,
+      bakeAgainResult: "success",
+      bakeAgainVerdict: again.verdict,
+      bakeAgainDetail: again.detail,
+    });
+    assert.equal(d.action, "none");
+  });
+
+  it("the new flags belong to their commands; --second takes a boolean", () => {
+    const flags = ["--region", "a", "--first-region", "", "--first-seen", "x"];
+    assert.equal(
+      parseArgs(["bake", "--sha", SHA, "--second", "true", ...flags]).error,
+      undefined,
+    );
+    assert.equal(
+      parseArgs(["bake", "--sha", SHA, "--second", ""]).error,
+      undefined,
+    );
+    assert.match(
+      parseArgs(["bake", "--sha", SHA, "--second", "yes"]).error,
+      /--second must be true or false/,
+    );
+    assert.match(
+      parseArgs(["decide", "--sha", SHA, "--second", "true"]).error,
+      /does not take --second/,
+    );
   });
 });
 
@@ -288,6 +616,39 @@ describe("probeHealth", () => {
     for (const [fetchImpl, re] of cases) {
       const r = await probeHealth({ sha: SHA, fetchImpl });
       assert.equal(r.ok, false);
+      assert.match(r.detail, re);
+    }
+  });
+
+  it("5267: every completed reply is an answer, a healthy one too", async () => {
+    for (const fetchImpl of [
+      res(200, JSON.stringify({ status: "ok", version: SHA })),
+      res(502, ""),
+      res(401, ""),
+      res(200, "<html>"),
+      res(200, "null"),
+      res(200, JSON.stringify({ status: "degraded", version: SHA })),
+      res(200, JSON.stringify({ status: "ok", version: PREV })),
+    ])
+      assert.equal((await probeHealth({ sha: SHA, fetchImpl })).answered, true);
+  });
+
+  it("5267: no connection, a time-out and a reply that broke off are no answer, the cause named", async () => {
+    const failed = (code) =>
+      Object.assign(new TypeError("fetch failed"), { cause: { code } });
+    const timeout = timeoutError();
+    const lost = (e) => async () => {
+      throw e;
+    };
+    const broke = (e) => async () => ({ status: 200, text: lost(e) });
+    for (const [fetchImpl, re] of [
+      [lost(failed("ECONNRESET")), /unreachable \(fetch failed: ECONNRESET\)/],
+      [lost(timeout), /unreachable \(no answer in time\)/],
+      [broke(failed("UND_ERR_SOCKET")), /broke off \(.*UND_ERR_SOCKET\)/],
+      [broke(timeout), /broke off \(no answer in time\)/],
+    ]) {
+      const r = await probeHealth({ sha: SHA, fetchImpl });
+      assert.deepEqual([r.ok, r.answered], [false, false]);
       assert.match(r.detail, re);
     }
   });

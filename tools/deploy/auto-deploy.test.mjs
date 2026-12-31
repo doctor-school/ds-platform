@@ -101,6 +101,25 @@ const JOBS = {
     job("bake", "success"),
     autoRollback("success", "success", "skipped", "success"),
   ],
+  // #5267: the first machine lost its path, the second one saw a healthy window.
+  secondGreen: [
+    deployJob("success"),
+    job("bake", "success"),
+    job("bake-again", "success"),
+    SKIPPED_ROLLBACK,
+  ],
+  oneMachine: [
+    deployJob("success"),
+    job("bake", "success"),
+    job("bake-again", "skipped"),
+    SKIPPED_ROLLBACK,
+  ],
+  unconfirmed: [
+    deployJob("success"),
+    job("bake", "success"),
+    job("bake-again", "success"),
+    autoRollback("success", "success", "skipped", "success"),
+  ],
   dispatchFailed: [
     deployJob("failure"),
     job("bake", "skipped"),
@@ -1168,6 +1187,59 @@ describe("releaseRunEvent and parseDeployRunTitle", () => {
       "unobserved",
     ])
       assert.ok(releaseRunEvent(JOBS[kind]), kind);
+  });
+
+  it("5267: a second machine that did not finish its watch holds like an unfinished bake", async () => {
+    for (const kind of ["secondGreen", "oneMachine"])
+      assert.equal(releaseRunEvent(JOBS[kind]), null, kind);
+    assert.ok(releaseRunEvent(JOBS.unconfirmed));
+    for (const ended of ["failure", "cancelled", "timed_out", null]) {
+      const lost = (rollback) => [
+        deployJob("success"),
+        job("bake", "success"),
+        job("bake-again", ended),
+        rollback,
+      ];
+      assert.match(releaseRunEvent(lost(SKIPPED_ROLLBACK)), /bake-again/);
+      // Not even a decision «none» makes an unfinished watch good.
+      assert.ok(
+        releaseRunEvent(
+          lost(autoRollback("success", "success", "skipped", "skipped")),
+        ),
+      );
+      const d = await decide(
+        history([
+          run(1, "release", { auto: true, sha: OLD, conclusion: "failure" }),
+          lost(SKIPPED_ROLLBACK),
+        ]),
+      );
+      assert.equal(d.action, "hold", String(ended));
+    }
+  });
+
+  it("5267: the walk over attempts ends only at one whose watch ended well on the last machine", () => {
+    const attempt = (n, jobs) => jobs.map((j) => ({ ...j, run_attempt: n }));
+    // Attempt 1 went wrong; attempt 2 watched again.
+    for (const good of ["secondGreen", "oneMachine"])
+      assert.equal(
+        releaseRunEvent([
+          ...attempt(1, JOBS.unconfirmed),
+          ...attempt(2, JOBS[good]),
+        ]),
+        null,
+        good,
+      );
+    assert.ok(
+      releaseRunEvent([
+        ...attempt(1, JOBS.unconfirmed),
+        ...attempt(2, [
+          deployJob("success"),
+          job("bake", "success"),
+          job("bake-again", "cancelled"),
+          SKIPPED_ROLLBACK,
+        ]),
+      ]),
+    );
   });
 
   it("a re-run is judged by every attempt: one that never reached the driver proves nothing about an earlier one", () => {

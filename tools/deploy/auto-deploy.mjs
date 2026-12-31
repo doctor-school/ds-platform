@@ -71,6 +71,9 @@ export const DECIDE_STEP = "Decide the automatic rollback";
 export const ROLLBACK_DISPATCH_STEP = "Dispatch the rollback";
 export const NOTICE_STEP = "The automatic-rollback notice to Mattermost";
 
+/** The jobs of the health watch: `bake-again` runs only when `bake` lost its path (#5267). */
+export const WATCH_JOBS = Object.freeze(["bake", "bake-again"]);
+
 /** The last job of every `deploy-prod.yml` release run: it starts `auto-deploy.yml`. */
 export const WAKE_JOB = "wake-auto-deploy";
 /** The job whose refusal `refusal-notice` reports. */
@@ -171,7 +174,8 @@ function driverNeverStarted(deploy) {
  * green, no dispatch, no notice), which it reaches only for a pre-swap failure. A
  * release driver that started, or may have, with no auto-rollback record (the run was
  * cancelled or a step broke before its terminal verdict) holds too: nothing proves
- * production untouched.
+ * production untouched. So does a health watch that did not end, on the first machine
+ * (`bake`) or on the second one it was handed to (`bake-again`, #5267).
  *
  * @returns {string|null}
  */
@@ -181,13 +185,20 @@ function attemptEvent(jobs) {
     j?.steps?.find((s) => s.name === name)?.conclusion ?? null;
   const deploy = job("deploy");
   if (deploy && driverNeverStarted(deploy)) return null;
+  const watch = WATCH_JOBS.map(job).find(
+    (j) => j && !SETTLED.has(j.conclusion),
+  );
+  const unwatched =
+    deploy && watch
+      ? `проверка /v1/health не завершена (${watch.name}: ${watch.conclusion ?? "нет"})`
+      : null;
   const ar = job("auto-rollback");
   if (ar && ar.conclusion !== "skipped") {
     const decide = step(ar, DECIDE_STEP);
     const dispatch = step(ar, ROLLBACK_DISPATCH_STEP);
     const notice = step(ar, NOTICE_STEP);
     if (decide === "success" && dispatch === "skipped" && notice === "skipped")
-      return null;
+      return unwatched;
     if (decide !== "success")
       return `автооткат не принял решения (decide: ${decide ?? "нет"})`;
     if (dispatch !== "skipped")
@@ -196,10 +207,7 @@ function attemptEvent(jobs) {
   }
   if (deploy && !SETTLED.has(deploy.conclusion))
     return `драйвер релиза запущен или мог быть запущен, исход не записан (deploy: ${deploy.conclusion ?? "нет"})`;
-  const bake = job("bake");
-  if (deploy && bake && !SETTLED.has(bake.conclusion))
-    return `проверка /v1/health не завершена (bake: ${bake.conclusion ?? "нет"})`;
-  return null;
+  return unwatched;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EventPageView } from "@ds/schemas";
 
@@ -105,6 +105,16 @@ async function mount(config: EventPageHostConfig, view: EventPageView) {
     }),
   );
 }
+
+// A date of 2026 is one of the current year whatever year the suite runs in
+// (#5214): only the clock is fixed, the timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: new Date("2026-08-23T09:00:00.000Z"),
+  });
+});
+afterEach(() => vi.useRealTimers());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -282,5 +292,35 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     expect(screen.getByTestId("event-page-hero")).not.toHaveTextContent(
       /через \d/u,
     );
+  });
+
+  it("020 EARS-2: a cancelled event of another year states the year of every date — the hero, the plate, the sentence and the replacement start (#5214)", async () => {
+    await mount(DOCTOR, {
+      ...CANCELLED,
+      startsAt: "2025-08-28T16:00:00.000Z",
+      cancellation: {
+        publicText: null,
+        replacement: {
+          ...CANCELLED.cancellation!.replacement!,
+          startsAt: "2027-02-05T16:00:00.000Z",
+        },
+      },
+    });
+    expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
+      "28 августа 2025, 19:00 (МСК)",
+    );
+    const card = screen.getByTestId("event-cancelled-card");
+    expect(
+      within(card).getByTestId("event-cancelled-scheduled-desktop"),
+    ).toHaveTextContent(/^было назначено на 28 августа 2025$/u);
+    expect(
+      within(card).getByTestId("event-cancelled-scheduled-mobile"),
+    ).toHaveTextContent(/^было на 28 августа 2025$/u);
+    expect(card).toHaveTextContent(
+      "Оно не состоится 28 августа 2025 в 19:00 МСК.",
+    );
+    expect(
+      within(card).getByTestId("event-cancelled-replacement"),
+    ).toHaveTextContent("5 февраля 2027, пятница, 19:00 МСК");
   });
 });

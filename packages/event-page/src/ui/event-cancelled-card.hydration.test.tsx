@@ -29,26 +29,42 @@ const NOTICE = {
   },
 } as const;
 
-function card(format: EventPageView["format"]) {
+/** The moment the SERVER rendered at; the island never reads a clock (#5214). */
+const NOW = new Date("2026-08-23T09:00:00.000Z");
+
+function card(
+  format: EventPageView["format"],
+  now: Date = NOW,
+  startsAt = "2026-08-28T19:00:00.000Z",
+) {
   const moment = {
-    startsAt: "2026-08-28T19:00:00.000Z",
+    startsAt,
     format,
     venueTimeZone: null,
   };
   return (
     <EventCancelledCard
       notice={NOTICE}
-      timeLabel={<ViewerZoneTime moment={moment} part="time" />}
-      dateLabel={<ViewerZoneTime moment={moment} part="date" />}
-      startLabel={<ViewerZoneTime moment={moment} part="dateAtTime" />}
+      timeLabel={<ViewerZoneTime moment={moment} part="time" now={now} />}
+      dateLabel={<ViewerZoneTime moment={moment} part="date" now={now} />}
+      startLabel={
+        <ViewerZoneTime moment={moment} part="dateAtTime" now={now} />
+      }
       replacementStartLabel={
-        <ViewerZoneTime moment={NOTICE.replacement.moment} part="fullStart" />
+        <ViewerZoneTime
+          moment={NOTICE.replacement.moment}
+          part="fullStart"
+          now={now}
+        />
       }
     />
   );
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("020 EARS-30 EventCancelledCard — server render and hydration", () => {
   it.each([
@@ -86,4 +102,31 @@ describe("020 EARS-30 EventCancelledCard — server render and hydration", () =>
       await act(async () => root.unmount());
     },
   );
+
+  it("020 EARS-2: a page rendered before New Year and hydrated after it keeps the server's text, with no mismatch (#5214)", async () => {
+    const resolved = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+      ...resolved,
+      timeZone: "Europe/Moscow",
+    });
+    const recoverable = vi.fn();
+    const server = new Date("2026-12-31T20:59:59.000Z");
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(card("online", server));
+    expect(host.textContent).toContain("Оно не состоится 28 августа в 22:00");
+
+    // The browser's clock already reads 2027.
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-31T21:00:05.000Z"),
+    });
+    const root = await act(async () =>
+      hydrateRoot(host, card("online", server), {
+        onRecoverableError: recoverable,
+      }),
+    );
+    expect(host.textContent).toContain("Оно не состоится 28 августа в 22:00");
+    expect(recoverable).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  });
 });

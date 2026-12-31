@@ -8,6 +8,7 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
+import { expectedEventPageDate } from "../lib/event-page-date.js";
 import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type Speaker = {
@@ -235,11 +236,7 @@ async function expectCompleteProjection(
       : await page.evaluate(
           () => Intl.DateTimeFormat().resolvedOptions().timeZone,
         );
-  const date = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: zone,
-    day: "numeric",
-    month: "long",
-  }).format(instant);
+  const date = expectedEventPageDate(instant, zone);
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone: zone,
     hour: "2-digit",
@@ -274,11 +271,7 @@ async function expectCompleteProjection(
     request,
     `${host.eventsPath}/${event.slug}`,
   );
-  const moscowDate = new Intl.DateTimeFormat("ru-RU", {
-    timeZone: "Europe/Moscow",
-    day: "numeric",
-    month: "long",
-  }).format(instant);
+  const moscowDate = expectedEventPageDate(instant, "Europe/Moscow");
   const moscowTime = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow",
     hour: "2-digit",

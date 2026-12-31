@@ -9,14 +9,16 @@ import { after, describe, it } from "node:test";
 import {
   compactTally,
   keyJourneyVerdict,
+  PROVIDER_FAILURE_ANNOTATION,
   realEffects,
   renderPrVerdictComment,
   reportDirTally,
   runE2eStage,
   STATUS_VERDICT_FILE,
   suiteStatusDescription,
+  suiteStatusDescriptionFromDir,
 } from "./e2e-stage.mjs";
-import { foldSecondTry, SECOND_TRY_MAX, secondTryPlan, testListLines } from "./second-try.mjs";
+import { foldRepeat, foldSecondTry, SECOND_TRY_MAX, secondTryPlan, testListLines } from "./second-try.mjs";
 import { decodePartResult, encodePartResult, PART_NAMES } from "./suite-parts.mjs";
 import { mergeParts } from "./suite-verdict.mjs";
 
@@ -373,6 +375,145 @@ describe("5158: the second try, by real Playwright runs", () => {
   });
 });
 
+/** Fails on an outage of Kinescope while `runs(name)` is in `on`, else runs `then`. */
+const VIDEO = (name, on, then = "") => `test("${name}", () => {
+  const n = runs("${name}");
+  if (${JSON.stringify(on)}.includes(n)) {
+    test.info().annotations.push({ type: ${JSON.stringify(PROVIDER_FAILURE_ANNOTATION)},
+      description: JSON.stringify({ provider: "Kinescope", step: "plays", evidence: ["502 x"] }) });
+    fail();
+  }
+  ${then}
+});`;
+
+describe("5178: a repeat over a provider outage runs the failed tests alone, by real Playwright runs", () => {
+  const LEG = "live-doctor-events-live";
+  const outage = async (live, over = {}) => {
+    const r = await run({ live, ...over });
+    const launches = r.calls("live").filter(({ argv }) => !argv.includes("bddgen"));
+    const report = r.read(`${LEG}/results.json`);
+    const journey = (...title) =>
+      keyJourneyVerdict(
+        [{ rows: ["D16"], leg: TIER.name, file: "probe.spec.cjs", project: "academy", title }],
+        new Map([[TIER.name, report]]),
+      ).ok;
+    return {
+      ...r,
+      launches: launches.length,
+      launchArgs: launches.map(({ argv }) => argv),
+      report,
+      journey,
+      status: suiteStatusDescriptionFromDir(r.reportDir, [TIER]),
+    };
+  };
+
+  it("green on the first repeat: every test counts once, as after a repeat of the whole leg", async () => {
+    const r = await outage(`${GOOD}\n${VIDEO("video", [1])}`);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.count("live"), { good: 1, video: 2 }, "only the failed test runs again");
+    // What a leg that passed at once reports, and so what a whole green repeat left.
+    assert.deepEqual(outcomes(r.report), { good: ["expected", "passed"], video: ["expected", "passed"] });
+    assert.equal(r.status, "3 passed, 0 failed, 0 skipped; Kinescope outage: 1 repeat");
+    assert.deepEqual([r.journey("good"), r.journey("video")], [true, true]);
+    assert.deepEqual(r.verdict.unstable, [], "no Issue about a flaky test");
+    assert.deepEqual(r.verdict.providers, [{ provider: "Kinescope", repeats: 1, down: false }]);
+    assert.ok(r.launchArgs[1].includes("--workers=1"));
+    const { passed, failed, secondTry } = reportDirTally(r.reportDir);
+    assert.deepEqual({ passed, failed, secondTry }, { passed: 3, failed: 0, secondTry: 0 });
+    assert.deepEqual(outcomes(r.read(`${LEG}-attempt-1/results.json`)).video, ["unexpected", "failed"]);
+    assert.deepEqual(Object.keys(outcomes(r.read(`${LEG}/repeat.json`))), ["video"]);
+  });
+
+  it("green on the second repeat; a test that recovered on the first does not run a third time", async () => {
+    const r = await outage(`${GOOD}\n${VIDEO("one", [1])}\n${VIDEO("two", [1, 2])}`);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.count("live"), { good: 1, one: 2, two: 3 });
+    assert.equal(r.status, "4 passed, 0 failed, 0 skipped; Kinescope outage: 2 repeats");
+    assert.deepEqual(r.verdict.unstable, []);
+    assert.ok(existsSync(path.join(r.reportDir, `${LEG}-attempt-1/results.json`)));
+    assert.deepEqual(outcomes(r.read(`${LEG}-attempt-2/results.json`)), {
+      good: ["expected", "passed"],
+      one: ["expected", "passed"],
+      two: ["unexpected", "failed"],
+    });
+  });
+
+  it("red after both repeats: the provider is still down, and there is no second try", async () => {
+    const r = await outage(`${GOOD}\n${VIDEO("video", [1, 2, 3])}`);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.count("live"), { good: 1, video: 3 });
+    assert.equal(
+      r.status,
+      "2 passed, 1 failed (live/doctor/events-live), 0 skipped; Kinescope still down: 2 repeats",
+    );
+    assert.deepEqual([r.journey("good"), r.journey("video")], [true, false]);
+  });
+
+  it("another failure on the repeat has failed twice: red, and no second try", async () => {
+    const r = await outage(`${GOOD}\n${VIDEO("video", [1], "if (n === 2) fail();")}`);
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.count("live"), { good: 1, video: 2 });
+    assert.match(r.status, /^2 passed, 1 failed .*; Kinescope outage: 1 repeat$/);
+    assert.deepEqual(r.verdict.unstable, []);
+  });
+
+  const GROUP = (first, video) => `test.describe("group", () => {
+    test.describe.configure({ mode: "serial" });
+    test("opens", () => { ${first} });
+    ${video}
+    test("closes", () => { runs("closes"); });
+  });`;
+
+  it("a serial group repeats whole, with the test the outage kept from running", async () => {
+    const r = await outage(`${GOOD}\n${GROUP('runs("opens");', VIDEO("video", [1]))}`);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.count("live"), { closes: 1, good: 1, opens: 2, video: 2 });
+    assert.deepEqual(outcomes(r.report), {
+      good: ["expected", "passed"],
+      opens: ["expected", "passed"],
+      video: ["expected", "passed"],
+      closes: ["expected", "passed"],
+    });
+    assert.deepEqual(["opens", "video", "closes"].map((t) => r.journey("group", t)), [true, true, true]);
+    assert.deepEqual(r.verdict.unstable, []);
+  });
+
+  it("a test of the group that first fails on the repeat, for a reason of ours, gets its one second try", async () => {
+    const r = await outage(GROUP('if (runs("opens") === 2) fail();', VIDEO("video", [1])));
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.count("live"), { closes: 1, opens: 3, video: 2 });
+    assert.deepEqual(r.verdict.unstable.map((t) => t.title), [["group", "opens"]]);
+    assert.equal(
+      r.status,
+      "4 passed, 0 failed, 0 skipped; Kinescope outage: 1 repeat; 1 passed on the second try",
+    );
+  });
+
+  it("a test that failed on an outage and then only skips itself never makes the leg green", async () => {
+    const SKIPS = VIDEO("video", [1], "test.skip(true);");
+    const repeat = await outage(`${GOOD}\n${SKIPS}`);
+    assert.equal(repeat.code, 1, repeat.out);
+    assert.equal(repeat.launches, 2);
+    const named = /live\/doctor\/events-live — failed on the outage, then skipped itself, which is no pass: \[academy\] probe\.spec\.cjs > /;
+    assert.match(repeat.out, named);
+    // The same on the second try of another test of its group.
+    const later = await outage(GROUP('if (runs("opens") === 2) fail();', SKIPS));
+    assert.equal(later.code, 1, later.out);
+    assert.equal(later.launches, 3);
+    assert.match(later.out, named);
+  });
+
+  it("a repeat that dies leaves the outcomes before it and is red", async () => {
+    const r = await outage(`${GOOD}\n${VIDEO("video", [1])}`, {
+      config: `if (process.argv.some((a) => a.includes("repeat.txt"))) throw new Error("no config");`,
+    });
+    assert.equal(r.code, 1);
+    assert.equal(r.launches, 2, "no further repeat and no second try");
+    assert.match(r.status, /^2 passed, 1 failed .*; Kinescope outage: 1 repeat$/);
+    assert.match(r.out, /repeat: live\/doctor\/events-live — it gave no usable result; its tests stay failed/);
+  });
+});
+
 // --- the rules that need no browser runner ---------------------------------------
 
 const T = (title, status, over = {}) => ({
@@ -440,6 +581,30 @@ describe("5158: what is asked for and what is believed", () => {
       assert.deepEqual(r.recovered, [], what);
       assert.deepEqual(r.report, first, what);
     }
+  });
+
+  it("5178: a repeat replaces the outcome, unmarked, and is believed on the same terms", () => {
+    const first = R(T("a", "failed"), T("b", "passed"));
+    const plan = secondTryPlan(first);
+    const fold = (second, status = 0) => foldRepeat({ first, plan, second, status });
+    const passed = fold(R(T("a", "passed")));
+    assert.deepEqual([passed.ok, passed.report], [true, R(T("a", "passed"), T("b", "passed"))]);
+    const failed = fold(R(T("a", "failed")), 1);
+    assert.deepEqual([failed.usable, failed.ok, failed.report], [true, false, first]);
+    // A list line whose title was cut starts more than was asked.
+    const beside = fold(R(T("a", "passed"), T("b", "failed")), 1);
+    assert.deepEqual([beside.ok, beside.report], [false, R(T("a", "passed"), T("b", "failed"))]);
+    for (const [second, status] of [[undefined, 1], [R(T("b", "passed")), 0], [R(T("a", "unrun")), 0]])
+      assert.deepEqual([fold(second, status).usable, fold(second, status).ok], [false, false]);
+  });
+
+  it("5178: a neighbour that a cut list line started and that failed is named after a second try too", () => {
+    const first = R(T("a", "failed"), T("b", "passed"));
+    const second = R(T("a", "passed"), T("b", "failed"));
+    const fold = foldSecondTry({ first, plan: secondTryPlan(first), second, status: 1 });
+    assert.equal(fold.ok, false);
+    assert.deepEqual(fold.recovered.map((t) => t.title), [["a"]]);
+    assert.deepEqual(outcomes(fold.report).b, ["unexpected", "passed", "failed"]);
   });
 
   it("6.7: a key journey accepts one pass, or a marked pass on the second try, and nothing else", () => {

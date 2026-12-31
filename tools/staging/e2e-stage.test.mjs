@@ -3361,7 +3361,7 @@ describe("suiteStatusDescription — every red verdict source names itself (#425
   });
 });
 
-describe("an outage of the video provider repeats one live leg (#4844, §6.5)", () => {
+describe("an outage of the video provider repeats the failed tests of a live leg (#4844, #5178, §6.5)", () => {
   const LEG = "live/doctor/event-page";
   const evidence = (provider) => ({
     type: PROVIDER_FAILURE_ANNOTATION,
@@ -3391,6 +3391,9 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
   const PASSED = leg(["expected"]);
   const OUTAGE = leg(["expected"], ["unexpected", evidence("RuTube")]);
   const OURS = leg(["unexpected"]);
+  /** `leg` as one serial group: a repeat of one of its tests runs them all. */
+  const group = (...tests) =>
+    leg(...tests.map(([status, ...more]) => [status, { type: "serial", location: { file: "f", line: 1, column: 1 } }, ...more]));
   const MIXED = leg(["unexpected", evidence("RuTube")], ["unexpected"]);
   const BOTH = leg(["expected"], ["expected"]);
 
@@ -3408,7 +3411,7 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
         if (!argv.some((t) => t.startsWith("--config="))) return { status: 0 };
         n += 1;
         launched.push(argv.some((t) => t.includes("second-try")));
-        return { status: [PASSED, BOTH].includes(attempts[n]) ? 0 : 1 };
+        return { status: JSON.stringify(attempts[n] ?? "unexpected").includes("unexpected") ? 1 : 0 };
       },
     });
     const code = await runE2eStage(["main", "--no-axe"], {
@@ -3420,6 +3423,7 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
       h.writes.find((w) => path.basename(w.file) === STATUS_VERDICT_FILE)
         .content,
     );
+    const standing = h.writes.findLast((w) => isLiveReport(w.file) && w.file.endsWith("/results.json"));
     return {
       code,
       launches: n + 1,
@@ -3428,23 +3432,23 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
       out: h.lines.join("\n"),
       status: suiteStatusDescription({
         suite: LIVE_GREEN,
-        live: [{ name: LEG, report: attempts[n] }],
+        live: [{ name: LEG, report: standing ? JSON.parse(standing.content) : attempts[n] }],
         verdict,
       }),
     };
   }
 
-  it("repeats the leg, keeps the replaced report, and a green result still names the provider", async () => {
-    const r = await run([OUTAGE, PASSED]);
+  it("repeats the failed test, keeps the replaced report, and a green result still names the provider", async () => {
+    const r = await run([OUTAGE, BOTH]);
     assert.equal(r.code, 0);
     assert.equal(r.launches, 2);
     assert.deepEqual(r.kept, [
       ["live-doctor-event-page", "live-doctor-event-page-attempt-1"],
     ]);
-    assert.match(r.out, /PASS — ran 1 passed .* RuTube outage: 1 repeat/);
+    assert.match(r.out, /PASS — ran 2 passed .* RuTube outage: 1 repeat/);
     assert.equal(
       r.status,
-      "2 passed, 0 failed, 0 skipped; RuTube outage: 1 repeat",
+      "3 passed, 0 failed, 0 skipped; RuTube outage: 1 repeat",
     );
   });
 
@@ -3463,7 +3467,8 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
       [[MIXED, BOTH], 0, [2]],
       // The one second try of a failure of ours is not repeated over an outage.
       [[OURS, leg(["unexpected", evidence("RuTube")]), PASSED], 1, [2]],
-      [[OUTAGE, OURS, PASSED], 0, [3]],
+      // A test of the same group that passed first and fails on the repeat, for a reason of ours.
+      [[group(["expected"], ["unexpected", evidence("RuTube")]), group(["unexpected"], ["expected"]), group(["expected"], ["expected"])], 0, [3]],
     ]) {
       const r = await run(attempts);
       assert.equal(r.code, code, r.out);
@@ -3486,6 +3491,14 @@ describe("an outage of the video provider repeats one live leg (#4844, §6.5)", 
     const beside = await run([OUTAGE, leg(["unexpected"], ["unexpected", evidence("RuTube")]), BOTH]);
     assert.equal(beside.code, 1);
     assert.deepEqual([beside.launches, beside.secondTries], [2, []]);
+  });
+
+  it("5178: an outage in a test the report does not name in full is red at once: nothing can prove its repeat", async () => {
+    const unnamed = leg(["expected"], ["unexpected", evidence("RuTube")]);
+    delete unnamed.suites[0].specs[1].tests[0].projectName;
+    const r = await run([unnamed, BOTH]);
+    assert.deepEqual([r.code, r.launches], [1, 1], r.out);
+    assert.match(r.out, /outage of RuTube — no repeat: its failed tests cannot be chosen/);
   });
 
   it("a leg that died, and an error outside the tests, are red at once", async () => {

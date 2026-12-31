@@ -63,6 +63,21 @@
             <x-import component-from-global-scope="DsDesignSystem.MonthDotGrid" dc-props="{{ dot }}" hint-size="300px,340px"></x-import>
           </div>
         </sc-if>
+        <sc-if value="{{ isAcademy }}" hint-placeholder-val="{{ false }}">
+          <div data-screen-label="events-feed · фильтры Академии" style="display:flex;flex-direction:column;gap:var(--space-8)">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)">
+              <div style="display:flex;align-items:baseline;gap:10px">
+                <h2 style="margin:0;font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold)">Фильтры</h2>
+                <sc-if value="{{ hasApplied }}" hint-placeholder-val="{{ false }}"><span style="font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-muted-foreground)">{{ appliedLabel }}</span></sc-if>
+              </div>
+              <sc-if value="{{ hasApplied }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Link" href="#" size="sm" on-click="{{ resetPanel }}" hint-size="80px,20px">Сбросить</x-import></sc-if>
+            </div>
+            <div>
+              <label for="events-q" style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Поиск по названию</label>
+              <x-import component-from-global-scope="DsDesignSystem.Input" id="events-q" type="search" placeholder="Например, программа" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
+            </div>
+          </div>
+        </sc-if>
         <x-import component-from-global-scope="DsDesignSystem.EventsFilter" dc-props="{{ filterSide }}" hint-size="300px,720px"></x-import>
       </aside>
     </sc-if>
@@ -81,6 +96,12 @@
               <x-import component-from-global-scope="DsDesignSystem.SheetDescription" class-name="sr-only" hint-size="0px,0px">Фасеты ленты событий</x-import>
             </x-import>
             <x-import component-from-global-scope="DsDesignSystem.SheetBody" hint-size="100%,420px">
+              <sc-if value="{{ isAcademy }}" hint-placeholder-val="{{ false }}">
+                <div style="margin-bottom:var(--space-8)">
+                  <label for="events-q" style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Поиск по названию</label>
+                  <x-import component-from-global-scope="DsDesignSystem.Input" id="events-q" type="search" placeholder="Например, программа" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
+                </div>
+              </sc-if>
               <x-import component-from-global-scope="DsDesignSystem.EventsFilter" dc-props="{{ filterSheet }}" hint-size="100%,720px"></x-import>
             </x-import>
             <x-import component-from-global-scope="DsDesignSystem.SheetFooter" hint-size="100%,120px">
@@ -341,7 +362,7 @@ class Component extends DCLogic {
       pageTitle: host === 'doctor' ? 'События' : 'Расписание эфиров',
       pageSub: host === 'doctor' ? 'События по вашей специальности и смежным' : F0.headCount,
       tense: s.tense, setTense: v => set({ tense: v, ym: K.monthOf(v), selDay: null, mSel: null, page: 1, focusKey: null }),
-      filterSide: this.filterProps(host, s.applied, true), filterSheet: this.filterProps(host, s.applied, false),
+      filterSide: this.filterProps(host, s.applied, host === 'doctor'), filterSheet: this.filterProps(host, s.applied, false),
       prevMonth: () => go(-1), nextMonth: () => go(1), goToday: () => set({ ym: { y: K.today.y, m: K.today.m }, mSel: null, focusKey: null }),
       pickerKey: ym.y + '-' + ym.m,
       switchView, switchLabel: month ? '← Лента событий' : 'Календарь на месяц →',
@@ -349,6 +370,8 @@ class Component extends DCLogic {
       dot: { weekdays: K.weekdays, weeks: K.dotWeeks(ym, mXs), selectedDay: s.selDay || (isNow && upcoming ? 2 : 0), onSelectDay: selectDay },
       filterBtn: K.filterBtn(s.applied),
       openSheet: () => set({ sheetOpen: true }), sheetOpen: !!s.sheetOpen, setSheet: v => set({ sheetOpen: v }), closeSheet: () => set({ sheetOpen: false }),
+      isAcademy: host === 'academy', q: s.applied.query, setQ: e => set({ applied: Object.assign({}, s.applied, { query: e.target.value }), page: 1 }),
+      hasApplied: K.appliedCount(s.applied) > 0, appliedLabel: 'Применено: ' + K.appliedCount(s.applied), resetPanel: e => { if (e && e.preventDefault) e.preventDefault(); reset(); },
       resetFilters: reset, showN: K.showN(count, host),
       liveLoading: loading && upcoming && P.live,
       liveErrOn: upcoming && P.live && err('live'),

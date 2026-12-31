@@ -304,7 +304,7 @@
     var items = xs.map(function (x) {
       return Object.assign({ id: x.e.id, groupKey: past ? x.p.y + '-' + pad(x.p.m + 1) : dkey(feedDay(x)), groupLabel: past ? MN[x.p.m] + ' ' + x.p.y : dayLabel(feedDay(x)) }, x.c);
     });
-    var live = all.filter(function (e) { return e.live && !e.past; }).map(function (e) {
+    var live = all.filter(function (e) { return e.live && !e.past && match(e, o.applied, o.host); }).map(function (e) {
       var utc = parseMsk(e.msk), end = parseMsk(e.msk.slice(0, 10) + ' ' + e.end), reg = o.signedIn && e.registered;
       return { utc: utc, props: { liveLabel: 'Идёт сейчас', title: e.title, titleHref: 'event-page.dc.html', meta: e.room + ' в комнате · ' + e.project + ' · до ' + at(end, o.tz).time + ' ' + zl(o.tz), actionLabel: reg ? 'Войти в комнату эфира' : 'Открыть страницу события', actionHref: reg ? 'room.dc.html' : 'event-page.dc.html' } };
     }).sort(function (a, b) { return a.utc - b.utc; });

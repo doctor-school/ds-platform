@@ -564,8 +564,13 @@ whose changes since the newest green candidate reach neither production nor this
    work. When 15 of the last 45 requests got no answer, Playwright is stopped and writes its
    reports, and no second try and no further leg starts. The log has a line
    `stage watch: no answer to request 12 (…)` for each such request and then says
-   `this machine lost the stage: 15 of the last 31 requests got no answer`; a part that went
-   on to its end counts them once (`3 of 214 requests got no answer`). The verdict names it:
+   `this machine lost the stage: 15 of the last 31 requests got no answer`. When the part
+   ends, the log always has the count once, also when no request was lost
+   (`stage watch: 0 of 214 requests got no answer`), so a healthy run shows that the watch
+   ran. A part that was cancelled, ran into its time limit or crashed ends without that count.
+   A Playwright worker that has not stopped 5 s after the interrupt is ended, because
+   Playwright 1.66 can lose the interrupt just before a test body (#5338); the reports are
+   written all the same. The verdict names a lost part:
    `; part content lost the stage`. Repeat converge and suite together (skill
    `run-prod-deploy` → «`stage-suite` red, no new candidate»), not `--failed`: the tests that
    ran have changed data on the slot, and only a converge seeds them again. Only a part in
@@ -601,8 +606,8 @@ whose changes since the newest green candidate reach neither production nor this
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus
    `; suite exited non-zero` (a suite red with no failed test), `; part content lost the stage`
    (above) or `; verdict file missing`.
-   A live leg repeated because its video provider failed (staging spec §6.5) is named in a
-   green status too: `; Kinescope outage: 1 repeat`, or `; Kinescope still down: 2 repeats`.
+   A live leg whose failed tests ran again because its video provider failed (staging spec §6.5)
+   is named in a green status too: `; Kinescope outage: 1 repeat`, or `; Kinescope still down: 2 repeats`.
    Tests that failed and then passed on their second try (below) are among the passed ones and
    add `; 2 passed on the second try`.
    The report dir keeps each replaced attempt as `<leg>-attempt-<N>/` beside the leg's own.
@@ -634,6 +639,11 @@ usable result; its tests stay failed` (it died, or ran fewer tests than asked);
 - `<leg>-attempt-<N>/` is the first attempt with its traces; `<leg>/results.json` holds the
   outcomes that count, `<leg>/second-try.json` the second try's own report. The main suite's
   lie at the root and in `suite-attempt-<N>/`.
+
+A failure on an outage of the video provider gets up to 2 repeats instead (staging spec §6.5),
+started the same way: `live: <leg> failed on an outage of Kinescope — repeat 1 of 2: 1 failed test,
+1 to run alone`. Its files are `<leg>/repeat.txt` and `<leg>/repeat.json`; `<leg>/results.json`
+again holds the outcomes that count. A test that passes there is not named under `second try:`.
 
 The rules are in `second-try.mjs`, their tests drive a real Playwright (`second-try.test.mjs`).
 

@@ -7,8 +7,8 @@ import {
 
 /**
  * What an external video provider did while a live test waited for its video
- * (#4844). `tools/staging/e2e-stage.mjs` repeats a live leg only when every failed
- * test in it carries the annotation this recorder writes, so the rule here is
+ * (#4844). `tools/staging/e2e-stage.mjs` repeats the failed tests of a live leg only when every
+ * one of them carries the annotation this recorder writes, so the rule here is
  * strict: no evidence from the provider itself, no annotation.
  *
  * The one evidence: a host that serves the provider's playback answered 5xx or did

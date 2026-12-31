@@ -1375,7 +1375,6 @@ printf '%03d' "\${answers[$n]#*:}"; exit "\${answers[$n]%:*}"`,
         const merged = mergedVerdict(done, job, args);
         // The very verdict of a run in which the first jobs did the work.
         assert.deepEqual(merged, mergedVerdict(play(github, reports((n) => n)).done, job, args));
-        assert.equal(merged.unreachable, false);
         if (github === DISPATCH) assert.equal(merged.ok, true);
         // The release gate reads every check-run: a handed-over job must hold nothing.
         const board = gate(done);

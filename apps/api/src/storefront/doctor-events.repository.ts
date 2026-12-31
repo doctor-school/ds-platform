@@ -3,10 +3,8 @@ import {
   and,
   asc,
   eq,
-  ilike,
   inArray,
   isNull,
-  or,
   type SQL,
   sql,
 } from "drizzle-orm";
@@ -28,6 +26,8 @@ import {
   UPCOMING_BROADCAST_STATES,
 } from "@ds/schemas";
 
+import { textSearchCondition } from "../common/text-search.js";
+import { facetOption } from "../events/facet-option.js";
 import { PUBLIC_KIND_STATUSES } from "../taxonomy/event-kinds.repository.js";
 import { projectPubliclyVisible } from "../taxonomy/project-public-visibility.js";
 
@@ -208,14 +208,8 @@ export class DoctorEventsRepository {
     if (filters.formats.length > 0) {
       where.push(formatClause(filters.formats));
     }
-    if (filters.q !== undefined) {
-      const pattern = `%${filters.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
-      const match = or(
-        ilike(events.title, pattern),
-        ilike(events.school, pattern),
-      );
-      if (match) where.push(match);
-    }
+    const search = textSearchCondition([events.title, events.school], filters.q);
+    if (search !== undefined) where.push(search);
 
     return where;
   }
@@ -266,11 +260,7 @@ export class DoctorEventsRepository {
       .where(and(...where, inArray(eventKinds.status, PUBLIC_KIND_STATUSES)))
       .groupBy(eventKinds.id)
       .orderBy(asc(eventKinds.title), asc(eventKinds.slug));
-    return rows.map((row) => ({
-      slug: row.slug,
-      title: row.title,
-      count: Number(row.count),
-    }));
+    return rows.map((row) => facetOption(row));
   }
 
   /**

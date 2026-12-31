@@ -13,6 +13,7 @@ import {
   type ListQueryField,
   type RawQueryRecord,
 } from "../listing/list-query.js";
+import { PublicListSearchSchema } from "../listing/public-list.js";
 
 /**
  * 019 EARS-3 (#1518) — the day-grouped, specialty-targeted feed contract of
@@ -166,7 +167,7 @@ export const DoctorEventsFeedQuerySchema = z
     city: z.array(z.string().min(1)).default([]),
     nmo: z.boolean().optional(),
     free: z.boolean().optional(),
-    q: z.string().min(1).optional(),
+    q: PublicListSearchSchema,
   })
   .strict();
 export type DoctorEventsFeedQuery = z.infer<typeof DoctorEventsFeedQuerySchema>;
@@ -223,7 +224,10 @@ export type DoctorEventsFeedTargeting = z.infer<
 export const DoctorEventFacetOptionsSchema = z
   .object({
     city: z.array(
-      PublicEventFacetOptionSchema.extend({ slug: z.string().min(1) }),
+      PublicEventFacetOptionSchema.extend({
+        slug: z.string().min(1),
+        value: z.string().min(1).optional(),
+      }),
     ),
     kind: z.array(PublicEventFacetOptionSchema),
   })
@@ -247,7 +251,13 @@ export const DoctorEventsFeedSchema = z
     from: DoctorEventsFeedDayShapeSchema,
     to: DoctorEventsFeedDayShapeSchema,
     days: z.array(DoctorEventDayGroupSchema),
+    /** The events of this answer. */
     totalCount: z.number().int().nonnegative(),
+    /**
+     * Every event the reading matches: this answer and all further steps (050
+     * EARS-19). Optional as `value` of {@link PublicEventFacetOptionSchema}.
+     */
+    total: z.number().int().nonnegative().optional(),
     /**
      * «Будущие»: the `count` «показать ещё» writes into the URL — the events
      * on screen plus the next step's; `null` when nothing lies past the

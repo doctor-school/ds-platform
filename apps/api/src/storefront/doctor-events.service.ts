@@ -222,6 +222,7 @@ export class DoctorEventsService {
       ...clampRequestedEdge(bounded.horizon, query.tense, rows, query, beyond),
       days,
       totalCount: filtered.length,
+      total: filtered.length + beyond.remaining,
       // «показать ещё» is a URL edit, not a client paging state (LD-2/EARS-8):
       // the server names the next cursor, the client writes it into the address.
       nextCount: beyond.nextCount,

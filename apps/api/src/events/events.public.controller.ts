@@ -91,8 +91,9 @@ export const ACADEMY_AROUND_ROUTES: AroundEventRoutes = {
  */
 /**
  * 014 EARS-12 — the Academy facets of one read, decoded by the one codec
- * (`ACADEMY_EVENT_FACETS_QUERY_CODEC`). A malformed slug is a 400; a slug
- * nothing carries narrows to an empty set (the doctor `kind` facet's rule).
+ * (`ACADEMY_EVENT_FACETS_QUERY_CODEC`). A malformed slug or an over-long search
+ * is a 400; a slug that names no public record is ignored by the read
+ * (`EventsService.knownFacets`, 050 EARS-10).
  */
 function parseFacets(raw: Record<string, RawQueryValue>): AcademyEventFacets {
   const parsed = parseAcademyEventFacets(raw ?? {});
@@ -143,6 +144,7 @@ export class EventsPublicController {
   @ApiQuery({ name: "project", required: false, isArray: true, type: String })
   @ApiQuery({ name: "expert", required: false, isArray: true, type: String })
   @ApiQuery({ name: "topic", required: false, isArray: true, type: String })
+  @ApiQuery({ name: "q", required: false, type: String, maxLength: 160 })
   @ApiExtraModels(
     UpcomingBroadcastListDto,
     MonthBroadcastListDto,
@@ -165,7 +167,7 @@ export class EventsPublicController {
     audit: "none",
     tests: ["EARS-7", "EARS-10", "EARS-11", "EARS-15"],
   })
-  list(
+  async list(
     @Query() raw: Record<string, RawQueryValue>,
     @Query("month") month?: string,
     @Query("timeframe") timeframe?: string,
@@ -193,7 +195,7 @@ export class EventsPublicController {
         from,
         to,
         count,
-        ...facets,
+        ...(await this.events.knownFacets(facets)),
       });
       if (!parsed.success) {
         throw new BadRequestException("invalid public event listing query");
@@ -208,8 +210,8 @@ export class EventsPublicController {
         });
     }
     if (month === undefined) {
-      // The legacy bare upcoming array takes no facet: a faceted read names its
-      // tense (`timeframe`) or its `month`, so a facet is never silently dropped.
+      // The legacy bare upcoming array takes no filter: a narrowed read names its
+      // tense (`timeframe`) or its `month`, so a filter is never silently dropped.
       if (hasAcademyEventFacets(facets)) {
         throw new BadRequestException("the facets need a timeframe or a month");
       }
@@ -221,7 +223,10 @@ export class EventsPublicController {
       throw new BadRequestException("invalid calendar month (YYYY-MM)");
     }
     // 014 EARS-12 — the month entries narrow by the same facets as the feed.
-    return this.events.listMonthBroadcasts(parsed.data, facets);
+    return this.events.listMonthBroadcasts(
+      parsed.data,
+      await this.events.knownFacets(facets),
+    );
   }
 
   /**
@@ -239,6 +244,7 @@ export class EventsPublicController {
   @ApiQuery({ name: "project", required: false, isArray: true, type: String })
   @ApiQuery({ name: "expert", required: false, isArray: true, type: String })
   @ApiQuery({ name: "topic", required: false, isArray: true, type: String })
+  @ApiQuery({ name: "q", required: false, type: String, maxLength: 160 })
   @ApiOkResponse({ type: MonthlyEventCountsDto })
   @Public()
   @Header("Cache-Control", "public, max-age=30")
@@ -248,7 +254,7 @@ export class EventsPublicController {
     audit: "none",
     tests: ["EARS-16", "EARS-10"],
   })
-  monthCounts(
+  async monthCounts(
     @Query() raw: Record<string, RawQueryValue>,
     @Query("year") year?: string,
   ): Promise<MonthlyEventCount[]> {
@@ -257,13 +263,16 @@ export class EventsPublicController {
     if (!parsed.success) {
       throw new BadRequestException("invalid calendar year (YYYY)");
     }
-    return this.events.monthlyEventCounts(parsed.data, facets);
+    return this.events.monthlyEventCounts(
+      parsed.data,
+      await this.events.knownFacets(facets),
+    );
   }
 
   /**
    * Wave-2 entry gate §4.3 D5 — `GET /v1/public/events/live`, the Academy's
    * «Идёт сейчас»: every `experts` эфир running now under the applied Academy
-   * facets (`project` / `expert` / `topic`, #2907), earliest first, `[]` when
+   * facets and search (`project` / `expert` / `topic`, #2907; `q`), earliest first, `[]` when
    * none (019 EARS-6). The twin of `GET /v1/storefront/doctor/events/live` over
    * the ONE live resolution ({@link EventsLiveService}), handed this host's
    * audience and route table — the href is the room for a registered viewer and
@@ -278,6 +287,7 @@ export class EventsPublicController {
   @ApiQuery({ name: "project", required: false, isArray: true, type: String })
   @ApiQuery({ name: "expert", required: false, isArray: true, type: String })
   @ApiQuery({ name: "topic", required: false, isArray: true, type: String })
+  @ApiQuery({ name: "q", required: false, type: String, maxLength: 160 })
   @ApiOkResponse({ type: EventLiveStripDto, isArray: true })
   @Public()
   @Header("Cache-Control", "private, no-store")
@@ -287,13 +297,13 @@ export class EventsPublicController {
     audit: "none",
     tests: ["EARS-6"],
   })
-  live(
+  async live(
     @Req() req: FastifyRequest,
     @Query() raw: Record<string, RawQueryValue>,
   ): Promise<EventsLiveRead> {
     // 019 EARS-6 (#2907): the strip follows the Academy feed's applied facets,
     // decoded by the same codec; a malformed facet is a 400 before any read.
-    const academyFacets = parseFacets(raw);
+    const academyFacets = await this.events.knownFacets(parseFacets(raw));
     const sub = (req as { user?: { sub?: string } }).user?.sub;
     return this.liveEvents.live({
       audience: "experts",

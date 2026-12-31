@@ -1935,6 +1935,7 @@ export class EventsService {
       return {
         data: await this.toListingCards(query.timeframe, rows),
         counts,
+        total: rows.length + beyond.remaining,
         // 014 EARS-12 — the options the facet panel beside this page lists.
         facets: await this.repo.facetOptions(query.timeframe, now, facets),
         pagination: { hasMore: beyond.remaining > 0, nextCursor: null },
@@ -1972,6 +1973,7 @@ export class EventsService {
     return {
       data: await this.toListingCards(query.timeframe, pageRows),
       counts,
+      total: counts[query.timeframe],
       pagination: {
         hasMore,
         nextCursor: next
@@ -1982,6 +1984,11 @@ export class EventsService {
           : null,
       },
     };
+  }
+
+  /** 050 EARS-10 — the applied facets without the values that name no public record. */
+  knownFacets(facets: AcademyEventFacets): Promise<AcademyEventFacets> {
+    return this.repo.knownFacets(facets);
   }
 
   /**

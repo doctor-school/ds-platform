@@ -658,11 +658,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         feed: JSON.stringify(
           await publicJson("/v1/public/feed?limit=24"),
         ).includes(column.slug),
-        facet: JSON.stringify(
-          await publicJson(
+        // 050 EARS-10: a value that is no longer public is ignored, so the
+        // person leaves the filter by leaving its options.
+        facet: (
+          await publicJson<{ facets: { expert: { value?: string }[] } }>(
             `/v1/public/events?timeframe=upcoming&expert=${expert.slug}`,
-          ),
-        ).includes(event.slug),
+          )
+        ).facets.expert.some((option) => option.value === expert.slug),
         projectExperts: (
           await publicJson<{ expertCount: number }>(
             `/v1/public/projects/${project.slug}`,

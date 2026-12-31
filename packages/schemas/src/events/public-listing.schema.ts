@@ -11,6 +11,7 @@ import {
   createListQueryCodec,
   type RawQueryRecord,
 } from "../listing/list-query.js";
+import { PublicListSearchSchema } from "../listing/public-list.js";
 import { UpcomingBroadcastCardSchema } from "./events.schema.js";
 
 /**
@@ -19,13 +20,15 @@ import { UpcomingBroadcastCardSchema } from "./events.schema.js";
  * `expert` an expert, `topic` a direction (012's topics book, renamed by
  * ADR-0016 §5) — the same reference kind the doctor `kind` facet carries.
  * Values of one facet OR together, the facets AND together (014-design §9). A
- * malformed slug is a 400 at the boundary; a well-formed slug nothing carries
- * reads an empty set, never an error — the doctor `kind` facet's behaviour.
+ * malformed slug is a 400 at the boundary; a well-formed slug that names no
+ * public record is ignored (050 EARS-10, EARS-19). `q` is the search by event
+ * title (050 EARS-5, EARS-23): it narrows every read the facets narrow.
  */
 const AcademyEventFacetsShape = {
   project: z.array(SlugSchema).default([]),
   expert: z.array(SlugSchema).default([]),
   topic: z.array(SlugSchema).default([]),
+  q: PublicListSearchSchema,
 };
 
 export const AcademyEventFacetsSchema = z
@@ -46,6 +49,7 @@ export const ACADEMY_EVENT_FACETS_QUERY_CODEC = createListQueryCodec({
     { key: "project", kind: "list" },
     { key: "expert", kind: "list" },
     { key: "topic", kind: "list" },
+    { key: "q", kind: "scalar" },
   ],
 } as const);
 
@@ -55,12 +59,13 @@ export function parseAcademyEventFacets(
   return ACADEMY_EVENT_FACETS_QUERY_CODEC.parse(raw);
 }
 
-/** `true` when any Academy facet narrows the read. */
+/** `true` when a facet or the search narrows the read. */
 export function hasAcademyEventFacets(facets: AcademyEventFacets): boolean {
   return (
     facets.project.length > 0 ||
     facets.expert.length > 0 ||
-    facets.topic.length > 0
+    facets.topic.length > 0 ||
+    facets.q !== undefined
   );
 }
 
@@ -146,6 +151,11 @@ export const PublicEventListingPageSchema = z.object({
     z.union([UpcomingBroadcastCardSchema, PastBroadcastCardSchema]),
   ),
   counts: PublicEventListingCountsSchema,
+  /**
+   * Every event the reading matches: this answer and all further steps (050
+   * EARS-19). Optional as `value` of {@link PublicEventFacetOptionSchema}.
+   */
+  total: z.number().int().nonnegative().optional(),
   pagination: z.object({
     nextCursor: z.string().nullable(),
     hasMore: z.boolean(),

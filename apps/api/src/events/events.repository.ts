@@ -101,6 +101,7 @@ import { eventStartsInRange } from "./event-horizon-where.js";
 import {
   academyFacetClauses,
   academyFacetOptions,
+  knownAcademyFacets,
   NO_ACADEMY_FACETS,
 } from "./academy-facets.js";
 import {
@@ -614,6 +615,11 @@ export class EventsRepository {
       .where(eq(files.storageKey, storageKey))
       .limit(1);
     return row !== undefined;
+  }
+
+  /** 050 EARS-10 — {@link knownAcademyFacets}. */
+  knownFacets(facets: AcademyEventFacets): Promise<AcademyEventFacets> {
+    return knownAcademyFacets(this.db, facets);
   }
 
   /** 014 EARS-12 — the applied Academy facets as `events` predicates. */

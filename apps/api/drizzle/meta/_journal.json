@@ -876,6 +876,13 @@
       "when": 1798698786666,
       "tag": "0125_5257_one_lesson_course",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1798703585870,
+      "tag": "0126_5236_stream_config_version",
+      "breakpoints": true
     }
   ]
 }

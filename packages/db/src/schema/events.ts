@@ -386,6 +386,8 @@ export const streamConfig = pgTable(
       .references(() => events.id, { onDelete: "restrict" }),
     provider: streamProvider("provider").notNull(),
     embedRef: text("embed_ref").notNull(),
+    /** 006 EARS-25 — rises by one with every change of the stream. */
+    version: integer("version").notNull().default(0),
     recordStatus: recordStatus("record_status").notNull().default("active"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },

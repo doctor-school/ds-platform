@@ -263,12 +263,13 @@ Four prerequisites the commands do NOT solve for you, in the order they bite:
 3. **`STAGE_BASIC_AUTH_PASS` must be exported** from the box file above, or the converge
    refuses at its health assertion.
 
-**Lifetime is the verdict, not a clock.** A slot goes up only together with a
+**Lifetime is the verdict and the suite record, not a clock.** A slot goes up only together with a
 **Stage-B request** — a comment on the PR, and the same message to the owner in chat,
 carrying the host URLs, the head SHA, who to sign in as and what to walk (shape:
 `apps/docs/content/skills/build-ui-from-design-system/design-approval.md`). A handoff
 prompt is never its carrier: pr-2229 stood for days because the ask lived only inside one.
-The slot then stays up until the owner answers, and the closeout tail takes it down with
+The slot then stays up until the owner answers and the `Slot-suite:` line is in the PR body
+(`.claude/rules/change-tiers.md` → Stage-B and stands, item 4), and the closeout tail takes it down with
 `pnpm stage:slot down pr-<N>` alongside the worktree teardown. If the owner defers
 acceptance behind a prerequisite, the slot comes down NOW and the PR records
 «re-raise after X» — a deferred verdict is not a pending one, and pr-2205 sat live on a
@@ -316,7 +317,7 @@ slot=pr-<N> -f sha=<head SHA>` plus the filters you passed; branch and SHA come 
   status. A `slot-verdict` job (`GITHUB_TOKEN` with `pull-requests: write` only)
   renders one comment over all parts as plain text — passed / failed / flaky / skipped counts (`flaky` = a retry inside Playwright, always red), how many passed on the second try, the
   failing titles (≤20), the e2e:stage verdict block and the run link — and posts it on
-  PR N; link it in the PR body. The full HTML/JSON report
+  PR N; record the run in the PR body as the `Slot-suite:` line (`change-tiers.md` → Stage-B and stands, item 4). The full HTML/JSON report
   is not kept: never an Actions artifact (this repository's artifacts are public,
   release-pipeline spec §4), and not shipped to the box either, since that needs the CI
   ssh key on a runner that executed PR code. `--local` reproduces it.

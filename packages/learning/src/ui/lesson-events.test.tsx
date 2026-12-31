@@ -80,7 +80,7 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     show(
       pathWith([
         lessonEvent({ slug: "a" }),
-        lessonEvent({ slug: "b", state: "ended" }),
+        lessonEvent({ slug: "b", state: "recorded", recording: undefined }),
         lessonEvent({ slug: "c", state: "cancelled" }),
         // 01:00 МСК on 1 January 2027, still 2026 by UTC.
         lessonEvent({ slug: "d", startsAt: "2026-12-31T22:00:00.000Z" }),

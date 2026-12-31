@@ -558,7 +558,6 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </div>
 </sc-if>
-<a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" style-hover="transform: translate(2px,2px); box-shadow: var(--shadow-btn-hover)" href="doctor-course.dc.html">Дальше по пути — урок 2</a>
 </div>
 </sc-if>
 
@@ -568,6 +567,8 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <p style="flex: 1 1 16rem; min-width: 0; margin: 0; font-size: var(--font-size-caption); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ sv.rule }}</p>
 <sc-if value="{{ hasPrev }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" on-click="{{ goPrev }}">Назад</x-import></sc-if>
 <sc-if value="{{ hasNext }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Button" on-click="{{ goNext }}">Дальше</x-import></sc-if>
+<sc-if value="{{ footNextLesson }}" hint-placeholder-val="{{ false }}"><a data-btn="primary" href="doctor-course.dc.html" style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 3rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-primary-action); box-shadow: var(--shadow-btn)">Дальше</a></sc-if>
+<sc-if value="{{ footToPath }}" hint-placeholder-val="{{ false }}"><a data-btn="secondary" href="doctor-course.dc.html" style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 3rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-foreground); background: var(--color-card); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-ghost)">К пути курса</a></sc-if>
 </footer>
 </article>
 </sc-if>
@@ -663,9 +664,9 @@ class Component extends DCLogic {
     // ── события урока (#4839): существующее событие любого вида — эфир, офлайн-семинар, конгресс; ссылка на его страницу; участие «по желанию» или «обязательно» — настройка события в уроке ──
     const EV_LONG = 'Межрегиональный конгресс по травматологии и ортопедии: ортобиологические методы, реабилитация и возвращение к спорту';
     const EVENTS = {
-      'эфир': { kind: 'Эфир', format: 'онлайн', day: '28', mon: 'авг', date: '28 августа', dow: 'чт', time: '19:00', title: 'PRP при повреждении связок: ответы на вопросы врачей', long: 'PRP при повреждении связок коленного сустава: показания, протоколы введения и ответы на вопросы врачей из регионов', sign: 128 },
-      'семинар': { kind: 'Семинар', format: 'офлайн', city: 'Москва', day: '13', mon: 'сен', date: '13 сентября', dow: 'сб', time: '10:00', title: 'Осмотр коленного сустава: практический семинар', long: 'Осмотр коленного сустава при острой травме: практический семинар с отработкой тестов Лахмана, pivot-shift и переднего выдвижного ящика', sign: 24, seats: 12 },
-      'конгресс': { kind: 'Конгресс', format: 'офлайн', city: 'Санкт-Петербург', day: '24', mon: 'окт', date: '24 октября', dow: 'пт', time: '09:30', title: 'Конгресс по ортобиологии', long: EV_LONG, sign: 340, seats: 60 }
+      'эфир': { kind: 'Эфир', format: 'онлайн', day: '28', mon: 'авг', date: '28 августа 2026', dow: 'пт', time: '19:00', title: 'PRP при повреждении связок: ответы на вопросы врачей', long: 'PRP при повреждении связок коленного сустава: показания, протоколы введения и ответы на вопросы врачей из регионов', sign: 128 },
+      'семинар': { kind: 'Семинар', format: 'офлайн', city: 'Москва', day: '13', mon: 'сен', date: '13 сентября 2026', dow: 'вс', time: '10:00', title: 'Осмотр коленного сустава: практический семинар', long: 'Осмотр коленного сустава при острой травме: практический семинар с отработкой тестов Лахмана, pivot-shift и переднего выдвижного ящика', sign: 24, seats: 12 },
+      'конгресс': { kind: 'Конгресс', format: 'офлайн', city: 'Санкт-Петербург', day: '24', mon: 'окт', date: '24 октября 2026', dow: 'сб', time: '09:30', title: 'Конгресс по ортобиологии', long: EV_LONG, sign: 340, seats: 60 }
     };
     const EV_FMT = EVENTS[p['формат события']] ? p['формат события'] : 'эфир';
     const EV_KEYS = (p['событий в уроке'] || '1') === '3' ? [EV_FMT].concat(Object.keys(EVENTS).filter(x => x !== EV_FMT)) : [EV_FMT];
@@ -690,7 +691,7 @@ class Component extends DCLogic {
         : 'Без участия курс не завершится. Урок можно пройти и без него.';
       // те же пропсы, что собирает лента событий (events-feed-kit.js → card)
       let c = {
-        variant: e.past ? 'past' : 'upcoming', href: 'event-page.dc.html', time: e.time, tzLabel: 'МСК', dateLabel: e.date + ' · ' + e.dow,
+        variant: e.past ? 'past' : 'upcoming', href: 'event-page.dc.html', time: e.time, tzLabel: 'МСК', dateLabel: (e.date + ' · ' + e.dow).replace(/ /g, '\u00a0'),
         school: 'Школа ортобиологии', title: e.title, speakers: [], kindLabel: e.kind, formatLabel: e.format
       };
       if (e.city) c.city = e.city;
@@ -1036,6 +1037,8 @@ class Component extends DCLogic {
       fbSend: () => { if (fbText.trim() !== '') this.setState({ fbS: 'отправлен' }); },
       showEvents: stReady && !toView, eventCards, eventsTitle: eventCards.length > 1 ? 'События к уроку' : 'Событие к уроку',
       hasPrev: !toView && cur > 0, hasNext: !toView && !entryPre && cur < last,
+      // последний шаг урока: дальше — следующий урок, когда он открыт, иначе путь курса
+      footNextLesson: signedIn && !toView && !entryPre && cur === last && !LONG && lessonDone, footToPath: signedIn && !toView && !entryPre && cur === last && (LONG || !lessonDone),
       goPrev: () => this.setState({ cur: Math.max(0, cur - 1), reached }),
       goNext: () => this.setState({ cur: cur + 1, reached: Math.max(reached, cur + 1) }),
       plaqueColsStyle: 'display:grid;grid-template-columns:' + (m ? 'minmax(0,1fr)' : 'repeat(3, minmax(0, 1fr))'),

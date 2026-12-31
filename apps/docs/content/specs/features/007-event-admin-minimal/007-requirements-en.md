@@ -402,7 +402,7 @@ EARS-1, EARS-2 and EARS-22 read «target specialties» under this amendment. The
 - **The end** is not stored: the length is computed from the two moments. An end not later than the start is refused at the field «Окончание».
 - **Moving the start** moves the end, so the length stays.
 - **Why online and hybrid keep the limit.** Their attendance share is counted from the whole length (024 EARS-63), so the nights would count as absence.
-- **«Это архивный эфир»** (014) keeps its own form in every format, on create and on edit: МСК and minutes. A city given to it later moves nothing.
+- **«Это архивный эфир»** (014) keeps its own form in every format, on create and on edit: МСК and minutes. It is created with at most 24 hours; an edit takes the limit of its format, so at most 14 days in person. A city given to it later moves nothing.
 - **An untouched time.** A save that does not change the start and the end changes neither the instant nor the length, also when the start has seconds or the end falls in an hour that occurs twice.
 
 **When the zone changes (EARS-28).** What the operator typed is the time on the wall of the hall, so it is what stays.

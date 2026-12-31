@@ -211,8 +211,9 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
     return issue.code === "too_big" ? t("durationMax") : t("duration");
   }
 
-  // Duration (minutes) — a positive integer, ≤ 24h. An empty/NaN/zero/negative
-  // value all resolve to the same "≥ 1 minute" guidance; an over-cap value to its own.
+  // Duration (minutes) — a positive integer up to the limit of the format (007
+  // EARS-27). An empty/NaN/zero/negative value all resolve to the same "≥ 1 minute"
+  // guidance; an over-cap value to the sentence of its limit.
   if (has("durationMin")) {
     if (issue.code !== "too_big") return t("duration");
     return Number(issue.maximum) > EVENT_LENGTH_MAX_MINUTES.online

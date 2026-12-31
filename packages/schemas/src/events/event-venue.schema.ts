@@ -54,7 +54,7 @@ export const EVENT_LENGTH_MAX_MINUTES: Record<
 > = { offline: 14 * 24 * 60, hybrid: 24 * 60, online: 24 * 60 };
 
 /** A start or an end typed on the wall of the hall, `YYYY-MM-DDTHH:mm`, in the zone of the city. */
-export const LocalDateTimeSchema = z
+export const LocalStartSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u);
 

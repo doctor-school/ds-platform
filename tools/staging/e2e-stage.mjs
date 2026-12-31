@@ -42,6 +42,11 @@
  * ── The second try (#5158) ───────────────────────────────────────────────────
  * A failed test runs once more, after its leg ended, in a fresh process (`runLeg`,
  * `second-try.mjs`; spec §6.5). Only a test that fails twice holds a release.
+ *
+ * ── A lost stage (#5306) ─────────────────────────────────────────────────────
+ * While a part runs in Actions, the stage is asked beside it (`stage-watch.mjs`). A machine that lost
+ * its path ends the part: the running Playwright stops, no second try and no further leg
+ * starts, and the part's result says `lost`.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -106,6 +111,7 @@ import {
   slotHoldDecision,
   takeHoldScript,
 } from "./slot-hold.mjs";
+import { runUntil, watchStage } from "./stage-watch.mjs";
 import { boxSpawnArgs, remoteBash, sshCapture } from "../deploy/lib/remote.mjs";
 import { ATTEMPT_TIMEOUT_MS, causeOf, RETRY_DELAYS_MS } from "../deploy/lib/retrying-fetch.mjs";
 
@@ -781,7 +787,7 @@ export function statusVerdict({ legs = [], live = [], suiteFailed = 0, unstable 
 export const STATUS_VERDICT_FILE = "status-verdict.json";
 
 /** GitHub refuses a commit-status description longer than this. */
-const STATUS_DESCRIPTION_MAX = 140;
+export const STATUS_DESCRIPTION_MAX = 140;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -793,7 +799,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * key-journey D8,A3 failed; axe/academy blocking`. A leg repeated over an outage of its
  * video provider adds `; Kinescope outage: 1 repeat` (`still down` when the last
  * attempt failed the same way), and tests that passed on their second try add
- * `; 2 passed on the second try`: they are among the passed ones. `verdict.missing` (no verdict
+ * `; 2 passed on the second try`: they are among the passed ones. `verdict.lost` names the parts
+ * whose machine lost the stage (#5306): `; part content lost the stage`. `verdict.missing` (no verdict
  * file) adds `; verdict file missing`. Counting goes through `summarizeReport`, so a
  * flaky test is a failure here too. `live` is `[{ name, report }]`; a missing report
  * (a leg skipped or never launched) counts nothing; a missing suite report (`suite`
@@ -870,7 +877,14 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
       short: (n) => `; ${n} axe`,
     },
   ].filter((g) => g.names.length > 0);
+  const lost = list(verdict.lost);
   const flags = [
+    // #5306. A flag, not a group: the parts stay named however long the rest is.
+    ...flag(
+      lost.length > 0,
+      `; ${lost.length === 1 ? "part" : "parts"} ${lost.join(", ")} lost the stage`,
+      `; ${lost.join(", ")} lost stage`,
+    ),
     ...flag(verdict.suiteExited, "; suite exited non-zero", "; suite exited"),
     ...flag(verdict.missing, "; verdict file missing", "; no verdict file"),
     ...list(verdict.providers).flatMap((outage) =>
@@ -1263,16 +1277,15 @@ export const realEffects = {
     }
   },
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  run: (argv, { env }) => {
+  // `stop`: a signal that ends the command (#5306); without one the run blocks, as ever.
+  run: (argv, { env, stop }) => {
     const inherited = { ...process.env };
     for (const name of Object.keys(inherited).filter(isStageStaffEnv)) delete inherited[name];
-    return spawnSync(assertShellInert(argv), {
-      cwd: REPO_ROOT,
-      stdio: "inherit",
-      shell: true,
-      env: { ...inherited, ...env },
-    });
+    const command = assertShellInert(argv);
+    const options = { cwd: REPO_ROOT, stdio: "inherit", shell: true, env: { ...inherited, ...env } };
+    return stop ? runUntil(command, { ...options, stop }) : spawnSync(command, options);
   },
+  watchStage: (options) => watchStage(options),
   writeFile: (file, content) => {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, content, "utf8");
@@ -1946,16 +1959,18 @@ export async function runE2eStage(
  *   env. Never for more than SECOND_TRY_MAX failed tests in the run (`tally.failed` adds
  *   up its legs), and never when a test that already failed on an outage failed again.
  *
+ * A part that lost the stage (`stop`, #5306) gets neither.
+ *
  * The report file ends as the one that stands: the last attempt, or the first with the
  * outcomes of the second try folded in, whose own report is `second-try.json`.
  */
-function runLeg({ name, dir, entries, launch, effects, tally, outages = false }) {
+async function runLeg({ name, dir, entries, launch, effects, tally, stop, outages = false }) {
   const reportFile = path.join(dir, "results.json");
   const keptDir = entries === undefined ? dir : path.join(dir, name);
   let attempts = 0;
-  const start = (extra = []) => {
+  const start = async (extra = []) => {
     effects.removeReport(reportFile);
-    const status = launch(extra);
+    const status = await launch(extra);
     return { status, report: effects.readReport(reportFile) };
   };
   const again = (prepareTry) => {
@@ -1964,12 +1979,12 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
     return start(prepareTry?.());
   };
 
-  let { status, report } = start();
+  let { status, report } = await start();
   const outageOf = () => (outages && status !== 0 ? providerOutage(report) : null);
   let outage;
   let down = outageOf();
   const repeated = new Set();
-  while (down && (outage?.repeats ?? 0) < PROVIDER_REPEATS_MAX) {
+  while (down && !stop?.aborted && (outage?.repeats ?? 0) < PROVIDER_REPEATS_MAX) {
     const repeats = (outage?.repeats ?? 0) + 1;
     outage = {
       provider: [
@@ -1981,7 +1996,7 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
       `live: ${name} failed on an outage of ${down.join(" + ")} — repeat ${repeats} of ${PROVIDER_REPEATS_MAX}`,
     );
     for (const test of reportTests(report).filter(isFailed)) repeated.add(testKey(test));
-    ({ status, report } = again());
+    ({ status, report } = await again());
     down = outageOf();
   }
   const ended = (more) => ({
@@ -1996,7 +2011,7 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
   tally.failed += failed.length;
   const plan = secondTryPlan(report);
   const spent = failed.some((t) => repeated.has(testKey(t)));
-  if (down || spent || plan === null) return ended();
+  if (stop?.aborted || down || spent || plan === null) return ended();
   if (tally.failed > SECOND_TRY_MAX) {
     effects.log(
       `second try: none for ${name} — ${tally.failed} failed tests in this run, over ${SECOND_TRY_MAX}`,
@@ -2007,7 +2022,7 @@ function runLeg({ name, dir, entries, launch, effects, tally, outages = false })
     `second try: ${name} — ${plural(plan.failed, "failed test", "failed tests")}, ${plan.keys.length} to run alone`,
   );
   const first = report;
-  const second = again(() => {
+  const second = await again(() => {
     const listFile = toPosix(path.join(dir, "second-try.txt"));
     effects.writeFile(listFile, `${plan.lines.join("\n")}\n`);
     return ["--workers=1", `--test-list=${listFile}`];
@@ -2165,6 +2180,15 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     suiteEnv.E2E_GOLDEN_ACCOUNT_OFFSET = String(firstAccount);
     suiteEnv.E2E_GOLDEN_ACCOUNT_COUNT = String(suitePart(part).size);
   }
+  // Only in Actions: a watched run starts in a process group of its own, out of reach of the
+  // Ctrl+C of whoever runs a part by hand, and Windows has no such group to end.
+  const watch =
+    part === undefined || env.GITHUB_ACTIONS !== "true"
+      ? undefined
+      : effects.watchStage({ url: healthUrl, fetchHealth: effects.fetchHealth, log: effects.log });
+  const stop = watch?.signal;
+  const run = async (argv, env) =>
+    (await effects.run(argv, stop ? { env, stop } : { env })).status;
   const legs = [];
   const reports = new Map();
   const unstable = [];
@@ -2190,15 +2214,15 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     suiteSelection.push(`${flag}=${listFile}`);
   }
   // The second try's list replaces the part's share: it names tests of that share only.
-  const suite = runLeg({
+  const suite = await runLeg({
     name: "suite",
     dir: suiteEnv.E2E_REPORT_DIR,
     entries: ["results.json", "html"],
     launch: (again) =>
-      effects.run([...suiteArgv, ...(again.length > 0 ? again : suiteSelection)], { env: suiteEnv })
-        .status,
+      run([...suiteArgv, ...(again.length > 0 ? again : suiteSelection)], suiteEnv),
     effects,
     tally,
+    stop,
   });
   legs.push({ name: "suite", ok: suite.status === 0 });
   reports.set("suite", suite.report);
@@ -2230,17 +2254,16 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   };
   for (const [host, command] of Object.entries(axeCommands)) {
     const name = `axe/${host}`;
-    if (!axe.run || !axeHost(host) || !inPart(name)) continue;
+    if (stop?.aborted || !axe.run || !axeHost(host) || !inPart(name)) continue;
     const reporting = legReporting(env, suiteEnv.E2E_REPORT_DIR, name);
-    const leg = runLeg({
+    const leg = await runLeg({
       name,
       dir: reporting.dir,
       launch: (again) =>
-        effects.run([...command, ...again, ...reporting.args], {
-          env: { ...suiteEnv, ...reporting.env },
-        }).status,
+        run([...command, ...again, ...reporting.args], { ...suiteEnv, ...reporting.env }),
       effects,
       tally,
+      stop,
     });
     legs.push({ name, ok: leg.status === 0 });
     unstable.push(...leg.recovered);
@@ -2256,7 +2279,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   if (options.live) {
     for (const tier of liveTiers.filter((t) => axeHost(t.host))) {
       const share = legSelection(part, tier.name);
-      if (share === null) continue;
+      if (share === null || stop?.aborted) continue;
       const excluded = releaseCheckExclusion(tier);
       if (options.expectSha !== undefined && excluded !== undefined) {
         effects.log(
@@ -2304,11 +2327,9 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
         continue;
       }
       const pnpm = ["pnpm", "--filter", tier.pkg];
-      const launch = (again) => {
+      const launch = async (again) => {
         if (tier.prepare) {
-          const { status } = effects.run([...pnpm, ...tier.prepare], {
-            env: legEnv,
-          });
+          const status = await run([...pnpm, ...tier.prepare], legEnv);
           if (status !== 0) return status;
         }
         const selection = [...again];
@@ -2329,7 +2350,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
           effects.writeFile(listFile, `${plan.invertList.join("\n")}\n`);
           selection.push(`--test-list-invert=${listFile}`);
         }
-        return effects.run(
+        return run(
           [
             ...pnpm,
             "exec",
@@ -2341,15 +2362,16 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
             ...selection,
             ...reporting.args,
           ],
-          { env: legEnv },
-        ).status;
+          legEnv,
+        );
       };
-      const { status, report, outage, recovered } = runLeg({
+      const { status, report, outage, recovered } = await runLeg({
         name: tier.name,
         dir: reporting.dir,
         launch,
         effects,
         tally,
+        stop,
         outages: true,
       });
       reports.set(tier.name, report);
@@ -2362,6 +2384,9 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
       );
     }
   }
+
+  watch?.stop();
+  const lost = stop?.aborted === true;
 
   // Both need the reports of every part: `suite-verdict.mjs` judges them.
   if (options.expectSha !== undefined && part === undefined) {
@@ -2381,7 +2406,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     healthUrl,
     sha: preflight.sha,
     summary,
-    legs,
+    legs: lost ? [...legs, { name: "connection to the stage", ok: false }] : legs,
     live,
     axeNote: axe.note,
     reportDir,
@@ -2400,9 +2425,10 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     legs,
     live,
     verdict,
+    ...(lost ? { lost } : {}),
     reports: Object.fromEntries([...reports].map(([leg, report]) => [leg, slimReport(report)])),
   });
-  return exitCodeFor({ preflightOk: true, legs: [...legs, ...live] });
+  return lost ? 1 : exitCodeFor({ preflightOk: true, legs: [...legs, ...live] });
 }
 
 const invokedDirectly =

@@ -119,6 +119,7 @@ module.exports = { testDir: __dirname, testMatch: "*.spec.cjs", workers: 2, retr
         readKeyJourneys: () => [],
         fetchHealth: async () => ({ status: 200, body: JSON.stringify({ version: SHA }) }),
         issueState: () => (axe ? "CLOSED" : "OPEN"),
+        watchStage: () => ({ signal: new AbortController().signal, stop: () => {} }),
         log: (line) => lines.push(line),
         run: (argv, { env }) => {
           const leg = argv.includes("test:e2e") ? "suite" : argv.includes("test:axe") ? "axe" : argv.includes("a11y/room-axe") ? "room-axe" : "live";

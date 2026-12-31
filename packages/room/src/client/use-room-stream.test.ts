@@ -16,7 +16,7 @@ const kinescope = (token: string, expiresInSec = TTL): RoomStream => ({
 const config = (stream: RoomStream | null, streamVersion = 1) =>
   ({ stream, streamVersion }) as unknown as RoomConfig;
 
-function setup(stream: RoomStream = kinescope("T1")) {
+function setup(stream: RoomStream | null = kinescope("T1")) {
   const readRoom = vi.fn<() => Promise<RoomConfig>>();
   const onRoomClosed = vi.fn();
   const onAccessRefused = vi.fn();
@@ -261,6 +261,16 @@ describe("006 EARS-25 the room follows a change of its stream", () => {
     await pass(3_000);
     expect(room.readRoom).toHaveBeenCalledTimes(1);
     expect(room.result.current.stream).toBe(before);
+  });
+
+  it("006 EARS-25: a room that had no stream and gets one plays a stream that replaced another", async () => {
+    const room = setup(null);
+    expect(room.result.current.replaced).toBe(false);
+    room.readRoom.mockResolvedValue(config(youtube("one"), 2));
+    hear(room, 2);
+    await pass(3_000);
+    expect(room.result.current.stream).toEqual(youtube("one"));
+    expect(room.result.current.replaced).toBe(true);
   });
 
   it("006 EARS-25: a hidden tab reads nothing until it is visible", async () => {

@@ -441,6 +441,7 @@ export function PlayerFrame({
   pendingStart,
   ended = false,
   probeRoomClosed,
+  autoplay = false,
   streamForNewPlayer,
 }: {
   config: RoomConfig;
@@ -461,6 +462,11 @@ export function PlayerFrame({
    */
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
   /**
+   * 006 EARS-25 — this player replaces another one during the broadcast, so its
+   * provider is asked to start at once. The player of the entry is not.
+   */
+  autoplay?: boolean;
+  /**
    * 006 EARS-22 — the stream each new Kinescope player is created with
    * ({@link RoomStreamState}). Absent, the one of `config`.
    */
@@ -468,7 +474,10 @@ export function PlayerFrame({
     | ((fresh?: boolean) => Promise<StreamForNewPlayer>)
     | undefined;
 }) {
-  const embed = resolveEmbed(config.stream);
+  // EARS-18.2 — for YouTube, `playerApi` requests the IFrame Player API events
+  // (`enablejsapi=1`, with the `origin` below); the watchdog is the universal floor
+  // for every provider regardless.
+  const embed = resolveEmbed(config.stream, { playerApi: true, autoplay });
   // 006 EARS-18 — the runtime player-failure state machine. Hooks run unconditionally
   // (a config-absent `unavailable` embed still calls it with a harmless provider);
   // it only drives the iframe branch below. The `unavailable` branch RETURNS before
@@ -573,12 +582,9 @@ export function PlayerFrame({
   // on top. There is deliberately NO off-platform/direct link in the room — the
   // platform must not invite viewers off-platform (presence control is the sponsor
   // value; owner decision 2026-07-24).
-  //
-  // EARS-18.2 — for YouTube, request the IFrame Player API events (`enablejsapi=1`
-  // + `origin`); the watchdog is the universal floor for every provider regardless.
   const src =
-    embed.kind === "youtube"
-      ? `${embed.src}?enablejsapi=1${origin ? `&origin=${encodeURIComponent(origin)}` : ""}`
+    embed.kind === "youtube" && origin
+      ? `${embed.src}&origin=${encodeURIComponent(origin)}`
       : embed.src;
   return (
     <>
@@ -725,7 +731,7 @@ export function RoomView({
   /** The stream the room plays, held by {@link RoomShell} (006 EARS-22, EARS-25). */
   roomStream: RoomStreamState;
 }) {
-  const { stream, streamForNewPlayer, askRoomStatus, versionHeard } =
+  const { stream, replaced, streamForNewPlayer, askRoomStatus, versionHeard } =
     roomStream;
   const presenceCount = usePresenceCount();
   const { poll, lateVote, serverOffsetMs, select, submit } = useRoomPoll();
@@ -775,6 +781,7 @@ export function RoomView({
           probeRoomClosed={
             stream?.provider === "kinescope" ? askRoomStatus : probeRoomClosed
           }
+          autoplay={replaced}
           streamForNewPlayer={streamForNewPlayer}
         />
       }

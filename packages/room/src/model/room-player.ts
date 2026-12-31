@@ -111,10 +111,10 @@ function withParam(src: string, param: string): string {
  * so the YouTube src asks for its IFrame Player API (`enablejsapi=1`). rutube and
  * vk speak by default (vk always carries `js_api=1`); cdnvideo cannot.
  *
- * `autoplay` (024 EARS-16): the frame is mounted by the viewer's explicit tap
- * (a user activation, and the frame is `allow="autoplay"`), so the provider is
- * asked to start playing at once instead of waiting for a second tap on its own
- * play button.
+ * `autoplay`: the provider is asked to start playing at once instead of waiting for
+ * a tap on its own play button (the frame is `allow="autoplay"`). Asked for the
+ * recording player that the viewer's explicit tap mounts (024 EARS-16) and for the
+ * live room's player that replaces another one during the broadcast (006 EARS-25).
  */
 export function resolveEmbed(
   stream: StreamConfig | null | undefined,

@@ -983,6 +983,33 @@ describe("006 EARS-25 a change of the stream reaches the mounted room", () => {
     expect(screen.getByTestId("room-player-youtube")).toBe(player);
   });
 
+  it("006 EARS-25: the player that replaces another asks its provider to start at once, the player of the entry does not", async () => {
+    const src = (provider: string) =>
+      screen.getByTestId(`room-player-${provider}`).getAttribute("src")!;
+    const change = async (stream: typeof first | typeof second) => {
+      server = { stream, streamVersion: server.streamVersion + 1 };
+      publish({ type: "stream-changed", streamVersion: server.streamVersion });
+      await pass(3_000);
+    };
+    const entry = src("youtube");
+    expect(entry).toContain("enablejsapi=1");
+    expect(entry).not.toContain("autoplay");
+    await change(first);
+    expect(src("youtube")).toBe(entry);
+
+    await change(second);
+    const rutube = src("rutube");
+    expect(new URL(rutube).searchParams.get("autoplay")).toBe("true");
+    await change(second);
+    expect(src("rutube")).toBe(rutube);
+
+    await change(first);
+    const youtube = src("youtube");
+    expect(new URL(youtube).searchParams.get("autoplay")).toBe("1");
+    expect(new URL(youtube).searchParams.get("enablejsapi")).toBe("1");
+    expect(youtube.split("?")).toHaveLength(2);
+  });
+
   it("006 EARS-25: the new player starts the EARS-18 states anew", async () => {
     // YouTube says that the video is gone; the retries of the old player run out.
     const fail = () =>

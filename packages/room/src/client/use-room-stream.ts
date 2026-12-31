@@ -20,6 +20,11 @@ export type StreamForNewPlayer = RoomStream | "failed" | "none";
 export interface RoomStreamState {
   /** The stream the room plays. Its token may be an old one: ask for a new player's. */
   readonly stream: RoomStream | null;
+  /**
+   * 006 EARS-25 — `stream` took the place of another one, or of none, while the
+   * room was open. `false` for the stream of the entry.
+   */
+  readonly replaced: boolean;
   /** `fresh` — read the room whatever token is held. */
   readonly streamForNewPlayer: (fresh?: boolean) => Promise<StreamForNewPlayer>;
   /**
@@ -101,6 +106,7 @@ export function useRoomStream({
   const [first] = useState(() => holdGranted(granted, grantedVersion));
   const held = useRef(first);
   const [stream, setStream] = useState(granted);
+  const [replaced, setReplaced] = useState(false);
   const inputs = useRef({ readRoom, onRoomClosed, onAccessRefused });
   useEffect(() => {
     inputs.current = { readRoom, onRoomClosed, onAccessRefused };
@@ -125,8 +131,10 @@ export function useRoomStream({
     if (
       now?.provider !== before?.provider ||
       now?.embedRef !== before?.embedRef
-    )
+    ) {
       setStream(now);
+      setReplaced(true);
+    }
     return held.current;
   }, []);
 
@@ -248,5 +256,5 @@ export function useRoomStream({
     };
   }, [planCatchUp]);
 
-  return { stream, streamForNewPlayer, askRoomStatus, versionHeard };
+  return { stream, replaced, streamForNewPlayer, askRoomStatus, versionHeard };
 }

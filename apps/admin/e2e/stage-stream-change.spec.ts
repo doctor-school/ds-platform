@@ -107,6 +107,8 @@ for (const storefront of Object.values(STOREFRONTS)) {
     const youtube = room.getByTestId("room-player-youtube");
     await expect(youtube).toBeVisible({ timeout: AFTER_MESSAGE_MS });
     await expect(youtube).toHaveAttribute("src", new RegExp(YOUTUBE_REF, "u"));
+    // It takes the place of a playing one, so it asks to start by itself.
+    await expect(youtube).toHaveAttribute("src", /[?&]autoplay=1(?:&|$)/u);
     await expect(room.getByTestId("room-player-rutube")).toHaveCount(0);
     expect(await sameDocument(room)).toBe(true);
     expect(messages).toEqual([

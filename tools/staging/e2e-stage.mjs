@@ -645,7 +645,7 @@ export function providerOutage(report) {
   return explained ? [...new Set(providers.flat())].sort() : null;
 }
 
-/** Where a replaced attempt of a repeated leg is kept, and how its directory is told apart. */
+/** Where a replaced attempt of a leg is kept, and how its directory is told apart. */
 const attemptDir = (dir, attempt) => `${dir}-attempt-${attempt}`;
 const ATTEMPT_DIR_RE = /-attempt-\d+$/;
 
@@ -763,7 +763,7 @@ export function summarizeReport(report) {
  * failed (`keyJourneyVerdict`'s `rows`, §6.7), the axe legs that failed, and a suite
  * leg that exited non-zero with no failed test (`suiteFailed` is its report's failed
  * count) — a spec that fails to import, a global-setup error. `providers` names each
- * leg repeated over a provider outage and `unstable` each test that passed on its second
+ * leg with a repeat over a provider outage and `unstable` each test that passed on its second
  * try (§6.5), a green run's included. Written to `STATUS_VERDICT_FILE` beside the suite
  * report for the status step to read.
  */
@@ -797,8 +797,8 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * counts plus every live leg's, with the live tiers that failed named in their run
  * order, then each red verdict the counts cannot show (`statusVerdict`), e.g.
  * `292 passed, 1 failed (live/academy/default), 838 skipped; live/doctor/room died;
- * key-journey D8,A3 failed; axe/academy blocking`. A leg repeated over an outage of its
- * video provider adds `; Kinescope outage: 1 repeat` (`still down` when the last
+ * key-journey D8,A3 failed; axe/academy blocking`. A leg with a repeat over an outage
+ * of its video provider adds `; Kinescope outage: 1 repeat` (`still down` when the last
  * attempt failed the same way), and tests that passed on their second try add
  * `; 2 passed on the second try`: they are among the passed ones. `verdict.lost` names the parts
  * whose machine lost the stage (#5306): `; part content lost the stage`. `verdict.missing` (no verdict
@@ -1993,6 +1993,10 @@ async function runLeg({ name, dir, entries, launch, effects, tally, stop, outage
     });
     effects.writeFile(path.join(dir, `${kind}.json`), JSON.stringify(again.report ?? {}));
     effects.writeFile(reportFile, JSON.stringify(folded.report));
+    for (const test of folded.skipped)
+      effects.log(
+        `live: ${name} — failed on the outage, then skipped itself, which is no pass: ${publicTestName(test)}`,
+      );
     report = folded.report;
     status = folded.ok ? 0 : again.status || 1;
     return folded;

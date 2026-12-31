@@ -494,10 +494,13 @@ describe("5178: a repeat over a provider outage runs the failed tests alone, by 
     const repeat = await outage(`${GOOD}\n${SKIPS}`);
     assert.equal(repeat.code, 1, repeat.out);
     assert.equal(repeat.launches, 2);
+    const named = /live\/doctor\/events-live — failed on the outage, then skipped itself, which is no pass: \[academy\] probe\.spec\.cjs > /;
+    assert.match(repeat.out, named);
     // The same on the second try of another test of its group.
     const later = await outage(GROUP('if (runs("opens") === 2) fail();', SKIPS));
     assert.equal(later.code, 1, later.out);
     assert.equal(later.launches, 3);
+    assert.match(later.out, named);
   });
 
   it("a repeat that dies leaves the outcomes before it and is red", async () => {
@@ -593,6 +596,15 @@ describe("5158: what is asked for and what is believed", () => {
     assert.deepEqual([beside.ok, beside.report], [false, R(T("a", "passed"), T("b", "failed"))]);
     for (const [second, status] of [[undefined, 1], [R(T("b", "passed")), 0], [R(T("a", "unrun")), 0]])
       assert.deepEqual([fold(second, status).usable, fold(second, status).ok], [false, false]);
+  });
+
+  it("5178: a neighbour that a cut list line started and that failed is named after a second try too", () => {
+    const first = R(T("a", "failed"), T("b", "passed"));
+    const second = R(T("a", "passed"), T("b", "failed"));
+    const fold = foldSecondTry({ first, plan: secondTryPlan(first), second, status: 1 });
+    assert.equal(fold.ok, false);
+    assert.deepEqual(fold.recovered.map((t) => t.title), [["a"]]);
+    assert.deepEqual(outcomes(fold.report).b, ["unexpected", "passed", "failed"]);
   });
 
   it("6.7: a key journey accepts one pass, or a marked pass on the second try, and nothing else", () => {

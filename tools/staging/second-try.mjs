@@ -96,12 +96,12 @@ export function secondTryPlan(report) {
  * tests than asked or left no complete report: `first` stands and its tests stay failed.
  * Else `merge(before, now)` writes the new outcome of each test that ran into the report.
  * `ok` also asks for a pass of every test in `mustPass` (keys): one that failed earlier in
- * the leg and now only skips itself proves nothing.
+ * the leg and now only skips itself proves nothing. `skipped` holds those.
  *
- * @returns {{ usable: boolean, ok: boolean, report: object }}
+ * @returns {{ usable: boolean, ok: boolean, report: object, skipped: object[] }}
  */
 function foldRun({ first, plan, second, status, mustPass = new Set() }, merge) {
-  const unusable = { usable: false, ok: false, report: first };
+  const unusable = { usable: false, ok: false, report: first, skipped: [] };
   if ((second?.errors ?? []).length > 0) return unusable;
   const ran = reportTests(second);
   const byKey = Map.groupBy(ran, testKey);
@@ -117,10 +117,13 @@ function foldRun({ first, plan, second, status, mustPass = new Set() }, merge) {
     const now = byKey.get(testKey(before));
     if (now) merge(before, now.find(isFailed) ?? now[0]);
   }
-  const open = (t) =>
-    isFailed(t) || isUnrun(t) || (mustPass.has(testKey(t)) && t.test.status !== "expected");
-  const ok = status === 0 && !anyFailed && !reportTests(report).some(open);
-  return { usable: true, ok, report };
+  const now = reportTests(report);
+  const open = now.filter((t) => isFailed(t) || isUnrun(t));
+  const skipped = now.filter(
+    (t) => mustPass.has(testKey(t)) && t.test.status !== "expected" && !open.includes(t),
+  );
+  const ok = status === 0 && !anyFailed && open.length === 0 && skipped.length === 0;
+  return { usable: true, ok, report, skipped };
 }
 
 /**
@@ -135,7 +138,7 @@ export function foldRepeat(run) {
  * After the second try each test that ran has its second outcome, and one that failed first and
  * passed now carries `secondTry: true` with both results; `recovered` names those.
  *
- * @returns {{ usable: boolean, ok: boolean, report: object, recovered: object[] }}
+ * @returns {{ usable: boolean, ok: boolean, report: object, skipped: object[], recovered: object[] }}
  */
 export function foldSecondTry(run) {
   const recovered = [];

@@ -425,7 +425,7 @@ jobs:
     environment: stage
     # PART_LIMIT_MINUTES of suite-parts.mjs, on which the freshness limit of the golden
     # data and the slot hold rely. The slowest part takes about 30 min; a slow run and two
-    # repeats of the leg that plays a video (#4844) end at about 65 min. The second try of a
+    # repeats of a failed video test (#4844, #5178) end at about 45 min. The second try of a
     # few failed tests (#5158) adds minutes; a part that would need more is cancelled = red.
     timeout-minutes: 75
     permissions: &suite-permissions

@@ -127,12 +127,12 @@ git fetch origin --tags && git rev-parse "<release tag>^{commit}" # tags: gh rel
 gh workflow run deploy-prod.yml --ref main -f mode=rollback -f sha=<target sha> -f reason="<why>"
 ```
 
-The target is one of the latest 3 `release-*` Releases, behind the live SHA; after a release that failed past its swap, the last successful one. Older → refused: roll forward with a fixed `main`. A rollback waits for no gate or broadcast and undoes neither data nor a Zitadel upgrade. Verify as in §3. Dispatch at once; **it starts when the bad release's run ends**: 11–17 min after its success (double with a second machine), sooner on red health.
+The target is one of the latest 3 `release-*` Releases, behind the live SHA; after a release that failed past its swap, the last successful one. Older → refused: roll forward with a fixed `main`. A rollback waits for no gate or broadcast and undoes neither data nor a Zitadel upgrade. Verify record and health as in §3. Dispatch at once; **it starts when the bad release's run ends**: 11-17 min after its success (double with a second machine), sooner on red health.
 
 - **Refused on `migrations`** → production may carry a migration the target cannot run on: `rollback-unsafe`, `destroys-data`, `safe` but the target is not the release before it, no valid entry, edited, deleted or unreadable. Ask the owner, with that line. On their word repeat the command with `-f owner_quote="<their words, verbatim>"`; it releases this check alone.
 - Status `error` (lost contact, time-out, `not-started`) → dispatch the same SHA and reason again.
 - A **bad migration**, not app code → database restore (`infra/deploy/README.md` → Rollback), on the owner's word.
-- **Automatic rollback.** A release that fails after its swap, or whose health turns red within 10 minutes, rolls itself back: «автооткат прода …». It only notifies («автооткат прода не выполняется») over such a migration, on an unknown outcome or previous SHA, after a green smoke, or on unconfirmed health (§4a). A failed one is not retried; refused by its pre-flight: «автооткат прода не начался». After a notice read the run and records; decide.
+- **Automatic rollback.** A release that fails after its swap, or whose health turns red within 10 minutes, rolls itself back: «автооткат прода …». It only notifies («автооткат прода не выполняется») over such a migration, on an unknown outcome or previous SHA, after a green smoke, or on unconfirmed health (§4a). A failed one is not retried; refused by its pre-flight: «автооткат прода не начался». After a notice read run and records; decide.
 
 ## 4a. Continuous deployment — the `AUTO_DEPLOY` trigger
 
@@ -144,13 +144,13 @@ The target is one of the latest 3 `release-*` Releases, behind the live SHA; aft
 2. `gh run list --workflow deploy-prod.yml --limit 5`: find an unfinished `Deploy prod release …`, automatic (`auto`) or by hand.
 3. `gh run view <run-id> --json status,jobs`: has its `deploy` job reached the step `Start the release driver`?
 4. Not reached → `gh run cancel <run-id>`; production is untouched, no hold. Reached → do **not** cancel, the box goes on: let it finish, report it.
-5. From now on the word rule governs; rollback and incident redeploy stay. A late automatic dispatch refuses itself.
+5. From now on the word rule governs; rollback and incident redeploy work as before. A late automatic dispatch refuses itself.
 
 **After a release went wrong** (failed past its swap, red or unconfirmed health, unknown outcome) and after **any** rollback run the trigger holds. To clear it:
 
-1. Merge the fix or the revert, wait until the `release:lane` candidate contains it. Unconfirmed → look at production. Healthy: nothing to fix, step 2, next candidate, `owner_quote` naming the held run; unsent posts: `gh workflow run release-public-post.yml -f sha=<sha>`. Not healthy: §4.
+1. Merge the fix or the revert, wait until the `release:lane` candidate contains it. Unconfirmed → check production. Healthy: step 2, next candidate, `owner_quote` naming the held run; unsent posts: `gh workflow run release-public-post.yml -f sha=<held sha>`. Not healthy: §4.
 2. Release that candidate by hand (§2), `owner_quote` naming the fix PR, after the owner's words, if any (switch off: required).
-3. It succeeds with no rollback of its own → releases resume. Nothing else clears it; re-running a failed release or rollback can bring it back. A refusal, a failure before the swap and a redeploy set no hold.
+3. It succeeds with no rollback of its own → releases resume. Nothing else clears it; never re-run a failed release or rollback: the hold returns. A refusal, a failure before the swap and a redeploy set no hold.
 
 ## 5. Break-glass: `pnpm deploy:prod`
 

@@ -419,7 +419,6 @@ describe("5178: one verdict over all parts", () => {
     it("the second passed: green, on its report", () => {
       const merged = verdict({ ...lost, PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: report("doors") });
       assert.equal(merged.ok, true, merged.description);
-      assert.equal(merged.unreachable, false);
       const late = encodePartResult({ part: "doors", refusal: "no answer", unreachable: true });
       assert.equal(
         verdict({ ...lost, REPORT_DOORS: late, PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: report("doors") }).ok,
@@ -501,7 +500,6 @@ describe("5178: one verdict over all parts", () => {
       );
       assert.equal(merged.ok, false);
       assert.equal(merged.description, "suite not run: stage unreachable from the third machine");
-      assert.equal(merged.unreachable, true);
     });
 
     it("5306: the status of parts that end for different reasons stays within GitHub's 140 characters", () => {

@@ -127,8 +127,25 @@ describe("5306: the watch asks the stage beside the tests", () => {
     for (const how of [200, 401, 404, 500, 502, 503, 504, 1020]) {
       const { lost, lines } = await watched(() => how, 400);
       assert.equal(lost, false, String(how));
-      assert.deepEqual(lines, []);
+      assert.match(lines.join("\n"), /^stage watch: 0 of \d+ requests got no answer$/, String(how));
     }
+  });
+
+  it("5178: the closing count is printed once also when no request was lost: the watch ran", async () => {
+    const lines = [];
+    let asked = 0;
+    const watch = watchStage({
+      url: "u",
+      fetchHealth: async () => ((asked += 1), { status: 401 }),
+      log: (line) => lines.push(line),
+      rule: { ...WATCH, everyMs: 5 },
+    });
+    await wait(50);
+    assert.deepEqual(lines, [], "nothing before the end");
+    watch.stop();
+    watch.stop();
+    assert.ok(asked > 1, `${asked}`);
+    assert.deepEqual(lines, [`stage watch: 0 of ${asked} requests got no answer`]);
   });
 
   it("asks without the password, so the edge itself answers and a slow api plays no part", async () => {

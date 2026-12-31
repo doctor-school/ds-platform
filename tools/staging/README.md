@@ -564,8 +564,10 @@ whose changes since the newest green candidate reach neither production nor this
    work. When 15 of the last 45 requests got no answer, Playwright is stopped and writes its
    reports, and no second try and no further leg starts. The log has a line
    `stage watch: no answer to request 12 (…)` for each such request and then says
-   `this machine lost the stage: 15 of the last 31 requests got no answer`; a part that went
-   on to its end counts them once (`3 of 214 requests got no answer`). The verdict names it:
+   `this machine lost the stage: 15 of the last 31 requests got no answer`. When the part
+   ends, the log always has the count once, also when no request was lost
+   (`stage watch: 0 of 214 requests got no answer`), so a healthy run shows that the watch
+   ran. The verdict names a lost part:
    `; part content lost the stage`. Repeat converge and suite together (skill
    `run-prod-deploy` → «`stage-suite` red, no new candidate»), not `--failed`: the tests that
    ran have changed data on the slot, and only a converge seeds them again. Only a part in

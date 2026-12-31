@@ -791,6 +791,30 @@ describe("024 EARS-15…18 — the step screen", () => {
       ]);
       for (const c of captions) expect(c).toHaveClass("hidden", "md:block");
     });
+
+    it("EARS-15: a long lesson wraps to the next row by CSS alone — equal cells, the line joined through the row ends", () => {
+      const types = ["video", "download", "test"] as const;
+      const steps = Array.from({ length: 20 }, (_, i) => ({
+        ...stripLesson().steps[types.indexOf(types[i % 3]!)]!,
+        id: `00000000-0000-4000-8000-0000000005${String(i).padStart(2, "0")}`,
+        state: i < 10 ? { status: "done" } : { status: "locked", reason: { kind: "previous" } },
+      })) as ReturnType<typeof lessonRead>["steps"];
+      renderStep(videoStep(), steps[3]!.id, lessonRead({ steps }));
+      const strip = screen.getByRole("list", { name: "Шаги урока" });
+      expect(strip).toHaveClass(
+        "grid",
+        "grid-cols-[repeat(auto-fit,minmax(--spacing(12.5),1fr))]",
+        "gap-y-3",
+        "md:grid-cols-[repeat(auto-fit,minmax(--spacing(22),1fr))]",
+        "md:gap-y-5",
+      );
+      expect(strip).not.toHaveAttribute("style");
+      const lines = connectors().flat().map((c) => c.getAttribute("data-connector"));
+      expect(lines).toHaveLength(40);
+      expect(lines).toEqual(["none", ...Array(18).fill("reached"), ...Array(20).fill("ahead"), "none"]);
+      // The phone cell is 6px wider than the box: a line with a least width would push the box aside.
+      for (const c of connectors().flat()) expect(c).toHaveClass("min-w-0");
+    });
   });
 });
 

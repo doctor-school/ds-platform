@@ -252,7 +252,10 @@ export function lockReasonText(reason: LearningLockReason): string {
  */
 export function openingText(rulesSummary: string): string | null {
   const { opens } = splitRulesSummary(rulesSummary);
-  return opens === `${LEARNING_COPY_RU.unlockSentence.afterPrevious}.` ? LEARNING_UI_COPY.sequential : opens || null;
+  const { afterPrevious, afterPreviousStep } = LEARNING_COPY_RU.unlockSentence;
+  if (opens === `${afterPrevious}.`) return LEARNING_UI_COPY.sequential;
+  if (opens === `${afterPreviousStep}.`) return LEARNING_UI_COPY.sequentialSteps;
+  return opens || null;
 }
 
 /**
@@ -375,6 +378,7 @@ export const LEARNING_UI_COPY = {
   /** Canvas: the line under the first locked step on the path. */
   lockNote: "Откроется после предыдущего шага",
   sequential: "Уроки открываются по порядку.",
+  sequentialSteps: "Шаги открываются по порядку.",
   continueTo: (n: number) => `Продолжить — урок ${n}`,
   continueLabel: "Продолжить",
   startCourse: "Начать курс",

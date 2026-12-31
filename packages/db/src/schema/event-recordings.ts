@@ -48,7 +48,7 @@ export const recordingStatus = pgEnum("recording_status", [
 
 export const EMBED_REF_MAX = 500;
 export const POSTER_REF_MAX = 500;
-/** 24 hours — the same practical ceiling `events.duration_min` carries. */
+/** 24 hours: a recording is one file, however many days its event lasts (007 EARS-27). */
 export const RECORDING_DURATION_SEC_MAX = 24 * 60 * 60;
 
 /**

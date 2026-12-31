@@ -118,7 +118,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       return time(id);
     }
 
-    function copyOf(id: string, startsAtLocal: string) {
+    function copyOf(id: string, start: object) {
       return app
         .inject({
           method: "POST",
@@ -128,7 +128,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             ...authHeaders(cookie),
             "idempotency-key": randomUUID(),
           },
-          payload: { startsAtLocal },
+          payload: start,
         })
         .then(track);
     }
@@ -350,12 +350,38 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("007 EARS-22: a copy of an event over several days carries its length", async () => {
       const event = await inPerson();
-      const copy = await copyOf(event.id, "2032-05-14T10:00");
+      const copy = await copyOf(event.id, {
+        startsAtLocal: "2032-05-14T10:00",
+      });
       expect(copy.statusCode, copy.body).toBe(201);
       expect(await time((copy.json() as EventAdminDetail).id)).toEqual([
         "2032-05-14T00:00:00.000Z",
         1920,
       ]);
+    });
+
+    it("007 EARS-22: a copy of an online or hybrid event stored with more than 24 hours is refused with nothing written", async () => {
+      for (const participationFormat of ["online", "hybrid"]) {
+        const title = `Дольше суток ${randomUUID()}`;
+        const { id } = await created({
+          participationFormat,
+          title,
+          startsAtMsk: "2032-04-23T10:00",
+          durationMin: 60,
+        });
+        await pool.query(
+          "UPDATE events SET duration_min = 1500 WHERE id = $1",
+          [id],
+        );
+        const copy = await copyOf(id, { startsAt: "2032-05-14T07:00:00Z" });
+        expect(copy.statusCode, copy.body).toBe(400);
+        expect(copy.body).toContain("durationMin");
+        const { rowCount } = await pool.query(
+          "SELECT 1 FROM events WHERE title = $1",
+          [title],
+        );
+        expect(rowCount).toBe(1);
+      }
     });
 
     it("014 EARS-24: an архивный эфир held in person keeps the start in МСК and the minutes on create and on edit", async () => {
@@ -397,6 +423,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(refusals(await patch(id, TWO_DAYS))).toEqual([
         "startsAtLocal: format",
       ]);
+      // In person it may last several days, online it may not.
+      expect(await saved(id, { durationMin: 1920 })).toEqual([
+        "2024-04-23T08:00:00.000Z",
+        1920,
+      ]);
+      expect(
+        refusals(await patch(id, { participationFormat: "online" })),
+      ).toEqual(["durationMin: tooLong"]);
+      expect(await time(id)).toEqual(["2024-04-23T08:00:00.000Z", 1920]);
     });
   },
 );

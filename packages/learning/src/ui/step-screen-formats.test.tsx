@@ -351,6 +351,7 @@ describe("024 EARS-19 — the result shows every question, right or wrong, in it
       passed: true,
       score: 100,
       questions: RESULT.questions.map((q) => ({ ...q, right: true, answer: q.correctAnswer, correctiveStepId: null })),
+      changed: [{ itemKind: "lesson", itemId: ID.l2, status: "done" }],
     });
     expect(screen.getByText("Урок пройден")).toBeInTheDocument();
     expect(rows).toHaveLength(6);

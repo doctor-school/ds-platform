@@ -221,6 +221,8 @@ describe("024 EARS-18 — the lesson's entry test", () => {
         "Урок открыт — дальше по шагам, начиная с микролекции. Результат входного теста не влияет на зачёт урока.",
       ),
     ).toBeInTheDocument();
+    // EARS-25: the label wraps inside the card of a 320px phone.
+    expect(within(done).getByRole("link", { name: "Перейти к шагу 2 — микролекция" })).toHaveClass("max-w-full", "whitespace-normal");
     expect(within(done).getByRole("link", { name: "Перейти к шагу 2 — микролекция" })).toHaveAttribute(
       "href",
       `/courses/kardio/steps/${ID.s2}`,

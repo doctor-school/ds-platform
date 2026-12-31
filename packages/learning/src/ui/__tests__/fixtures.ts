@@ -135,7 +135,7 @@ export function lessonRead(over: Partial<LearningLessonRead> = {}): LearningLess
       description: "Как читать ЭКГ на приёме.",
       teaser: "",
       durationMin: 20,
-      stepCount: 2,
+      stepCount: over.steps?.length ?? 2,
       state: { status: "current" },
       completionSentence: "Урок пройден, когда пройдены все шаги.",
       firstStepId: ID.s2,

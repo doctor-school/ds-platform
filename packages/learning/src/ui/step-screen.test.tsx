@@ -595,7 +595,7 @@ describe("024 EARS-15…18 — the step screen", () => {
   });
 
   it("EARS-18: the exit test passed at or above the threshold shows the score against the threshold and the lesson done", async () => {
-    const fetch = stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(true, 1) });
+    const fetch = stubFetch({ [START]: ATTEMPT, [SUBMIT]: { ...result(true, 1), changed: [{ itemKind: "lesson", itemId: ID.l2, status: "done" }] } });
     renderStep(testStep(), ID.s4, testLesson());
     expect(screen.getByText("1 вопрос · порог 70 %")).toBeInTheDocument();
     await answerAndSubmit();
@@ -790,6 +790,36 @@ describe("024 EARS-15…18 — the step screen", () => {
         "Тест",
       ]);
       for (const c of captions) expect(c).toHaveClass("hidden", "md:block");
+    });
+
+    it("EARS-15: a long lesson wraps to the next row by CSS alone — equal cells, the line joined through the row ends", () => {
+      const types = ["video", "download", "test"] as const;
+      const steps = Array.from({ length: 20 }, (_, i) => ({
+        ...stripLesson().steps[types.indexOf(types[i % 3]!)]!,
+        id: `00000000-0000-4000-8000-0000000005${String(i).padStart(2, "0")}`,
+        state: i < 10 ? { status: "done" } : { status: "locked", reason: { kind: "previous" } },
+      })) as ReturnType<typeof lessonRead>["steps"];
+      renderStep(videoStep(), steps[3]!.id, lessonRead({ steps }));
+      const strip = screen.getByRole("list", { name: "Шаги урока" });
+      expect(strip).toHaveClass(
+        "grid",
+        "grid-cols-[repeat(auto-fit,minmax(--spacing(12),1fr))]",
+        "gap-y-3",
+        "md:grid-cols-[repeat(auto-fit,minmax(--spacing(22),1fr))]",
+        "md:gap-y-5",
+      );
+      expect(strip).not.toHaveAttribute("style");
+      const lines = connectors().flat().map((c) => c.getAttribute("data-connector"));
+      expect(lines).toHaveLength(40);
+      expect(lines).toEqual(["none", ...Array(18).fill("reached"), ...Array(20).fill("ahead"), "none"]);
+      // The narrowest cell is 5.5rem, «Микрообучение» is wider: it breaks instead of lying over the next caption.
+      for (const c of strip.querySelectorAll("[data-step-caption]")) {
+        expect(c).toHaveClass("max-w-full", "wrap-anywhere");
+        // Firefox splits a word that fits whole on the next line: «Материал для скачива-/ния».
+        expect(c).not.toHaveClass("hyphens-auto");
+      }
+      // The phone cell is 4px wider than the box: a line with a least width would push the box aside.
+      for (const c of connectors().flat()) expect(c).toHaveClass("min-w-0");
     });
   });
 });
@@ -1054,6 +1084,57 @@ describe("024 EARS-23: the lesson rating after the passed test", () => {
     await saved();
     expect(pressed()).toEqual([4]);
     expect(bodiesOf(fetch, RATE)).toEqual([{ stars: 4 }]);
+  });
+
+  /** A lesson of video → test (`ID.s4`) → video → test, or without the last test. */
+  const manyTests = (over: { testsAfter?: boolean; status?: "current" | "done"; stepCount?: number } = {}) => {
+    const { testsAfter = true, status = "current" } = over;
+    const [video] = lessonRead().steps;
+    const [test] = testLesson().steps;
+    const steps = [
+      video!,
+      test!,
+      { ...video!, id: "00000000-0000-4000-8000-000000000601" },
+      ...(testsAfter ? [{ ...test!, id: "00000000-0000-4000-8000-000000000602" }] : []),
+    ];
+    const read = lessonRead({ steps });
+    return { ...read, lesson: { ...read.lesson, state: { status }, stepCount: over.stepCount ?? steps.length } };
+  };
+
+  it("024 EARS-23 (#5276): a test passed before the lesson is done says «Шаг пройден»; with a test after it, it asks for no rating, on a later visit too", async () => {
+    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(true, 1) });
+    const { unmount } = renderStep(testStep(), ID.s4, manyTests());
+    await answerAndSubmit();
+    expect(await screen.findByText("Шаг пройден")).toBeInTheDocument();
+    expect(screen.queryByText("Урок пройден")).toBeNull();
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+    unmount();
+    renderStep(passedStep(null), ID.s4, manyTests());
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+  });
+
+  it("024 EARS-23 (#5276): the last test of the lesson asks for the rating, and says «Урок пройден» only once the lesson is done", async () => {
+    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(true, 1) });
+    renderStep(testStep(), ID.s4, manyTests({ testsAfter: false }));
+    await answerAndSubmit();
+    expect(await screen.findByText("Шаг пройден")).toBeInTheDocument();
+    expect(screen.getByText("Как вам урок?")).toBeInTheDocument();
+  });
+
+  it("024 EARS-23 (#5276): a test of a done lesson passed again says «Урок пройден» at once", async () => {
+    stubFetch({ [START]: ATTEMPT, [SUBMIT]: result(true, 1) });
+    renderStep(passedStep(null), ID.s4, manyTests({ status: "done" }));
+    await answerAndSubmit();
+    expect(await screen.findByText("Урок пройден")).toBeInTheDocument();
+    expect(screen.queryByText("Шаг пройден")).toBeNull();
+  });
+
+  it("024 EARS-13/23 (#5276): WHILE the lesson hides its locked steps, a test that may not be the last asks for no rating before the lesson is done", () => {
+    const { unmount } = renderStep(passedStep(null), ID.s4, manyTests({ testsAfter: false, stepCount: 20 }));
+    expect(screen.queryByText("Как вам урок?")).toBeNull();
+    unmount();
+    renderStep(passedStep(null), ID.s4, manyTests({ testsAfter: false, stepCount: 20, status: "done" }));
+    expect(screen.getByText("Как вам урок?")).toBeInTheDocument();
   });
 
   it("024 EARS-23: a failed test offers no rating", async () => {

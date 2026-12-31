@@ -252,7 +252,10 @@ export function lockReasonText(reason: LearningLockReason): string {
  */
 export function openingText(rulesSummary: string): string | null {
   const { opens } = splitRulesSummary(rulesSummary);
-  return opens === `${LEARNING_COPY_RU.unlockSentence.afterPrevious}.` ? LEARNING_UI_COPY.sequential : opens || null;
+  const { afterPrevious, afterPreviousStep } = LEARNING_COPY_RU.unlockSentence;
+  if (opens === `${afterPrevious}.`) return LEARNING_UI_COPY.sequential;
+  if (opens === `${afterPreviousStep}.`) return LEARNING_UI_COPY.sequentialSteps;
+  return opens || null;
 }
 
 /**
@@ -375,6 +378,7 @@ export const LEARNING_UI_COPY = {
   /** Canvas: the line under the first locked step on the path. */
   lockNote: "Откроется после предыдущего шага",
   sequential: "Уроки открываются по порядку.",
+  sequentialSteps: "Шаги открываются по порядку.",
   continueTo: (n: number) => `Продолжить — урок ${n}`,
   continueLabel: "Продолжить",
   startCourse: "Начать курс",
@@ -591,6 +595,8 @@ export const LEARNING_UI_COPY = {
   failed: (score: number, threshold: number) =>
     `Тест не сдан: ${score}\u00a0% при пороге ${threshold}\u00a0%. Пройденные шаги сохранены.`,
   lessonDone: "Урок пройден",
+  /** EARS-23 — a test passed WHILE the lesson is not done. */
+  stepDone: "Шаг пройден",
   attemptsLeft: (n: number | null) =>
     n === null ? "" : `Осталось попыток: ${n}.`,
   nextAttemptAt: (at: string) =>

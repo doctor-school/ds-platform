@@ -51,6 +51,8 @@ export const LEARNING_COPY_RU = {
   unlockSentence: {
     immediate: "Все уроки открыты сразу",
     afterPrevious: "Следующий урок открывается, когда пройден предыдущий",
+    /** The same of the steps, for a course with one lesson. */
+    afterPreviousStep: "Следующий шаг открывается, когда пройден предыдущий",
     fromDate: (date: string) => `Уроки открываются с ${date}`,
     expression: (clause: string) => `Уроки открываются, когда ${clause}`,
     testOut: "Урок можно засчитать досрочно, сдав его тест",

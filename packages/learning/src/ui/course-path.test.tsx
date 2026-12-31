@@ -409,6 +409,12 @@ describe("024 EARS-14 — one sentence says what opens when", () => {
     expect(show(`${R.unlockSentence.afterPrevious}. ${REST}`)).toMatch(IN_ORDER);
   });
 
+  it("EARS-14: a course with one lesson speaks of its steps in the path's own words, not the header's sentence again (#5276)", () => {
+    const text = show(`${R.unlockSentence.afterPreviousStep}. Курс засчитывается, когда пройдены все шаги.`);
+    expect(text).toMatch(/^Путь курсаШаги открываются по порядку\./);
+    expect(text).not.toContain(R.unlockSentence.afterPreviousStep);
+  });
+
   it("EARS-14: a course whose lessons all open at once says so on the path as in its header, and nowhere speaks of an order (#4479)", () => {
     expect(show(`${R.unlockSentence.immediate}. ${R.unlockSentence.testOut}. ${REST}`)).toMatch(/^Путь курсаВсе уроки открыты сразу\.(?! Урок)/);
     expect(document.body).not.toHaveTextContent(IN_ORDER);

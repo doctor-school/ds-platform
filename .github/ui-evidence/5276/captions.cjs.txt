@@ -1,0 +1,26 @@
+const puppeteer = require("puppeteer-core"); const fs = require("fs");
+const [, , which, tag, shot] = process.argv;
+const D = JSON.parse(fs.readFileSync(process.env.DRIVE_JSON));
+const LABELS = ["Микролекция", "Материал для скачивания", "Тест", "Серия", "Микрообучение", "Клинический случай", "Входной тест"];
+const read = (labels, shift) => {
+  const lis = [...document.querySelectorAll('ol[aria-label="Шаги урока"] > li')]; const out = []; const boxes = [];
+  lis.forEach((li, i) => { const c = li.querySelector("[data-step-caption]"); if (shift !== null) c.textContent = labels[(i + shift) % labels.length]; });
+  lis.forEach((li) => { const c = li.querySelector("[data-step-caption]"); const t = c.firstChild; const lines = []; let top = null;
+    for (let k = 0; k < t.length; k++) { const r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1); const q = r.getClientRects()[0]; if (!q) continue; if (top === null || Math.abs(q.top - top) > 3) { lines.push(""); top = q.top; } lines[lines.length - 1] += t.data[k]; }
+    out.push(lines.map((l) => l.trim()).join("/")); const r = document.createRange(); r.selectNodeContents(c); const b = r.getBoundingClientRect(); boxes.push([b.left, b.right, b.top, b.bottom]); });
+  let over = 0; for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) { const x = boxes[a], y = boxes[b]; if (x[0] < y[1] - 0.5 && y[0] < x[1] - 0.5 && x[2] < y[3] - 0.5 && y[2] < x[3] - 0.5) over++; }
+  return { out, over };
+};
+(async () => {
+  const b = which === "firefox" ? await puppeteer.connect({ browserWSEndpoint: process.env.FIREFOX_WS, protocol: "webDriverBiDi" }) : await puppeteer.launch({ executablePath: "/opt/pw-browsers/chromium", args: ["--no-sandbox"] });
+  const res = { version: await b.version() };
+  for (const name of ["F5", "F6", "L"]) for (const width of [1280, 768]) {
+    const p = await b.newPage(); await p.setViewport({ width, height: 900 });
+    await p.goto(`${process.env.E2E_DOCTOR_URL}/courses/${D[name].slug}/steps/${D[name].steps[2].id}`, { waitUntil: "load" }); await p.evaluate(() => document.fonts.ready.then(() => 1)); await new Promise((r) => setTimeout(r, 400));
+    if (shot && name === "F6" && width === 1280) await p.screenshot({ path: shot, fullPage: true });
+    for (const s of [null, 0, 1, 2, 3, 4, 5, 6]) res[`${name} ${width} ${s ?? "real"}`] = await p.evaluate(read, LABELS, s);
+    await p.close();
+  }
+  fs.writeFileSync(`${which}-${tag}.json`, JSON.stringify(res)); console.log(which, tag, res.version, Object.entries(res).filter(([k, v]) => v.over).map(([k, v]) => k + ":" + v.over).join(" ") || "no overlap");
+  if (which === "firefox") await b.disconnect(); else await b.close(); process.exit(0);
+})().catch((e) => { console.error(String(e.stack).slice(0, 600)); process.exit(1); });

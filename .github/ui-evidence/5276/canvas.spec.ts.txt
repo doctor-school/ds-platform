@@ -1,0 +1,29 @@
+// @ts-nocheck
+import { test } from "@playwright/test";
+import { openRuntimeCanvas } from "@ds/e2e/canvas-runtime";
+import { waitForClientReady } from "@ds/e2e/page-ready";
+import { readFileSync, readdirSync } from "node:fs";
+const CSS = readdirSync(".next/static/chunks").filter((f) => f.endsWith(".css")).map((f) => readFileSync(`.next/static/chunks/${f}`, "utf8")).filter((c) => c.includes("--color-primary-action")).join("\n");
+const D = JSON.parse(readFileSync(process.env.DRIVE_JSON!, "utf8"));
+const read = (ol) => ol.evaluate((o) => { const base = o.getBoundingClientRect(); const st = getComputedStyle(o);
+  return { w: base.width, h: base.height, cols: st.gridTemplateColumns.split(" ").length, rowGap: st.rowGap, cells: [...o.children].map((li) => {
+    const row = li.firstElementChild; const box = li.querySelector("[data-step-box]") ?? row.children[1]; const c = li.querySelector("[data-step-caption]") ?? li.children[1]; const b = box.getBoundingClientRect(); const s = getComputedStyle(box);
+    const L = [row.firstElementChild, row.lastElementChild].map((x) => { const q = getComputedStyle(x); return q.borderTopStyle === "none" ? "none" : `${q.borderTopWidth} ${q.borderTopStyle} ${q.borderTopColor}`; });
+    const cs = c && c.checkVisibility() ? getComputedStyle(c) : null;
+    return { box: [b.left - base.left, b.top - base.top, b.width, b.height].map((v) => Math.round(v * 10) / 10), tone: [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.color, s.boxShadow].join("|"), L: L.join(" / "), cap: cs && [c.textContent.trim(), cs.fontSize, cs.fontWeight, cs.lineHeight, cs.color, c.getBoundingClientRect().top - base.top].join("|") }; }) }; });
+for (const dark of [false, true]) for (const width of [1280, 390]) test(`canvas ${width} ${dark}`, async ({ browser }) => {
+  const x = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, locale: "ru-RU" });
+  const c = await openRuntimeCanvas(x, "doctor-lesson.dc.html", { files: { "doctor-lesson.dc.html": process.env.CANVAS }, props: { "шагов в уроке": "20", "место в уроке": "середина", dark } , ready: "ol[aria-label='Шаги урока']" });
+  await c.page.addStyleTag({ content: CSS }); await c.page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark);
+  await c.page.waitForTimeout(800);
+  const A = await read(c.page.locator("ol[aria-label='Шаги урока']"));
+  await c.page.screenshot({ path: `${process.env.OUT}/canvas-long-${width}-${dark ? "dark" : "light"}.png`, fullPage: true });
+  const y = await browser.newContext({ viewport: { width, height: 900 }, locale: "ru-RU", storageState: D.states.middle });
+  if (dark) await y.addInitScript(() => localStorage.setItem("ds-theme", "dark"));
+  const p = await y.newPage(); await p.goto(`${process.env.E2E_DOCTOR_URL}/courses/${D.L.slug}/steps/${D.L.steps[10].id}`); await waitForClientReady(p);
+  const B = await read(p.getByRole("list", { name: "Шаги урока" }));
+  const out = [`${width} ${dark}: canvas w${A.w} h${A.h} cols${A.cols} gap${A.rowGap} | build w${B.w} h${B.h} cols${B.cols} gap${B.rowGap}`]; const seen = {};
+  A.cells.forEach((a, i) => { for (const k of ["box", "tone", "L", "cap"]) { const u = String(a[k]), v = String(B.cells[i][k]); if (u !== v) (seen[k] ??= []).push(`#${i + 1} ${u} ≠ ${v}`); } });
+  for (const k in seen) out.push(`  ${k}: ${seen[k].length} differ, e.g. ${seen[k].slice(0, 3).join(" ;; ")}`);
+  console.log(out.join("\n"));
+});

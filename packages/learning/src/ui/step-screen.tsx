@@ -77,6 +77,14 @@ const STRIP_TONE = {
   closed: "bg-muted text-muted-foreground border-hairline",
 } as const;
 
+/**
+ * EARS-15, EARS-25 — `stripStyle` of `doctor-lesson.dc.html`: steps that fit in
+ * one row share it equally, the rest go to the next row. No gap between the
+ * cells of a row, so each step's two half-lines meet the neighbours'.
+ */
+const STRIP_GRID =
+  "grid items-start gap-y-3 grid-cols-[repeat(auto-fit,minmax(--spacing(12),1fr))] md:gap-y-5 md:grid-cols-[repeat(auto-fit,minmax(--spacing(22),1fr))]";
+
 type Connector = "none" | "reached" | "ahead";
 
 function StripLine({ kind }: { kind: Connector }) {
@@ -85,7 +93,7 @@ function StripLine({ kind }: { kind: Connector }) {
       aria-hidden="true"
       data-connector={kind}
       className={cn(
-        "h-0 min-w-1 flex-1 basis-0",
+        "h-0 min-w-0 flex-1 basis-0",
         kind === "reached" && "border-t-4 border-solid border-primary-action",
         kind === "ahead" && "border-t-4 border-dashed border-muted-2",
       )}
@@ -192,7 +200,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
 
       <section className="px-gutter pt-8">
         <div className="mx-auto max-w-4xl">
-          <ol aria-label={C.stepsLabel} className="m-0 flex list-none items-start p-0">
+          <ol aria-label={C.stepsLabel} className={cn("m-0 list-none p-0", STRIP_GRID)}>
             {lesson.steps.map((s, i) => {
               const here = s.id === stepId;
               const tone = here
@@ -221,7 +229,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                     ? "ahead"
                     : "reached";
               return (
-                <li key={s.id} className="flex min-w-0 flex-1 basis-0 flex-col items-center gap-2">
+                <li key={s.id} className="flex min-w-0 flex-col items-center gap-2">
                   <div className="flex items-center self-stretch">
                     <StripLine kind={i === 0 ? "none" : into(i)} />
                     {tone === "closed" ? (
@@ -246,7 +254,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   <span
                     data-step-caption
                     className={cn(
-                      "hidden max-w-full px-1 text-center text-xs leading-tight md:block",
+                      "hidden max-w-full text-center text-xs leading-tight wrap-anywhere md:block",
                       here ? "font-extrabold" : "font-semibold",
                       tone === "closed" ? "text-muted-foreground" : "text-foreground",
                     )}
@@ -328,6 +336,8 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   statusReason={l.statusReason}
                   lessonNo={l.number}
                   steps={lesson.steps}
+                  lessonDone={l.state.status === "done"}
+                  hidesSteps={lesson.steps.length < l.stepCount}
                   stepId={stepId}
                   config={config}
                   courseSlug={courseSlug}
@@ -472,6 +482,10 @@ interface TestContext {
   reread: () => Promise<LearningStepRead | null>;
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
+  /** The lesson is done by the evaluator, as last read (EARS-11). */
+  lessonDone: boolean;
+  /** EARS-13 — `steps` lacks some of the lesson's steps WHILE they are locked. */
+  hidesSteps: boolean;
   /** The test step on screen: the entry test's result names the step after it (EARS-18). */
   stepId: string;
   config: LearningHostConfig;
@@ -694,6 +708,8 @@ function TestBody({
   statusReason,
   reread,
   steps,
+  lessonDone,
+  hidesSteps,
   stepId,
   config,
   courseSlug,
@@ -829,6 +845,13 @@ function TestBody({
     );
   }
 
+  // The submission itself names a lesson it changed, before the lesson is read again.
+  const changedTo = result?.result.changed.find((c) => c.itemKind === "lesson" && c.itemId === lessonId)?.status;
+  const done = changedTo ? changedTo === "done" : lessonDone;
+  // EARS-23 — the rating stands on the lesson's last exit test; WHILE steps are
+  // hidden another test may follow, so it waits for the lesson to be done.
+  const rated = steps.filter((s) => s.test?.kind === "exit").at(-1)?.id === stepId && (!hidesSteps || done);
+
   if (result) {
     const r = result.result;
     const list = (
@@ -843,11 +866,11 @@ function TestBody({
     return r.passed ? (
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
-          <Badge variant="success">{C.lessonDone}</Badge>
+          <Badge variant="success">{done ? C.lessonDone : C.stepDone}</Badge>
           <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{C.passed(r.score, r.threshold)}</span>
         </div>
         {list}
-        <LessonRating rating={rating} />
+        {rated ? <LessonRating rating={rating} /> : null}
       </div>
     ) : (
       <div className="flex flex-col gap-4">
@@ -892,7 +915,7 @@ function TestBody({
           </div>
         ) : null}
         {/* EARS-23 — once the test is passed the rating stays here to see and replace, a later failed attempt included. */}
-        {body.everPassed ? <LessonRating rating={rating} /> : null}
+        {body.everPassed && rated ? <LessonRating rating={rating} /> : null}
       </div>
     );
   }
@@ -946,7 +969,7 @@ function EntryTestResult({
       {next || retry ? (
         <div className="flex flex-wrap gap-3">
           {next ? (
-            <Button asChild>
+            <Button asChild className="max-w-full whitespace-normal text-center">
               <NextLink href={next.href}>{next.label}</NextLink>
             </Button>
           ) : null}

@@ -8,7 +8,7 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
-import { expectedEventPageDate } from "../lib/event-page-date.js";
+import { expectedEventDate } from "../lib/event-date.js";
 import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type Speaker = {
@@ -236,7 +236,7 @@ async function expectCompleteProjection(
       : await page.evaluate(
           () => Intl.DateTimeFormat().resolvedOptions().timeZone,
         );
-  const date = expectedEventPageDate(instant, zone);
+  const date = expectedEventDate(instant, zone);
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone: zone,
     hour: "2-digit",
@@ -271,7 +271,7 @@ async function expectCompleteProjection(
     request,
     `${host.eventsPath}/${event.slug}`,
   );
-  const moscowDate = expectedEventPageDate(instant, "Europe/Moscow");
+  const moscowDate = expectedEventDate(instant, "Europe/Moscow");
   const moscowTime = new Intl.DateTimeFormat("ru-RU", {
     timeZone: "Europe/Moscow",
     hour: "2-digit",
@@ -355,7 +355,7 @@ Then(
   async ({ page, request, world }) => {
     const event = await readEvent(request, selected(world).slug);
     const day = new Date(`${event.recording.expectedBy}T12:00:00Z`);
-    const date = expectedEventPageDate(day, "UTC");
+    const date = expectedEventDate(day, "UTC");
     const card = page.getByTestId("player-card");
     const plaque = card.getByTestId("recording-plaque");
     await expect(plaque).toBeVisible();

@@ -4,7 +4,7 @@ Issue #4612, PR 3 of 3. What hangs on the old events of the Doctor.School platfo
 
 Run `old-platform:people`, `speakers`, `projects`, `events` and `files` before it. The run refuses while an old event of Bubble with a title and a start is not carried, no old speaker is, or no old file is stored. One transaction reads, plans and writes everything: a run is whole or leaves nothing. If an editor changes a row the run writes, the run fails with a serialization error and is run again. The same input a second time writes nothing.
 
-Not here: a programme editor or a programme on the event page, how a draft expert is published (#4498), registrations (#4491).
+Not here: a programme editor or a programme on the event page, how a draft expert is published (`../publish/`), registrations (#4491).
 
 ## Files
 

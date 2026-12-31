@@ -1,0 +1,59 @@
+// @ts-nocheck
+import { test, expect } from "@playwright/test";
+import { waitForClientReady } from "@ds/e2e/page-ready";
+import { readFileSync, mkdirSync } from "node:fs";
+const D = JSON.parse(readFileSync(process.env.DRIVE_JSON!, "utf8"));
+const OUT = process.env.OUT + "/focus"; mkdirSync(OUT, { recursive: true });
+const url = (c, no) => `${process.env.E2E_DOCTOR_URL}/courses/${c.slug}/steps/${c.steps[no - 1].id}`;
+const strip = (p) => p.getByRole("list", { name: "Шаги урока" });
+const box = (p, no) => strip(p).getByRole("link", { name: new RegExp(`^Шаг ${no}\\. `) });
+const ctxOf = (b, who, w, extra = {}) => b.newContext({ locale: "ru-RU", storageState: who ? D.states[who] : undefined, viewport: { width: w, height: 844 }, ...extra });
+test.describe.configure({ mode: "parallel" });
+const facts = (p) => strip(p).evaluate((o) => {
+  const F = []; const R = (e) => e.getBoundingClientRect(); const vis = [];
+  [...o.children].forEach((li, i) => { const b = li.querySelector("[data-step-box]"), c = li.querySelector("[data-step-caption]");
+    const items = [["box", R(b)]]; if (c.checkVisibility()) { const r = document.createRange(); r.selectNodeContents(c); items.push(["cap", r.getBoundingClientRect()]); }
+    for (const [k, r] of items) vis.push([i + 1, k, r]); });
+  for (let a = 0; a < vis.length; a++) for (let b = a + 1; b < vis.length; b++) { const x = vis[a][2], y = vis[b][2];
+    if (x.left < y.right - .5 && y.left < x.right - .5 && x.top < y.bottom - .5 && y.top < x.bottom - .5) F.push(vis[a].slice(0, 2) + "×" + vis[b].slice(0, 2)); }
+  const caps = vis.filter((v) => v[1] === "cap"); let gap = 99; for (let i = 1; i < caps.length; i++) if (Math.abs(caps[i][2].top - caps[i - 1][2].top) < 1) gap = Math.min(gap, caps[i][2].left - caps[i - 1][2].right);
+  if (document.documentElement.scrollWidth > innerWidth) F.push("sideways");
+  const cur = o.querySelector("[aria-current=step]"); const r = cur && R(cur);
+  return { F, gap: Math.round(gap * 10) / 10, here: r ? (r.top >= 0 && r.bottom <= innerHeight ? "in view" : "OUT " + r.bottom) : "none", rows: new Set([...o.children].map((l) => Math.round(R(l).top))).size };
+});
+for (const theme of ["light", "dark"]) test(`matrix ${theme}`, async ({ browser }) => {
+  const log = [];
+  for (const [name, c, who, no] of [["guest", D.L, null, 1], ["start", D.L, "start", 1], ["middle", D.L, "middle", 11], ["end", D.L, "end", 20], ["held", D.H, "start", 5]])
+    for (const w of [1280, 768, 390, 320]) {
+      const x = await ctxOf(browser, who, w, w === 320 ? { viewport: { width: 320, height: 568 } } : {}); if (theme === "dark") await x.addInitScript(() => localStorage.setItem("ds-theme", "dark"));
+      const p = await x.newPage(); await p.goto(url(c, no)); await waitForClientReady(p);
+      const f = await facts(p); log.push(`${name} ${w}: ${JSON.stringify(f)}`); expect.soft(f.F).toEqual([]); await x.close();
+    }
+  console.log(log.join("\n"));
+});
+test("open by touch", async ({ browser }) => {
+  const x = await ctxOf(browser, "middle", 390, { hasTouch: true }); const p = await x.newPage(); await p.goto(url(D.L, 11)); await waitForClientReady(p);
+  await expect(strip(p).getByRole("link")).toHaveCount(11);
+  for (let no = 1; no <= 10; no++) { await box(p, no).tap(); await expect(p).toHaveURL(url(D.L, no)); await expect(box(p, no)).toHaveAttribute("aria-current", "step"); }
+  await box(p, 11).tap(); await expect(p).toHaveURL(url(D.L, 11)); await x.close();
+});
+test("open by keyboard", async ({ browser }) => {
+  const x = await ctxOf(browser, "middle", 1280); const p = await x.newPage(); await p.goto(url(D.L, 11)); await waitForClientReady(p);
+  await box(p, 1).focus(); for (let no = 2; no <= 11; no++) { await p.keyboard.press("Tab"); await expect(box(p, no)).toBeFocused(); }
+  for (let no = 10; no >= 1; no--) { await box(p, no).focus(); await p.keyboard.press("Enter"); await expect(p).toHaveURL(url(D.L, no)); await expect(box(p, no)).toHaveAttribute("aria-current", "step"); }
+  await x.close();
+});
+test("locked by address, rings", async ({ browser }) => {
+  const x = await ctxOf(browser, "middle", 390); const p = await x.newPage(); await p.goto(url(D.L, 15));
+  console.log("order lock:", await p.locator("main [role=status], main [role=alert]").allInnerTexts());
+  await expect(p.getByRole("button", { name: "Смотреть видео" })).toHaveCount(0); await x.close();
+  const y = await ctxOf(browser, "start", 390); const q = await y.newPage(); await q.goto(url(D.H, 15)); await expect(q.getByTestId("entry-locked-step")).toBeVisible();
+  console.log("entry lock:", await q.getByTestId("entry-lock-note").innerText(), "|", await strip(q).locator("[aria-label]").first().getAttribute("aria-label")); await y.close();
+  for (const theme of ["light", "dark"]) for (const w of [390, 1280]) {
+    const z = await ctxOf(browser, "end", w, { deviceScaleFactor: 3 }); if (theme === "dark") await z.addInitScript(() => localStorage.setItem("ds-theme", "dark"));
+    const r = await z.newPage(); await r.goto(url(D.L, 20)); await waitForClientReady(r);
+    for (const no of w === 390 ? [7, 11] : [10, 12]) { await box(r, no - 1).focus(); await r.keyboard.press("Tab"); await r.waitForTimeout(250);
+      const b = await box(r, no).boundingBox(); await r.screenshot({ path: `${OUT}/${w}-${no}-${theme}.png`, clip: { x: Math.max(0, Math.min(b.x - 70, w - 200)), y: b.y - 45, width: 200, height: 150 } }); }
+    await z.close();
+  }
+});

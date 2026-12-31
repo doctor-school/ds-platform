@@ -1,0 +1,556 @@
+// @ts-nocheck
+import AxeBuilder from "@axe-core/playwright";
+import { MAIN_LANDMARK_RULES } from "@ds/e2e";
+import {
+  deleteJourneyAccounts,
+  openRulesEditor,
+  retireRequiredEventsCourse,
+} from "@ds/e2e/admin-events";
+import { registerSignedInAccount } from "@ds/e2e/host-sign-in";
+import { expectPhoneKeyboardReach } from "@ds/e2e/keyboard-walk";
+import { waitForClientReady } from "@ds/e2e/page-ready";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { requireLiveStandEnv } from "./support/live-stand-env";
+
+/**
+ * 024 EARS-8, EARS-15, EARS-18 (#4014), EARS-19 (#4482) — the lesson's entry test on the REAL
+ * admin → NestJS → Postgres → doctor-host path. Staff author a one-lesson
+ * course through the admin API (no fixture SQL): the entry test (2 questions)
+ * → a video → the exit test, with `test.entryRequired` on, and publish it.
+ *
+ *  - the entry test does not count (`test.entryCounts` off): the doctor sees
+ *    the other steps locked with «Шаги 2–3 откроются после входного теста — при
+ *    любом результате.» under the strip; the video opened directly shows the
+ *    reason, the entry test's facts and «К входному тесту» — no player
+ *    (reject); «К входному тесту» leads to the intro with «Результат входного
+ *    теста не влияет на зачёт урока. После отправки вы увидите итог в
+ *    процентах — без разбора ответов.» and a kicker with no pass mark; every
+ *    answer wrong submits it and the result is blind (EARS-19): «Ответы
+ *    приняты» and «Входной тест: 0 %.» only — no pass mark, verdict or
+ *    answers —, the same after a reload, and «Перейти к шагу 2 — микролекция» opens
+ *    the video (accept);
+ *  - the entry test counts (`test.entryCounts` on): the intro shows the
+ *    counts alert with the pass mark; a fail asks for a retake after the steps
+ *    (reject), «Повторить тест» with every answer right passes it — «Входной
+ *    тест сдан» (accept);
+ *  - EARS-15, EARS-25 (#5276) — a lesson of 20 steps: at 1280, 768, 390 and
+ *    320 px the strip goes on in further rows with nothing cut or overlapped,
+ *    for a guest and a doctor, with JavaScript off too; the last step opened
+ *    while the entry test holds it shows its reason (reject); once it is
+ *    submitted a step of the second row opens by keyboard and the last one by
+ *    touch (accept).
+ *
+ * Canvas: `design-source/doctor-lesson.dc.html` — `entryLockNote`,
+ * `entryLockedView`, `entryIntro`, `entryResult` (owner GO #4014
+ * c.7334706797); `entryBlind` (Stage A «Го» #4482 c.7347959086). Desktop 1280 px and phone 390 px, axe clean;
+ * `E2E_THEME=dark` runs the same journey in the dark theme.
+ *
+ * ENV SET (`requireLiveStandEnv`: bare → skip, partial → loud failure):
+ * E2E_DOCTOR_URL, E2E_ADMIN_URL, MAILPIT_URL, IDP_ISSUER, and the staff member of
+ * `openRulesEditor` (`@ds/e2e/admin-events`): the stage agent admin on a slot,
+ * an account granted with IDP_SERVICE_TOKEN and IDP_PROJECT_ID on a local stand.
+ * Harness: the `learning-path-live.spec.ts` stand (api, doctor host, sign-in
+ * host) plus the admin host at `E2E_ADMIN_URL`.
+ *   E2E_SHOT_DIR=.github/ui-evidence/4014 pnpm --filter @ds/doctor exec \
+ *   playwright test --config=playwright.learning-live.config.ts learning-entry-test
+ */
+
+requireLiveStandEnv(["E2E_DOCTOR_URL", "E2E_ADMIN_URL", "MAILPIT_URL", "IDP_ISSUER"]);
+
+// The slot reports are published: keep the staff sign-in and MFA out of them.
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
+const DOCTOR_URL = (process.env.E2E_DOCTOR_URL ?? "").replace(/\/$/, "");
+const SHOT_DIR = process.env.E2E_SHOT_DIR;
+import { writeFileSync } from "node:fs";
+import { EXPERT_PORTRAIT_PNG_BASE64 } from "@ds/e2e/expert-portrait";
+const DARK = process.env.E2E_THEME === "dark";
+const DARK_INIT = () => {
+  try {
+    localStorage.setItem("ds-theme", "dark");
+  } catch {
+    /* storage blocked: the class below still applies */
+  }
+  document.documentElement.classList.add("dark");
+};
+const DESKTOP = { width: 1280, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const RUN = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+
+async function shoot(page: Page, name: string) {
+  if (!SHOT_DIR) return;
+  mkdirSync(SHOT_DIR, { recursive: true });
+  await page.screenshot({ path: join(SHOT_DIR, `${name}${DARK ? "-dark" : ""}.png`), fullPage: true });
+}
+
+async function axeClean(page: Page) {
+  // The pointer is left where the last click was, over whatever button replaced the clicked one: a
+  // hover transition caught mid-way reads as a contrast failure. The scan is of the resting state.
+  await page.mouse.move(0, 0);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  const { violations } = await new AxeBuilder({ page })
+    .options({ rules: MAIN_LANDMARK_RULES })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    // #2189 / #2180 — the same shared-shell leaf exclusions as learning-path-live.spec.ts.
+    .exclude('[data-testid="shell-topbar"]')
+    .exclude('[data-testid="footer-giant"]')
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+/** Axe at both widths and a capture of each; the page is left at desktop width. */
+async function evidence(page: Page, name: string) {
+  await axeClean(page);
+  await shoot(page, `${name}-1280`);
+  await page.setViewportSize(PHONE);
+  const spill = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(spill, `${name}: the phone width side-scrolls`).toBe(false);
+  // A fact value never spills out of its box (a nowrap value is wider than a third of the phone column).
+  const spilled = await page.evaluate(() =>
+    [...document.querySelectorAll("dl dd")]
+      .filter((dd) => dd.scrollWidth > dd.clientWidth + 1)
+      .map((dd) => dd.textContent),
+  );
+  expect(spilled, `${name}: a fact value spills out of its box at the phone width`).toEqual([]);
+  await axeClean(page);
+  await expectPhoneKeyboardReach(page, name);
+  await shoot(page, `${name}-390`);
+  await page.setViewportSize(DESKTOP);
+}
+
+interface Reply {
+  status: number;
+  etag: string | null;
+  json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+/** One admin API call from the admin origin: CSRF + `Idempotency-Key` on a write. */
+async function api(
+  page: Page,
+  method: "GET" | "POST" | "PUT" | "PATCH",
+  path: string,
+  payload?: unknown,
+  ifMatch?: string | null,
+  /** The text of a PDF sent as the one `file` part instead of a JSON body. */
+  pdf?: string,
+): Promise<Reply> {
+  return page.evaluate(
+    async ({ method, path, payload, ifMatch, pdf }) => {
+      const csrf =
+        document.cookie
+          .split("; ")
+          .find((pair) => pair.startsWith("__Host-ds_admin_csrf="))
+          ?.split("=")[1] ?? "";
+      const headers: Record<string, string> = { accept: "application/json" };
+      if (method !== "GET") {
+        headers["x-ds-admin-csrf"] = decodeURIComponent(csrf);
+        headers["idempotency-key"] = crypto.randomUUID();
+      }
+      if (ifMatch) headers["if-match"] = ifMatch;
+      let body: BodyInit | undefined;
+      if (pdf !== undefined) {
+        const form = new FormData();
+        form.append("file", new Blob([pdf], { type: "application/pdf" }), "material.pdf");
+        body = form;
+      } else if (payload !== undefined) {
+        headers["content-type"] = "application/json";
+        body = JSON.stringify(payload);
+      }
+      const res = await fetch(path, { method, credentials: "include", headers, body });
+      return { status: res.status, etag: res.headers.get("etag"), json: await res.json().catch(() => null) };
+    },
+    { method, path, payload, ifMatch, pdf },
+  );
+}
+
+async function ok(reply: Promise<Reply>, what: string): Promise<Reply> {
+  const r = await reply;
+  expect(r.status, `${what} → ${JSON.stringify(r.json)}`).toBeLessThan(300);
+  return r;
+}
+
+const ENTRY_QUESTIONS = [
+  { text: "С какого теста начинают осмотр при травме колена?", right: "Тест Лахмана", wrong: "Тест Апли" },
+  { text: "Что показывает МРТ в первые сутки после травмы?", right: "Отёк костного мозга", wrong: "Ничего не показывает" },
+] as const;
+const VIDEO = { title: "Разбор травмы ПКС у бегуньи", durationMin: 12 };
+
+interface Course {
+  id: string;
+  slug: string;
+  entryId: string;
+  videoId: string;
+}
+
+/** The staff member of the file; its courses are taken off the storefront at the end (a course has no delete). */
+let editor: Page | undefined;
+const courses: Course[] = [];
+const emails: string[] = [];
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  const staff = await openRulesEditor(browser);
+  editor = staff.page;
+  emails.push(...staff.emails);
+});
+const A = "/v1/admin";
+const opt = (text: string, correct: boolean) => ({ text, correct });
+
+/** A draft course with one empty lesson under its own direction, expert, project and school. */
+async function draftCourse(page: Page, run: string) {
+  const slug = `entry-${run}`;
+  const direction = await ok(api(page, "POST", `${A}/directions`, { title: `Спортивная медицина ${run}` }), "direction");
+  const expert = await ok(
+    api(page, "POST", `${A}/experts`, {
+      familyName: `Коленова${run}`,
+      givenName: "Анна",
+      professionalRole: "Спортивный врач",
+      credentials: "к. м. н.",
+      affiliation: "Академия Doctor.School",
+      bio: "Ведёт школу спортивной медицины.",
+    }),
+    "expert",
+  );
+  const project = await ok(
+    api(page, "POST", `${A}/projects`, { title: `Школа спортивной медицины ${run}`, stage: "running", defaultAudience: "doctors" }),
+    "project",
+  );
+  const projectId = project.json.id as string;
+  const school = await ok(
+    api(page, "POST", `${A}/learning/schools`, {
+      directionId: direction.json.id,
+      leadExpertId: expert.json.id,
+      projectId,
+      slug: `school-${run}`,
+      title: `Школа спортивной медицины ${run}`,
+    }),
+    "school",
+  );
+  const course = await ok(
+    api(page, "POST", `${A}/learning/courses`, { schoolId: school.json.id, projectId, slug, title: `Травма колена ${run}` }),
+    "course",
+  );
+  const courseId = course.json.id as string;
+  const mod = await ok(api(page, "POST", `${A}/learning/modules`, { courseId, title: "Колено" }), "module");
+  const lesson = await ok(
+    api(page, "POST", `${A}/learning/lessons`, { moduleId: mod.json.id, projectId, title: "Разрыв ПКС" }),
+    "lesson",
+  );
+  return { courseId, slug, lessonId: lesson.json.id as string };
+}
+
+async function addEntryTest(page: Page, lessonId: string): Promise<string> {
+  const entry = await ok(
+    api(page, "POST", `${A}/learning/steps`, {
+      lessonId,
+      type: "test",
+      title: "Входной тест урока",
+      durationMin: 10,
+      payload: {
+        kind: "entry",
+        questions: ENTRY_QUESTIONS.map((q) => ({ text: q.text, options: [opt(q.wrong, false), opt(q.right, true)] })),
+      },
+    }),
+    "entry test",
+  );
+  return entry.json.id as string;
+}
+
+async function addVideo(page: Page, lessonId: string, title: string): Promise<string> {
+  const video = await ok(
+    api(page, "POST", `${A}/learning/steps`, {
+      lessonId,
+      type: "video",
+      title,
+      durationMin: VIDEO.durationMin,
+      payload: { durationSec: VIDEO.durationMin * 60 },
+    }),
+    "video",
+  );
+  await ok(
+    api(page, "PUT", `${A}/learning/steps/${video.json.id}/source`, { provider: "youtube", embedRef: "dQw4w9WgXcQ" }, video.etag),
+    "video source",
+  );
+  return video.json.id as string;
+}
+
+async function addExitTest(page: Page, lessonId: string, title: string): Promise<string> {
+  const exit = await ok(
+    api(page, "POST", `${A}/learning/steps`, {
+      lessonId,
+      type: "test",
+      title,
+      durationMin: 5,
+      payload: { kind: "exit", questions: [{ text: "Когда возвращаться к бегу?", options: [opt("Через 6 недель", false), opt("Не раньше 9 месяцев", true)] }] },
+    }),
+    "exit test",
+  );
+  return exit.json.id as string;
+}
+
+/** The course's rules set over the defaults, the lesson and the course published. */
+async function publishCourse(page: Page, courseId: string, lessonId: string, values: Record<string, unknown>) {
+  const rules = await ok(api(page, "GET", `${A}/learning/rules/course/${courseId}`), "course rules");
+  await ok(
+    api(page, "PUT", `${A}/learning/rules/course/${courseId}`, { values: { ...rules.json.values, ...values } }, rules.etag),
+    "course rules",
+  );
+  const read = await ok(api(page, "GET", `${A}/learning/lessons/${lessonId}`), "lesson read");
+  await ok(api(page, "POST", `${A}/learning/lessons/${lessonId}/publish`, undefined, read.etag), "lesson publish");
+  const c = await ok(api(page, "GET", `${A}/learning/courses/${courseId}`), "course read");
+  await ok(api(page, "POST", `${A}/learning/courses/${courseId}/publish`, undefined, c.etag), "course publish");
+}
+
+/** One published course of one lesson: entry test → video → exit test; the entry test required, counting as asked. */
+async function authorCourse(page: Page, counts: boolean): Promise<Course> {
+  const { courseId, slug, lessonId } = await draftCourse(page, `${RUN}${counts ? "c" : "n"}`);
+  const entryId = await addEntryTest(page, lessonId);
+  const videoId = await addVideo(page, lessonId, VIDEO.title);
+  await addExitTest(page, lessonId, "Итоговый тест");
+  await publishCourse(page, courseId, lessonId, { "test.entryRequired": true, "test.entryCounts": counts });
+  const made = { id: courseId, slug, entryId, videoId };
+  courses.push(made);
+  return made;
+}
+
+/**
+ * EARS-15 (#5276) — a lesson of 20 steps: the required entry test, videos each
+ * with its test, a material at step 13; nothing but the entry test holds a step.
+ */
+async function authorLongLesson(page: Page): Promise<{ slug: string; steps: string[] }> {
+  const { courseId, slug, lessonId } = await draftCourse(page, `${RUN}l`);
+  const steps = [await addEntryTest(page, lessonId)];
+  while (steps.length < 20) {
+    const no = steps.length + 1;
+    if (no === 13) {
+      const file = await ok(
+        api(page, "POST", `${A}/learning/steps`, {
+          lessonId,
+          type: "download",
+          title: "Памятка",
+          durationMin: 5,
+          payload: { fileName: "pamyatka.pdf" },
+        }),
+        "download",
+      );
+      await ok(
+        api(page, "PUT", `${A}/learning/steps/${file.json.id}/media`, undefined, file.etag, "%PDF-1.4\n%%EOF\n"),
+        "download file",
+      );
+      steps.push(file.json.id as string);
+    } else if (no % 2 === 0) steps.push(await addVideo(page, lessonId, `Микролекция ${no}`));
+    else steps.push(await addExitTest(page, lessonId, `Тест ${no}`));
+  }
+  await publishCourse(page, courseId, lessonId, {
+    "test.entryRequired": true,
+    "test.entryCounts": false,
+    unlock: { kind: "immediate" },
+  });
+  courses.push({ id: courseId, slug, entryId: steps[0]!, videoId: steps[1]! });
+  return { slug, steps };
+}
+
+/** How many steps of the long lesson stand in one row, by the width of the screen. */
+const PER_ROW = [
+  [1280, 10],
+  [768, 8],
+  [390, 7],
+  [320, 5],
+] as const;
+
+/**
+ * The strip as it is drawn: the place of every step's box, and everything that
+ * is wrong with it — a box, an icon or a caption cut or laid over another, a
+ * line that breaks inside a row or is not carried over to the next one.
+ */
+async function readStrip(page: Page) {
+  return page.getByRole("list", { name: "Шаги урока" }).evaluate((strip) => {
+    interface Rect { left: number; right: number; top: number; bottom: number }
+    const rect = (el: Element): Rect => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.6;
+    const inside = (a: Rect, b: Rect) =>
+      a.left > b.left - 0.6 && a.right < b.right + 0.6 && a.top > b.top - 0.6 && a.bottom < b.bottom + 0.6;
+    const faults: string[] = [];
+    const cells = [...strip.children].map((li, i) => {
+      const box = li.querySelector("[data-step-box]")!;
+      const caption = li.querySelector("[data-step-caption]")!;
+      const cell = rect(li);
+      if (!inside(rect(box), cell)) faults.push(`box ${i + 1} leaves its cell`);
+      if (!inside(rect(box.querySelector("svg")!), rect(box))) faults.push(`icon ${i + 1} is cut`);
+      if (caption.checkVisibility()) {
+        const text = document.createRange();
+        text.selectNodeContents(caption);
+        const words = text.getBoundingClientRect();
+        if (!inside(words, cell)) faults.push(`caption ${i + 1} leaves its cell`);
+        if (words.top < rect(box).bottom) faults.push(`caption ${i + 1} is over its box`);
+      }
+      const [into, out] = [...li.querySelectorAll("[data-connector]")].map((c) => ({
+        ...rect(c),
+        kind: c.getAttribute("data-connector"),
+      }));
+      return { ...cell, box: rect(box), into: into!, out: out! };
+    });
+    const list = rect(strip);
+    cells.forEach((c, i) => {
+      if (!inside(c, list)) faults.push(`cell ${i + 1} leaves the strip`);
+      if (!near(c.into.right, c.box.left) || !near(c.out.left, c.box.right)) faults.push(`the line does not touch box ${i + 1}`);
+      const next = cells[i + 1];
+      if (!next) {
+        if (c.out.kind !== "none") faults.push("a line goes past the last step");
+        return;
+      }
+      if (c.out.kind === "none" || c.out.kind !== next.into.kind) faults.push(`the line breaks after step ${i + 1}`);
+      if (near(c.top, next.top)) {
+        if (!near(c.out.right, next.into.left) || !near(c.out.top, next.into.top)) faults.push(`a gap in the line after step ${i + 1}`);
+      } else {
+        if (next.top < c.bottom) faults.push(`the row after step ${i + 1} is over the one before`);
+        if (!near(c.out.right, c.right) || !near(next.into.left, next.left)) faults.push(`the line is not carried over after step ${i + 1}`);
+      }
+    });
+    if (cells[0]!.into.kind !== "none") faults.push("a line stands before the first step");
+    return {
+      faults,
+      perRow: cells.filter((c) => near(c.top, cells[0]!.top)).length,
+      places: cells.map((c) => [c.box.left, c.box.top + window.scrollY].map(Math.round)),
+    };
+  });
+}
+
+/** {@link readStrip} at every width: whole, the steps in rows, no sideways scroll; answers the places by width. */
+async function expectWholeStrip(page: Page, name: string) {
+  const places: Record<number, number[][]> = {};
+  for (const [width, perRow] of PER_ROW) {
+    await page.setViewportSize({ width, height: 844 });
+    const strip = await readStrip(page);
+    expect(strip.faults, `${name} at ${width} px`).toEqual([]);
+    expect(strip.places).toHaveLength(20);
+    expect(strip.perRow, `${name} at ${width} px: steps in a row`).toBe(perRow);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `${name} scrolls sideways at ${width} px`,
+    ).toBe(true);
+    places[width] = strip.places;
+  }
+  await page.setViewportSize(DESKTOP);
+  return places;
+}
+
+async function signedInDoctor(browser: Browser, tag: string): Promise<Page> {
+  const doctor = { email: `e2e-4014-${tag}-${RUN}@ds.test`, password: `Doc-${RUN}-aA1!` };
+  emails.push(doctor.email);
+  const page = await registerSignedInAccount(browser, "doctor", DOCTOR_URL, doctor);
+  if (DARK) await page.context().addInitScript(DARK_INIT);
+  await page.setViewportSize(DESKTOP);
+  return page;
+}
+
+/** Answers every entry question right or wrong (the draw may serve them in any order). */
+async function answerAll(page: Page, right: boolean) {
+  for (let i = 0; i < ENTRY_QUESTIONS.length; i++) {
+    await expect(page.getByText(`Вопрос ${i + 1} из ${ENTRY_QUESTIONS.length}`)).toBeVisible();
+    let picked = false;
+    for (const q of ENTRY_QUESTIONS) {
+      if (!(await page.getByText(q.text, { exact: true }).isVisible())) continue;
+      await page.getByRole("radiogroup").getByText(right ? q.right : q.wrong, { exact: true }).click();
+      picked = true;
+      break;
+    }
+    expect(picked, "no known entry question on screen").toBe(true);
+    await page.getByRole("button", { name: "Ответить" }).click();
+  }
+}
+
+
+const SEC = 20;
+type Kind = "series" | "entry" | "video" | "exit" | "download";
+const LIVE: Kind[] = ["series","entry","video","exit","video","exit","video","exit","video","exit","video","exit","download","exit","video","exit","video","exit","video","exit"];
+const src = { provider: "youtube", embedRef: "dQw4w9WgXcQ" };
+let experts: string[] = [];
+async function people(page: Page) {
+  for (const n of ["Кривов", "Гаев"]) {
+    const reply = await page.evaluate(async ({ payload, photo }) => {
+      const csrf = document.cookie.split("; ").find((p) => p.startsWith("__Host-ds_admin_csrf="))?.split("=")[1] ?? "";
+      const form = new FormData();
+      form.append("payload", JSON.stringify(payload));
+      form.append("photo", new Blob([Uint8Array.from(atob(photo), (c) => c.charCodeAt(0))], { type: "image/png" }), "photo.png");
+      const res = await fetch("/v1/admin/experts", { method: "POST", credentials: "include", headers: { "x-ds-admin-csrf": decodeURIComponent(csrf), "idempotency-key": crypto.randomUUID() }, body: form });
+      return { status: res.status, etag: res.headers.get("etag"), json: await res.json() };
+    }, { payload: { familyName: n + RUN, givenName: "Тимур", professionalRole: "Травматолог-ортопед", credentials: "к.м.н.", affiliation: "ГКБ № 1", bio: "Травматолог." }, photo: EXPERT_PORTRAIT_PNG_BASE64 });
+    expect(reply.status, JSON.stringify(reply.json)).toBeLessThan(300);
+    await ok(api(page, "POST", `${A}/experts/${reply.json.id}/publish`, undefined, reply.etag), "expert publish");
+    experts.push(reply.json.id);
+  }
+}
+async function lesson(page: Page, tag: string, kinds: Kind[], values: Record<string, unknown>) {
+  const { courseId, slug, lessonId } = await draftCourse(page, RUN + tag);
+  const steps: { id: string; kind: Kind; branch?: string }[] = [];
+  for (const [i, kind] of kinds.entries()) {
+    if (kind === "entry") steps.push({ kind, id: await addEntryTest(page, lessonId) });
+    else if (kind === "exit") steps.push({ kind, id: await addExitTest(page, lessonId, `Тест ${i + 1}`) });
+    else if (kind === "video") {
+      const v = await ok(api(page, "POST", `${A}/learning/steps`, { lessonId, type: "video", title: `Микролекция ${i + 1}`, durationMin: 3, payload: { durationSec: SEC } }), "video");
+      await ok(api(page, "PUT", `${A}/learning/steps/${v.json.id}/source`, src, v.etag), "source");
+      steps.push({ kind, id: v.json.id });
+    } else if (kind === "download") {
+      const d = await ok(api(page, "POST", `${A}/learning/steps`, { lessonId, type: "download", title: "PRP. Полное руководство", durationMin: 3, payload: { fileName: "prp.pdf" } }), "download");
+      await ok(api(page, "PUT", `${A}/learning/steps/${d.json.id}/media`, undefined, d.etag, "%PDF-1.4\n%%EOF\n"), "file");
+      steps.push({ kind, id: d.json.id });
+    } else {
+      let q = await ok(api(page, "POST", `${A}/learning/steps`, { lessonId, type: "interactive-series", title: "Серия 1", durationMin: 3, payload: { choice: { heading: "Кто прав?", prompt: "Выберите мнение" }, options: [{ expertId: experts[0], approach: "Первый" }, { expertId: experts[1], approach: "Второй" }] } }), "series");
+      const p = q.json.payload;
+      for (const partId of [p.intro.partId, p.options[0].partId, p.options[1].partId])
+        q = await ok(api(page, "PUT", `${A}/learning/steps/${q.json.id}/parts/${partId}/source`, { ...src, durationSec: SEC }, q.etag ?? `W/"${q.json.version}"`), "part");
+      steps.push({ kind, id: q.json.id, branch: p.options[0].partId });
+    }
+  }
+  await publishCourse(page, courseId, lessonId, { "test.entryCounts": false, ...values });
+  return { slug, steps };
+}
+/** The first `n` steps done, through the doctor's own API calls from the page. */
+async function take(page: Page, steps: { id: string; kind: Kind; branch?: string }[], n: number) {
+  await page.goto(DOCTOR_URL);
+  for (const s of steps.slice(0, n)) {
+    const out = await page.evaluate(async ({ s, SEC }) => {
+      const post = async (path: string, body?: unknown) => {
+        const r = await fetch("/v1/me/learning/" + path, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+        const j = await r.json().catch(() => null);
+        if (!r.ok) throw new Error(path + " " + r.status + " " + JSON.stringify(j));
+        return j;
+      };
+      const fact = (kind: string, data: unknown) => post("facts", { eventId: crypto.randomUUID(), source: "web", stepId: s.id, kind, data });
+      if (s.kind === "video") return fact("position", { positionSec: SEC });
+      if (s.kind === "download") return fact("opened", {});
+      if (s.kind === "series") { await fact("branch-chosen", { partId: s.branch }); return fact("position", { positionSec: SEC, partId: s.branch }); }
+      const a = await post(`tests/${s.id}/attempts`);
+      const right = ["Не раньше 9 месяцев", "Тест Лахмана", "Отёк костного мозга"];
+      const answers = a.questions.map((q: any) => ({ questionId: q.id, optionId: q.options.find((o: any) => right.includes(o.text)).id }));
+      return post(`attempts/${a.attemptId}/submit`, { answers });
+    }, { s, SEC });
+    if (process.env.DBG) console.log(s.kind, JSON.stringify(out));
+  }
+}
+test("author", async ({ browser }) => {
+  test.setTimeout(300_000);
+  const page = editor!;
+  await people(page);
+  const L = await lesson(page, "l", LIVE, { "test.entryRequired": false });
+  const H = await lesson(page, "h", LIVE, { "test.entryRequired": true });
+  const F5 = await lesson(page, "f5", ["entry", "video", "video", "download", "exit"], { "test.entryRequired": false });
+  const F6 = await lesson(page, "f6", ["series", "entry", "video", "video", "download", "exit"], { "test.entryRequired": false });
+  const states: Record<string, unknown> = {};
+  for (const [tag, n, m] of [["start", 0, 0], ["middle", 10, 2], ["end", 19, 5]] as const) {
+    const d = await signedInDoctor(browser, tag);
+    await take(d, L.steps, n); await take(d, F5.steps, m); await take(d, F6.steps, m);
+    states[tag] = await d.context().storageState();
+    await d.context().close();
+  }
+  writeFileSync(process.env.DRIVE_JSON!, JSON.stringify({ L, H, F5, F6, states }));
+});

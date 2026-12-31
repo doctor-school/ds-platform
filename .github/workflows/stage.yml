@@ -1255,9 +1255,11 @@ jobs:
             const e = process.env;
             const merged = JSON.parse(readFileSync(process.argv[2], "utf8"));
             const results = `${e.PART_STAFF}, ${e.PART_DOORS}, ${e.PART_CONTENT}`;
+            // After a hand-over the first jobs, which are green then, say nothing.
+            const handedOver = Object.keys(e).some((k) => k.startsWith("UNREACHABLE_") && e[k] === "true");
             const reason = e.GATE_REASON ||
               (merged.tally ? undefined
-                : merged.unreachable ? merged.description
+                : handedOver ? merged.description
                 : suiteStoppedReason({ suiteResult: results, branch: e.BRANCH }));
             writeFileSync(process.argv[1], renderPrVerdictComment({
               runId: e.GITHUB_RUN_ID,

@@ -848,6 +848,10 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
       ]),
     );
     assert.match(comment(lost), /— FAIL[\s\S]*Refused: suite not run: stage unreachable from the third machine/);
+    // #5306: a run stopped after a hand-over: the end of the last jobs, not «success» of the first.
+    const stopped = comment({ ...lost, ...Object.fromEntries(PART_NAMES.map((name) => [`PART_${name.toUpperCase()}_THIRD`, "cancelled"])), ...Object.fromEntries(PART_NAMES.map((name) => [`UNREACHABLE_${name.toUpperCase()}_THIRD`, ""])) });
+    assert.match(stopped, /Refused: suite not run: cancelled/);
+    assert.doesNotMatch(stopped, /success|rebase/);
     for (const name of PART_NAMES)
       for (const [suffix, job] of [["", `slot-suite-${name}`], ["_AGAIN", `slot-suite-${name}-again`], ["_THIRD", `slot-suite-${name}-third`]]) {
         assert.equal(post.env[`PART_${name.toUpperCase()}${suffix}`], `\${{ needs.${job}.result }}`);

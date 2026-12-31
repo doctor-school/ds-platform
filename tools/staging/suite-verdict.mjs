@@ -38,6 +38,7 @@ import {
   keyJourneyVerdict,
   renderVerdictBlock,
   reportTally,
+  STATUS_DESCRIPTION_MAX,
   suiteStatusDescription,
   summarizeReport,
 } from "./e2e-stage.mjs";
@@ -65,7 +66,12 @@ function partProblem({ result, data, refused, unreachable }, sha) {
 function notRunDescription(problems) {
   const [reason, ...others] = new Set(problems.map(({ why }) => why));
   if (others.length === 0) return `suite not run: ${reason}`;
-  return `suite not run: ${problems.map(({ name, why }) => `${name} (${why})`).join(", ")}`;
+  const named = `suite not run: ${problems.map(({ name, why }) => `${name} (${why})`).join(", ")}`;
+  if (named.length <= STATUS_DESCRIPTION_MAX) return named;
+  // Each reason once, with its parts.
+  const parts = Map.groupBy(problems, ({ why }) => why);
+  const grouped = [...parts].map(([why, all]) => `${why} (${all.map(({ name }) => name).join(", ")})`);
+  return `suite not run: ${grouped.join(", ")}`;
 }
 
 /**

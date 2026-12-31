@@ -566,9 +566,10 @@ whose changes since the newest green candidate reach neither production nor this
    `stage watch: no answer to request 12 (…)` for each such request and then says
    `this machine lost the stage: 15 of the last 31 requests got no answer`; a part that went
    on to its end counts them once (`3 of 214 requests got no answer`). The verdict names it:
-   `; part content lost the stage`. To run the part again on another machine:
-   `gh run rerun <run-id> --failed`, while the golden data last. Only a run with `--part` is
-   watched.
+   `; part content lost the stage`. Repeat converge and suite together (skill
+   `run-prod-deploy` → «`stage-suite` red, no new candidate»), not `--failed`: the tests that
+   ran have changed data on the slot, and only a converge seeds them again. Only a part in
+   Actions is watched, not one run by hand.
 
 3. Always, pass or fail, the report dir is streamed as a tar to
    `upload-report <sha> attempt-<N>-run-<id>-<part>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;

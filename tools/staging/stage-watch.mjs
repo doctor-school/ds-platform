@@ -83,6 +83,8 @@ export function watchStage({ url, fetchHealth, log, rule = WATCH }) {
  * when `stop` is aborted. Its whole process group gets one SIGINT, on which Playwright stops
  * its tests and writes its reports; what is left after `graceMs` is killed.
  *
+ * Not for Windows, which has no process groups.
+ *
  * @returns {Promise<{ status: number }>} never 0 for a command that was ended or not started
  */
 export async function runUntil(command, { stop, graceMs = GRACE_MS, ...options }) {

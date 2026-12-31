@@ -245,7 +245,9 @@ ${source}`,
 }
 const TESTS = (n, body) => `for (let i = 0; i < ${n}; i += 1) test("t" + i, async () => { ${body} });`;
 
-describe("5306: a part that lost the stage, by a real Playwright run", { concurrency: true }, () => {
+// `runUntil` ends a process group, which Windows does not have; the runner uses it in Actions only.
+const REAL = { concurrency: true, skip: process.platform === "win32" };
+describe("5306: a part that lost the stage, by a real Playwright run", REAL, () => {
   it("ends soon, red, with what it had, no second try and no further leg", { timeout: 60_000 }, async () => {
     const cases = [
       ["a clean break", (n) => (n < 8 ? 200 : "hang")],
@@ -375,7 +377,7 @@ describe("5306: the words of the verdict", () => {
   });
 });
 
-it("5306: the runner watches a part and nothing else, through the edge's own address", async () => {
+it("5306: the runner watches a part in Actions and nothing else, through the edge's own address", async () => {
   const watched = [];
   const base = {
     readKeyJourneys: () => [], boxObservingTests: () => [], removeReport: () => {}, readReport: () => report1, writeFile: () => {},
@@ -386,10 +388,15 @@ it("5306: the runner watches a part and nothing else, through the edge's own add
   };
   const report1 = { suites: [] };
   const env = { CI: "1", GITHUB_ACTIONS: "true", STAGE_BASE_DOMAIN: "stage.example.test", E2E_HTTP_USER: "u", E2E_HTTP_PASS: "p" };
-  const run = (argv) => runE2eStage([...argv, "--report-dir", "/tmp/r"], { env, liveTiers: [], effects: base });
-  await run(["pr-7", "--local", "--part", "doors", "--part-result", "/tmp/r.json"]);
+  const run = (argv, more = {}) =>
+    runE2eStage([...argv, "--report-dir", "/tmp/r"], { env: { ...env, ...more }, liveTiers: [], effects: base });
+  const part = ["pr-7", "--local", "--part", "doors", "--part-result", "/tmp/r.json"];
+  await run(part);
   assert.deepEqual(watched, ["https://api-pr-7.stage.example.test/v1/health", "run", "stop"]);
-  watched.length = 0;
-  await run(["pr-7", "--local"]);
-  assert.ok(watched.length > 0 && watched.every((w) => w === "unwatched"));
+  // A part run by hand keeps the terminal of its operator, whose Ctrl+C must reach Playwright.
+  for (const [argv, more] of [[["pr-7", "--local"]], [part, { GITHUB_ACTIONS: undefined }], [part, { GITHUB_ACTIONS: "" }]]) {
+    watched.length = 0;
+    await run(argv, more);
+    assert.deepEqual([...new Set(watched)], ["unwatched"]);
+  }
 });

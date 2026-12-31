@@ -44,7 +44,7 @@
  * `second-try.mjs`; spec §6.5). Only a test that fails twice holds a release.
  *
  * ── A lost stage (#5306) ─────────────────────────────────────────────────────
- * While a part runs, the stage is asked beside it (`stage-watch.mjs`). A machine that lost
+ * While a part runs in Actions, the stage is asked beside it (`stage-watch.mjs`). A machine that lost
  * its path ends the part: the running Playwright stops, no second try and no further leg
  * starts, and the part's result says `lost`.
  */
@@ -787,7 +787,7 @@ export function statusVerdict({ legs = [], live = [], suiteFailed = 0, unstable 
 export const STATUS_VERDICT_FILE = "status-verdict.json";
 
 /** GitHub refuses a commit-status description longer than this. */
-const STATUS_DESCRIPTION_MAX = 140;
+export const STATUS_DESCRIPTION_MAX = 140;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -2180,9 +2180,10 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     suiteEnv.E2E_GOLDEN_ACCOUNT_OFFSET = String(firstAccount);
     suiteEnv.E2E_GOLDEN_ACCOUNT_COUNT = String(suitePart(part).size);
   }
-  // A part has a machine of its own in Actions; a run on a workstation has its operator.
+  // Only in Actions: a watched run starts in a process group of its own, out of reach of the
+  // Ctrl+C of whoever runs a part by hand, and Windows has no such group to end.
   const watch =
-    part === undefined
+    part === undefined || env.GITHUB_ACTIONS !== "true"
       ? undefined
       : effects.watchStage({ url: healthUrl, fetchHealth: effects.fetchHealth, log: effects.log });
   const stop = watch?.signal;

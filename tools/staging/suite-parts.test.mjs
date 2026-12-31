@@ -504,6 +504,20 @@ describe("5178: one verdict over all parts", () => {
       assert.equal(merged.unreachable, true);
     });
 
+    it("5306: the status of parts that end for different reasons stays within GitHub's 140 characters", () => {
+      const third = (name, over) => ({
+        [`REPORT_${name}`]: "", [`UNREACHABLE_${name}`]: "true",
+        [`PART_${name}_AGAIN`]: "success", [`UNREACHABLE_${name}_AGAIN`]: "true",
+        [`PART_${name}_THIRD`]: "failure", ...over,
+      });
+      const old = { REFUSED_DOORS_THIRD: "golden data too old" };
+      const { description } = verdict({
+        ...third("STAFF", { UNREACHABLE_STAFF_THIRD: "true" }), ...third("DOORS", old), ...third("CONTENT", { UNREACHABLE_CONTENT_THIRD: "true" }),
+      });
+      assert.equal(description, "suite not run: stage unreachable from the third machine (staff, content), golden data too old (doors)");
+      assert.ok(description.length <= 140);
+    });
+
     it("all jobs of every part skipped is red", () => {
       const skipped = Object.fromEntries(PART_NAMES.map((name) => [`PART_${name.toUpperCase()}`, "skipped"]));
       assert.equal(mergeParts({ parts: partsFromEnv(skipped), sha: SHA }).ok, false);

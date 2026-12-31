@@ -119,7 +119,7 @@ test("EARS-6: the Предстоящие list shows the registered event with it
  * tab, and that no `hidden` event surfaces in either tab.
  *
  * Split of duty (the same split this file already uses for freshness): the
- * CONTENT invariants of the Записи tab — the full `ended` history newest-first, the
+ * CONTENT invariants of the Записи tab — the full finished history newest-first, the
  * «Запись готовится» badge on an ended event whose recording is not published yet,
  * `hidden` in neither tab, and the 400 on an unknown tab — are owned
  * authoritatively by the Vitest e2e (`apps/api/test/recordings/my-events.e2e-spec.ts`,

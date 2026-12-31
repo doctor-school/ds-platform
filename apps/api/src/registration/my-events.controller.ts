@@ -17,8 +17,8 @@ import { RegistrationService } from "./registration.service.js";
  *   (020 EARS-31, marked), nearest first; `recordings` is their FULL finished
  *   history (`ended` and the legacy `in_archive`) newest first, each row carrying
  *   feature 014's source-free recording projection so a finished event with
- *   nothing published is still listed with the `preparing` badge. `hidden` events and retired registrations
- *   are in neither tab.
+ *   nothing published is still listed with the `preparing` badge. `hidden` and
+ *   retired events and retired registrations are in neither tab.
  *   An empty `data` is a valid result (the surface renders the canvas empty-state).
  *   An unknown `?tab=` is a 400 — «Сертификаты» is not a tab this surface has, and
  *   answering it with the default would silently pretend otherwise.

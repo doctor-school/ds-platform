@@ -248,7 +248,7 @@ export class RegistrationService {
       data: rows.map((row) => ({
         ...row,
         // `resolveRecordingProjections` sets an entry for EVERY requested id
-        // (`preparing` when nothing is published), which is precisely why an
+        // (`preparing` when nothing is published), which is precisely why a
         // finished event with no recording is still LISTED and still badged.
         recording: projections.get(row.eventId) ?? null,
         roomHref: myEventRoomHref(row, routes),

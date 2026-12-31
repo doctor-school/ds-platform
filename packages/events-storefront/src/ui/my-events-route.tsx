@@ -28,7 +28,8 @@ function resolveTab(raw: string | string[] | undefined): MyEventsTab {
  *     into a live room through the room href the api resolved for this host;
  *     an event cancelled from `published` keeps its row, marked «Отменено»,
  *     with no room affordance (020 EARS-31);
- *   • **Записи** — every registered `ended` event, month-grouped, newest first,
+ *   • **Записи** — every registered finished event (`ended`, and the legacy
+ *     `in_archive`), month-grouped, newest first,
  *     each stating its recording state on a line under the date («Запись готовится» included).
  *     `hidden` events appear in NEITHER tab.
  *

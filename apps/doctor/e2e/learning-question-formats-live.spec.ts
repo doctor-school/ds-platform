@@ -518,7 +518,8 @@ test("024 EARS-34/19/18, EARS-14 — a doctor answers an exit test of the six qu
     await answer(page, true, false);
   }
   await expect(page.getByText(/^Тест сдан: 100\s% при пороге \d+\s%$/)).toBeVisible();
-  await expect(page.getByText("Урок пройден")).toBeVisible();
+  // The lesson's video is not watched: the step is passed, the lesson is not done (EARS-23).
+  await expect(page.getByText("Шаг пройден")).toBeVisible();
   await expect(rows).toHaveCount(6);
   for (let i = 0; i < 6; i++) {
     await expect(rows.nth(i).locator("span", { hasText: /^Верно$/ })).toBeVisible();

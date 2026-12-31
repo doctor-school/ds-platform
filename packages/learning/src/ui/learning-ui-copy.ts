@@ -595,6 +595,8 @@ export const LEARNING_UI_COPY = {
   failed: (score: number, threshold: number) =>
     `Тест не сдан: ${score}\u00a0% при пороге ${threshold}\u00a0%. Пройденные шаги сохранены.`,
   lessonDone: "Урок пройден",
+  /** EARS-23 — a test passed WHILE the lesson is not done. */
+  stepDone: "Шаг пройден",
   attemptsLeft: (n: number | null) =>
     n === null ? "" : `Осталось попыток: ${n}.`,
   nextAttemptAt: (at: string) =>

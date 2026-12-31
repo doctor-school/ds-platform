@@ -39,7 +39,9 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    for a guest and a doctor, with JavaScript off too; the last step opened
  *    while the entry test holds it shows its reason (reject); once it is
  *    submitted a step of the second row opens by keyboard and the last one by
- *    touch (accept).
+ *    touch (accept);
+ *  - EARS-23 (#5276) — in that lesson a passed test says «Шаг пройден», and only
+ *    the last test asks for the rating, after a reload too.
  *
  * Canvas: `design-source/doctor-lesson.dc.html` — `entryLockNote`,
  * `entryLockedView`, `entryIntro`, `entryResult` (owner GO #4014
@@ -118,6 +120,17 @@ async function evidence(page: Page, name: string) {
   await axeClean(page);
   await expectPhoneKeyboardReach(page, name);
   await shoot(page, `${name}-390`);
+  // EARS-25 — the narrowest phone too: a long label of a button wraps.
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${name}: 320 px side-scrolls`).toBeLessThanOrEqual(0);
+  const outside = await page.locator("article").evaluateAll((cards) =>
+    cards.flatMap((card) =>
+      [...card.querySelectorAll("a, button")]
+        .filter((el) => el.getBoundingClientRect().right > card.getBoundingClientRect().right)
+        .map((el) => el.textContent),
+    ),
+  );
+  expect(outside, `${name}: a control leaves its card at 320 px`).toEqual([]);
   await page.setViewportSize(DESKTOP);
 }
 
@@ -367,7 +380,7 @@ const PER_ROW = [
   [1280, 10],
   [768, 8],
   [390, 7],
-  [320, 5],
+  [320, 6],
 ] as const;
 
 /**
@@ -586,7 +599,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     await page.context().close();
   });
 
-  test("024 EARS-15/25: the strip of a lesson of 20 steps goes on in further rows — every step seen, every open one reached", async ({ browser }) => {
+  test("024 EARS-15/23/25: the strip of a lesson of 20 steps goes on in further rows — every step seen, every open one reached", async ({ browser }) => {
     test.setTimeout(240_000);
     const c = await authorLongLesson(editor!);
     const step = (no: number) => `${DOCTOR_URL}/courses/${c.slug}/steps/${c.steps[no - 1]}`;
@@ -631,6 +644,20 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
     await expect(box(page, 11)).toHaveAttribute("aria-current", "step");
     await expectWholeStrip(page, "step 11");
     await evidence(page, "long-lesson-open");
+
+    // EARS-23: a test passed before the lesson is done is a step passed; only the lesson's last test asks for the rating.
+    for (const [no, rated] of [[11, 0], [19, 1]] as const) {
+      await page.goto(step(no));
+      await page.getByRole("button", { name: "Начать тест" }).click();
+      await page.getByRole("radiogroup").getByText("Не раньше 9 месяцев", { exact: true }).click();
+      await page.getByRole("button", { name: "Ответить" }).click();
+      await expect(page.getByText("Шаг пройден", { exact: true })).toBeVisible();
+      await expect(page.getByText("Урок пройден", { exact: true })).toHaveCount(0);
+      await expect(page.getByTestId("lesson-rating")).toHaveCount(rated);
+      await page.reload();
+      await expect(page.getByText(/^Тест сдан: 100\s%/)).toBeVisible();
+      await expect(page.getByTestId("lesson-rating")).toHaveCount(rated);
+    }
 
     // By touch: the last step, in the last row of the phone.
     const phone = await browser.newContext({

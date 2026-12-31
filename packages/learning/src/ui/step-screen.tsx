@@ -83,7 +83,7 @@ const STRIP_TONE = {
  * cells of a row, so each step's two half-lines meet the neighbours'.
  */
 const STRIP_GRID =
-  "grid items-start gap-y-3 grid-cols-[repeat(auto-fit,minmax(--spacing(12.5),1fr))] md:gap-y-5 md:grid-cols-[repeat(auto-fit,minmax(--spacing(22),1fr))]";
+  "grid items-start gap-y-3 grid-cols-[repeat(auto-fit,minmax(--spacing(12),1fr))] md:gap-y-5 md:grid-cols-[repeat(auto-fit,minmax(--spacing(22),1fr))]";
 
 type Connector = "none" | "reached" | "ahead";
 
@@ -336,6 +336,8 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   statusReason={l.statusReason}
                   lessonNo={l.number}
                   steps={lesson.steps}
+                  lessonDone={l.state.status === "done"}
+                  hidesSteps={lesson.steps.length < l.stepCount}
                   stepId={stepId}
                   config={config}
                   courseSlug={courseSlug}
@@ -480,6 +482,10 @@ interface TestContext {
   reread: () => Promise<LearningStepRead | null>;
   /** The lesson's steps: a corrective step of this lesson is named in the result (EARS-19). */
   steps: LearningLessonRead["steps"];
+  /** The lesson is done by the evaluator, as last read (EARS-11). */
+  lessonDone: boolean;
+  /** EARS-13 — `steps` lacks some of the lesson's steps WHILE they are locked. */
+  hidesSteps: boolean;
   /** The test step on screen: the entry test's result names the step after it (EARS-18). */
   stepId: string;
   config: LearningHostConfig;
@@ -702,6 +708,8 @@ function TestBody({
   statusReason,
   reread,
   steps,
+  lessonDone,
+  hidesSteps,
   stepId,
   config,
   courseSlug,
@@ -837,6 +845,13 @@ function TestBody({
     );
   }
 
+  // The submission itself names a lesson it changed, before the lesson is read again.
+  const changedTo = result?.result.changed.find((c) => c.itemKind === "lesson" && c.itemId === lessonId)?.status;
+  const done = changedTo ? changedTo === "done" : lessonDone;
+  // EARS-23 — the rating stands on the lesson's last exit test; WHILE steps are
+  // hidden another test may follow, so it waits for the lesson to be done.
+  const rated = steps.filter((s) => s.test?.kind === "exit").at(-1)?.id === stepId && (!hidesSteps || done);
+
   if (result) {
     const r = result.result;
     const list = (
@@ -851,11 +866,11 @@ function TestBody({
     return r.passed ? (
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-2 border-success bg-success-tint px-6 py-4">
-          <Badge variant="success">{C.lessonDone}</Badge>
+          <Badge variant="success">{done ? C.lessonDone : C.stepDone}</Badge>
           <span className="min-w-0 flex-1 basis-48 text-base font-extrabold">{C.passed(r.score, r.threshold)}</span>
         </div>
         {list}
-        <LessonRating rating={rating} />
+        {rated ? <LessonRating rating={rating} /> : null}
       </div>
     ) : (
       <div className="flex flex-col gap-4">
@@ -900,7 +915,7 @@ function TestBody({
           </div>
         ) : null}
         {/* EARS-23 — once the test is passed the rating stays here to see and replace, a later failed attempt included. */}
-        {body.everPassed ? <LessonRating rating={rating} /> : null}
+        {body.everPassed && rated ? <LessonRating rating={rating} /> : null}
       </div>
     );
   }
@@ -954,7 +969,7 @@ function EntryTestResult({
       {next || retry ? (
         <div className="flex flex-wrap gap-3">
           {next ? (
-            <Button asChild>
+            <Button asChild className="max-w-full whitespace-normal text-center">
               <NextLink href={next.href}>{next.label}</NextLink>
             </Button>
           ) : null}

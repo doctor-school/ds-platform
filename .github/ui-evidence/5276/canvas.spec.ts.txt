@@ -13,10 +13,10 @@ const read = (ol) => ol.evaluate((o) => { const base = o.getBoundingClientRect()
     return { box: [b.left - base.left, b.top - base.top, b.width, b.height].map((v) => Math.round(v * 10) / 10), tone: [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.color, s.boxShadow].join("|"), L: L.join(" / "), cap: cs && [c.textContent.trim(), cs.fontSize, cs.fontWeight, cs.lineHeight, cs.color, c.getBoundingClientRect().top - base.top].join("|") }; }) }; });
 for (const dark of [false, true]) for (const width of [1280, 390]) test(`canvas ${width} ${dark}`, async ({ browser }) => {
   const x = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2, locale: "ru-RU" });
-  const c = await openRuntimeCanvas(x, "doctor-lesson.dc.html", { files: { "doctor-lesson.dc.html": process.env.CANVAS }, props: { "шагов в уроке": "20", "место в уроке": "середина", dark } , ready: "[data-step-strip]" });
+  const c = await openRuntimeCanvas(x, "doctor-lesson.dc.html", { files: { "doctor-lesson.dc.html": process.env.CANVAS }, props: { "шагов в уроке": "20", "место в уроке": "середина", dark } , ready: "ol[aria-label='Шаги урока']" });
   await c.page.addStyleTag({ content: CSS }); await c.page.evaluate((d) => document.documentElement.classList.toggle("dark", d), dark);
   await c.page.waitForTimeout(800);
-  const A = await read(c.page.locator("[data-step-strip]"));
+  const A = await read(c.page.locator("ol[aria-label='Шаги урока']"));
   await c.page.screenshot({ path: `${process.env.OUT}/canvas-long-${width}-${dark ? "dark" : "light"}.png`, fullPage: true });
   const y = await browser.newContext({ viewport: { width, height: 900 }, locale: "ru-RU", storageState: D.states.middle });
   if (dark) await y.addInitScript(() => localStorage.setItem("ds-theme", "dark"));

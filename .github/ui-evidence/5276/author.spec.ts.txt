@@ -542,11 +542,11 @@ test("author", async ({ browser }) => {
   const page = editor!;
   await people(page);
   const L = await lesson(page, "l", LIVE, { "test.entryRequired": false });
-  const H = await lesson(page, "h", LIVE, { "test.entryRequired": true });
+  const H = await lesson(page, "h", ["entry", "series", ...LIVE.slice(2)], { "test.entryRequired": true });
   const F5 = await lesson(page, "f5", ["entry", "video", "video", "download", "exit"], { "test.entryRequired": false });
   const F6 = await lesson(page, "f6", ["series", "entry", "video", "video", "download", "exit"], { "test.entryRequired": false });
   const states: Record<string, unknown> = {};
-  for (const [tag, n, m] of [["start", 0, 0], ["middle", 10, 2], ["end", 19, 5]] as const) {
+  for (const [tag, n, m] of [["start", 0, 0], ["middle", 10, 2], ["end", 19, 5], ["mid", 11, 0], ["fin", 19, 4]] as const) {
     const d = await signedInDoctor(browser, tag);
     await take(d, L.steps, n); await take(d, F5.steps, m); await take(d, F6.steps, m);
     states[tag] = await d.context().storageState();

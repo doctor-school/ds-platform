@@ -11,6 +11,13 @@ it("044 EARS-36: the card button names both its visible row number and the parti
   );
 });
 
+it("046 EARS-27: the submission button names its visible position and the topic", () => {
+  const title = "Лечение аритмии";
+  expect(t("congressSubmissions.rowLabel", { number: 42, title })).toBe(
+    `42 · ${title}`,
+  );
+});
+
 it("048 EARS-32, EARS-47: original links keep the visible action, kind, date and new tab notice", () => {
   for (const [platform, kind] of [
     ["telegram", "post"],

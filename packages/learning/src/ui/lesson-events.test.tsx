@@ -46,7 +46,7 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
   it("EARS-59: an event has its calendar leaf, kicker, title and a link named by them to the event page", () => {
     show(pathWith([lessonEvent({ city: "Москва" })]));
     const [ev] = events();
-    expect(ev).toHaveTextContent("сен13Семинар · Москва · сб, 10:00 МСКОсмотр коленного сустава");
+    expect(ev).toHaveTextContent("сен132025Семинар · Москва · сб, 10:00 МСКОсмотр коленного сустава");
     const link = within(ev!).getByRole("link");
     expect(link).toHaveAccessibleName("Семинар · Москва. Осмотр коленного сустава. 13 сентября 2025, 10:00 МСК");
     expect(link).toHaveAttribute("href", "/events/knee-seminar");
@@ -74,6 +74,30 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
       expect(title).not.toHaveClass("lg:text-left");
       expect(title).not.toHaveClass("text-left");
     }
+  });
+
+  it("EARS-59: the leaf carries the year of the day it shows, in one colour in every state; only the day of a cancelled event is struck", () => {
+    show(
+      pathWith([
+        lessonEvent({ slug: "a" }),
+        lessonEvent({ slug: "b", state: "ended" }),
+        lessonEvent({ slug: "c", state: "cancelled" }),
+        // 01:00 МСК on 1 January 2027, still 2026 by UTC.
+        lessonEvent({ slug: "d", startsAt: "2026-12-31T22:00:00.000Z" }),
+      ]),
+    );
+    const leaves = events().map((ev) => [...ev.querySelectorAll('a[aria-hidden="true"] > span > span')]);
+    expect(leaves.map((leaf) => leaf.map((line) => line.textContent))).toEqual([
+      ["сен", "13", "2025"],
+      ["сен", "13", "2025"],
+      ["сен", "13", "2025"],
+      ["янв", "1", "2027"],
+    ]);
+    for (const [, , year] of leaves) {
+      expect(year).toHaveClass("text-muted-foreground");
+      expect(year).not.toHaveClass("line-through");
+    }
+    expect(leaves[2]![1]).toHaveClass("line-through");
   });
 
   it("024 EARS-25: on a phone the time has a line of its own, so the viewer's zone added after hydration grows no row", () => {

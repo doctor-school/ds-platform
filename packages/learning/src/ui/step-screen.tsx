@@ -254,7 +254,7 @@ export function StepScreen({ courseSlug, config, stepId, registeredSlugs = [], .
                   <span
                     data-step-caption
                     className={cn(
-                      "hidden max-w-full px-1 text-center text-xs leading-tight md:block",
+                      "hidden max-w-full text-center text-xs leading-tight wrap-anywhere hyphens-auto md:block",
                       here ? "font-extrabold" : "font-semibold",
                       tone === "closed" ? "text-muted-foreground" : "text-foreground",
                     )}

@@ -57,7 +57,7 @@ const DayAgenda = React.forwardRef<
 >(({ title, rows, emptyText, className, ...props }, ref) => (
   <div ref={ref} className={className} {...props}>
     <div className="mt-[26px] mb-4 flex items-baseline gap-3.5">
-      <span className="text-caption font-extrabold uppercase tracking-micro whitespace-nowrap text-foreground">
+      <span className="text-caption font-extrabold uppercase tracking-micro text-foreground">
         {title}
       </span>
       <span

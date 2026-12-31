@@ -8,6 +8,7 @@ import {
 } from "@playwright/test";
 
 import { baseUrlFor } from "../hosts.js";
+import { expectedEventDate } from "../lib/event-date.js";
 import { reachFeedCard } from "../lib/feed-card.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { standHttpCredentials } from "../lib/stand-http-credentials.js";
@@ -375,7 +376,9 @@ Then(
     const card = await reachFeedCard(page, link);
     const value = expected(s.event, MOSCOW);
     await expect(card.locator("[data-time-plate]")).toContainText(value.time);
-    await expect(card.locator("[data-time-plate]")).toContainText(value.date);
+    await expect(card.locator("[data-time-plate]")).toContainText(
+      expectedEventDate(new Date(s.event.startsAt), MOSCOW),
+    );
     await expect(card.locator("[data-time-plate]")).toContainText(
       wholeZoneLabel("МСК"),
     );

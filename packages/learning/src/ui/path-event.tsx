@@ -55,7 +55,7 @@ function pathEventView(
     label: [
       what,
       card.title,
-      `${time.date}, ${at}`,
+      `${time.fullDate}, ${at}`,
       C.event.spoken[state],
       mark && C.event.mark[mark],
       pathNote?.replace(/\.$/, ""),

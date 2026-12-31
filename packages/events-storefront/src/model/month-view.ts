@@ -20,6 +20,7 @@ import {
   type MonthGrid,
   capDayEntries,
   formatAgendaDayTitle,
+  formatCellDay,
   isMonthPast,
   monthShortLabels,
   orderDayEntries,
@@ -147,7 +148,7 @@ export function dotWeeksOf(grid: MonthGrid, noun: PluralNoun): DotGridCell[][] {
           cell.isoDay === null
             ? String(cell.day)
             : [
-                formatAgendaDayTitle(cell.isoDay),
+                formatCellDay(cell.isoDay),
                 entries.length > 0
                   ? t.dayEventsLabel(entries.length, noun)
                   : null,

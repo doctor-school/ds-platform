@@ -104,6 +104,11 @@ describe("the month view (rows 53–55)", () => {
     expect(day20.ariaLabel).toMatch(/, 5 эфиров$/);
     const agenda = agendaDaysOf(grid, links, EVENT, MSK);
     expect(agenda[20]!.rows).toHaveLength(5);
+    // 004 EARS-12 — the agenda heading carries the year; the cell, under the
+    // heading of its month, does not.
+    expect(agenda[20]!.title).toBe("20 октября 2026, вторник");
+    expect(agenda[8]!.title).toBe("8 октября 2026, четверг · сегодня");
+    expect(day20.ariaLabel).toBe("20 октября, вторник, 5 эфиров");
     expect(agenda[20]!.rows.find((row) => row.live)?.liveLabel).toBe("В эфире");
     expect(agenda[21]!.emptyText).toBe("В этот день событий нет");
     expect(defaultAgendaDay(grid)).toBe(8);

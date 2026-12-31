@@ -61,7 +61,7 @@ const card = (id, startsAt, overrides = {}) => ({
 const BASE_DAYS = [
   {
     day: "2026-09-02",
-    label: "2 сентября, среда",
+    label: "2 сентября 2026, среда",
     items: [
       card("evt-1", "2026-09-02T09:00:00.000Z"),
       card("evt-2", "2026-09-02T12:30:00.000Z"),
@@ -69,7 +69,7 @@ const BASE_DAYS = [
   },
   {
     day: "2026-09-04",
-    label: "4 сентября, пятница",
+    label: "4 сентября 2026, пятница",
     // The one НМО-accredited card: 019 EARS-14 proves НМО renders as this
     // card's badge and nowhere as a heading (`events-purity.spec.ts`).
     items: [card("evt-3", "2026-09-04T15:00:00.000Z", { nmo: true })],
@@ -90,7 +90,7 @@ const RAZBOR = {
 };
 const WIDENED_DAY = {
   day: "2026-09-20",
-  label: "20 сентября, воскресенье",
+  label: "20 сентября 2026, воскресенье",
   items: [
     card("evt-4", "2026-09-20T10:00:00.000Z"),
     ...["evt-5", "evt-6", "evt-7"].map((id, i) =>
@@ -111,7 +111,7 @@ const WIDENED_DAY = {
  */
 const STEP_FILL_DAY = {
   day: "2026-09-10",
-  label: "10 сентября, четверг",
+  label: "10 сентября 2026, четверг",
   items: Array.from({ length: 7 }, (_unused, index) =>
     card(`evt-${index + 8}`, `2026-09-10T0${index + 1}:00:00.000Z`, {
       format: "hybrid",
@@ -160,7 +160,7 @@ const NOTHING_PUBLISHED = {
 const PAST_DAYS = [
   {
     day: "2026-08-25",
-    label: "25 августа, вторник",
+    label: "25 августа 2026, вторник",
     items: [
       card("past-recorded", "2026-08-25T09:00:00.000Z", {
         state: "recorded",
@@ -170,7 +170,7 @@ const PAST_DAYS = [
   },
   {
     day: "2026-08-20",
-    label: "20 августа, четверг",
+    label: "20 августа 2026, четверг",
     items: [
       card("past-no-cut", "2026-08-20T09:00:00.000Z", {
         state: "recorded",
@@ -180,7 +180,7 @@ const PAST_DAYS = [
   },
   {
     day: "2026-08-10",
-    label: "10 августа, понедельник",
+    label: "10 августа 2026, понедельник",
     items: Array.from({ length: 8 }, (_unused, index) =>
       card(`past-fill-${index + 1}`, `2026-08-10T0${index + 1}:00:00.000Z`, {
         state: "recorded",
@@ -190,7 +190,7 @@ const PAST_DAYS = [
   },
   {
     day: "2026-07-30",
-    label: "30 июля, четверг",
+    label: "30 июля 2026, четверг",
     items: [
       card("past-older", "2026-07-30T09:00:00.000Z", {
         state: "recorded",

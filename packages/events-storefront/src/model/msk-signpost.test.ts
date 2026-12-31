@@ -20,7 +20,7 @@ describe("005 EARS-5 МСК join-signpost time presentation (EARS-11)", () => {
   it("EARS-11: the broadcast start renders in Europe/Moscow (19:00, 16 июля) from the canonical UTC instant, not the viewer's timezone", () => {
     const { date, time } = formatMskParts(CANONICAL_INSTANT);
     expect(time).toBe("19:00");
-    expect(date).toBe("16 июля");
+    expect(date).toBe("16 июля 2026");
   });
 
   it("EARS-11: the МСК render is stable across a same-instant re-format — no viewer-local drift", () => {
@@ -34,6 +34,6 @@ describe("005 EARS-5 МСК join-signpost time presentation (EARS-11)", () => {
     // Europe/Moscow, proving the render tracks the МСК wall clock, not UTC/local.
     const later = formatMskParts("2026-07-16T17:00:00.000Z");
     expect(later.time).toBe("20:00");
-    expect(later.date).toBe("16 июля");
+    expect(later.date).toBe("16 июля 2026");
   });
 });

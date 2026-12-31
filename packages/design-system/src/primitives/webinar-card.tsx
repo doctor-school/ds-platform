@@ -382,9 +382,11 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               >
                 {tzLabel}
               </div>
+              {/* One line (004 EARS-12): «28 сентября 2026 · пн» is 3px wider than
+                the 146px text column and takes them from the plate's padding. */}
               <div
                 className={cn(
-                  "mt-1 text-xs font-bold uppercase leading-snug tracking-wide",
+                  "mt-1 text-xs font-bold uppercase leading-snug tracking-wide whitespace-nowrap",
                   plateInk,
                 )}
               >

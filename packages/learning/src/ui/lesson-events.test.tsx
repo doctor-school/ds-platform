@@ -48,7 +48,7 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     const [ev] = events();
     expect(ev).toHaveTextContent("сен13Семинар · Москва · сб, 10:00 МСКОсмотр коленного сустава");
     const link = within(ev!).getByRole("link");
-    expect(link).toHaveAccessibleName("Семинар · Москва. Осмотр коленного сустава. 13 сентября, 10:00 МСК");
+    expect(link).toHaveAccessibleName("Семинар · Москва. Осмотр коленного сустава. 13 сентября 2025, 10:00 МСК");
     expect(link).toHaveAttribute("href", "/events/knee-seminar");
     // The canvas's line height: a tighter one cuts the underline off the third line.
     expect(link.parentElement).toHaveClass("leading-snug");
@@ -90,7 +90,7 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     expect(link).toHaveClass("line-clamp-3");
     expect(link.parentElement).toHaveClass("hyphens-auto");
     expect(link).toHaveAttribute("title", title);
-    expect(link).toHaveAccessibleName(`Семинар. ${title}. 13 сентября, 10:00 МСК`);
+    expect(link).toHaveAccessibleName(`Семинар. ${title}. 13 сентября 2025, 10:00 МСК`);
   });
 
   it.each([
@@ -102,7 +102,7 @@ describe("024 EARS-59 — the events of a lesson on the path", () => {
     show(pathWith([lessonEvent(card as Parameters<typeof lessonEvent>[0])]));
     expect(within(events()[0]!).getByText(word)).toBeInTheDocument();
     expect(within(events()[0]!).getByRole("link")).toHaveAccessibleName(
-      `Семинар. Осмотр коленного сустава. 13 сентября, 10:00 МСК. ${name}`,
+      `Семинар. Осмотр коленного сустава. 13 сентября 2025, 10:00 МСК. ${name}`,
     );
   });
 
@@ -152,7 +152,7 @@ describe("024 EARS-60 — the events of a lesson on a step screen", () => {
     const section = screen.getByRole("region", { name: "Событие к уроку" });
     expect(section).toHaveTextContent("Участие по желанию: в зачёт урока не входит.");
     expect(within(section).getByRole("link", { name: /Осмотр коленного сустава/ })).toHaveAttribute("href", "/events/knee-seminar");
-    expect(section).toHaveTextContent("13 сентября · сб");
+    expect(section).toHaveTextContent("13 сентября 2025 · сб");
     expect(section).toHaveTextContent("Вы записаны");
   });
 

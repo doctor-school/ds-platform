@@ -1,3 +1,4 @@
+import { expectedEventDate } from "../lib/event-date.js";
 import { waitForClientReady } from "../lib/page-ready.js";
 import { orderedForViewer, viewerZoneOf } from "../lib/shown-order.js";
 import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
@@ -299,11 +300,7 @@ Then(
           : viewerZone;
       const instant = new Date(card.startsAt);
       await expect(rendered).toContainText(
-        new Intl.DateTimeFormat("ru-RU", {
-          timeZone,
-          day: "numeric",
-          month: "long",
-        }).format(instant),
+        expectedEventDate(instant, timeZone),
       );
       await expect(rendered).toContainText(
         new Intl.DateTimeFormat("ru-RU", {

@@ -72,7 +72,6 @@ export function expertBroadcastGroups(
         routes: (card) => ({ eventPage: eventPages[card.audience] }),
         group: { key, label },
         omitMissingRecording: true,
-        dateWithYear: true,
         copy,
       },
     ),

@@ -84,12 +84,12 @@ export function buildMyEventListItems(
     return {
       id: event.eventId,
       groupKey: past ? time.groupMonth : time.groupDay,
-      groupLabel: past ? time.monthLabel : `${time.date}, ${time.weekday}`,
+      groupLabel: past ? time.monthLabel : time.dayLabel,
       href,
       time: time.time,
       tzLabel: time.zoneLabel,
       dateLabel: copy.dateLabel({
-        date: time.date,
+        date: time.fullDate,
         weekday: time.weekdayShort,
       }),
       school: event.school,

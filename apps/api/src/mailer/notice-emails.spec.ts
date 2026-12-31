@@ -420,21 +420,21 @@ describe("007 EARS-20: the reschedule letter", () => {
 
   it("007 EARS-20: the start reads date, weekday, time and МСК in Moscow wall-clock", () => {
     expect(formatEventChangeStart(mskStart("2026-08-28T16:00:00.000Z"))).toBe(
-      "28 августа, пятница, 19:00 МСК",
+      "28 августа 2026, пятница, 19:00 МСК",
     );
     // 23:30 UTC is already the next Moscow day.
     expect(formatEventChangeStart(mskStart("2026-09-10T23:30:00.000Z"))).toBe(
-      "11 сентября, пятница, 02:30 МСК",
+      "11 сентября 2026, пятница, 02:30 МСК",
     );
   });
 
   it("007 EARS-20: the subject, preheader and the whole text part follow the approved copy", () => {
     const message = eventRescheduledMessage(CONTENT);
     expect(message.subject).toBe(
-      "Doctor.School — «PRP при гонартрозе» переносится на 11 сентября",
+      "Doctor.School — «PRP при гонартрозе» переносится на 11 сентября 2026",
     );
     expect(message.html).toContain(
-      "Новая дата: 11 сентября, пятница, 19:00 МСК. Ваша запись сохранена.",
+      "Новая дата: 11 сентября 2026, пятница, 19:00 МСК. Ваша запись сохранена.",
     );
     expect(message.text).toBe(
       [
@@ -442,8 +442,8 @@ describe("007 EARS-20: the reschedule letter", () => {
         "",
         "Событие «PRP при гонартрозе», на которое вы записаны, переносится.",
         "",
-        "Было: 28 августа, пятница, 19:00 МСК",
-        "Стало: 11 сентября, пятница, 19:00 МСК",
+        "Было: 28 августа 2026, пятница, 19:00 МСК",
+        "Стало: 11 сентября 2026, пятница, 19:00 МСК",
         "",
         "Ваша запись сохранена — записываться заново не нужно.",
         "Если новая дата вам не подходит, отменить запись можно на странице события.",
@@ -458,8 +458,8 @@ describe("007 EARS-20: the reschedule letter", () => {
 
   it("007 EARS-20: the HTML carries the block, the event-page link and no «Новая дата —» paragraph", () => {
     const { html } = eventRescheduledMessage(CONTENT);
-    expect(html).toMatch(/>Было<\/td>[\s\S]*28 августа, пятница, 19:00 МСК/);
-    expect(html).toContain("<strong>11 сентября, пятница, 19:00 МСК</strong>");
+    expect(html).toMatch(/>Было<\/td>[\s\S]*28 августа 2026, пятница, 19:00 МСК/);
+    expect(html).toContain("<strong>11 сентября 2026, пятница, 19:00 МСК</strong>");
     expect(html).toContain(
       '<a href="https://doctor.example.test/events/prp-pri-gonartroze" style="color:#2d84f2;">Открыть страницу события</a>',
     );
@@ -489,13 +489,13 @@ describe("007 EARS-21: the cancellation letter", () => {
       "Doctor.School — событие «PRP при гонартрозе» отменено",
     );
     expect(message.html).toContain(
-      "28 августа, пятница, 19:00 МСК — событие не состоится.",
+      "28 августа 2026, пятница, 19:00 МСК — событие не состоится.",
     );
     expect(message.text).toBe(
       [
         "Здравствуйте!",
         "",
-        "Событие «PRP при гонартрозе», на которое вы записаны, отменено: 28 августа, пятница, 19:00 МСК оно не состоится.",
+        "Событие «PRP при гонартрозе», на которое вы записаны, отменено: 28 августа 2026, пятница, 19:00 МСК оно не состоится.",
         "",
         "Если событие проведут в другой день, ссылка на него появится на странице события.",
         "",
@@ -516,7 +516,7 @@ describe("007 EARS-21: the cancellation letter", () => {
       [
         "Здравствуйте!",
         "",
-        "Событие «PRP при гонартрозе», на которое вы записаны, отменено: 28 августа, пятница, 19:00 МСК оно не состоится.",
+        "Событие «PRP при гонартрозе», на которое вы записаны, отменено: 28 августа 2026, пятница, 19:00 МСК оно не состоится.",
         "",
         "Сообщение организаторов:",
         "Лектор заболел.",
@@ -568,13 +568,13 @@ describe("the letters about an in-person event (007 EARS-20, EARS-21, EARS-28)",
       "Событие «Шов мениска», на которое вы записаны, переносится: меняются время и город проведения.\n",
     );
     expect(message.text).toContain(
-      "Было: 23 апреля, пятница, 10:00 МСК, Казань\n" +
-        "Стало: 23 апреля, пятница, 10:00 МСК+7, Владивосток\n",
+      "Было: 23 апреля 2027, пятница, 10:00 МСК, Казань\n" +
+        "Стало: 23 апреля 2027, пятница, 10:00 МСК+7, Владивосток\n",
     );
     expect(message.html).toContain(
-      "<strong>23 апреля, пятница, 10:00 МСК+7, Владивосток</strong>",
+      "<strong>23 апреля 2027, пятница, 10:00 МСК+7, Владивосток</strong>",
     );
-    expect(message.subject).toContain("переносится на 23 апреля");
+    expect(message.subject).toContain("переносится на 23 апреля 2027");
   });
 
   it("007 EARS-20: a letter about the same city names no city", () => {
@@ -592,7 +592,7 @@ describe("the letters about an in-person event (007 EARS-20, EARS-21, EARS-28)",
 
   it("007 EARS-28: a city stored for the first time is named on its own line and is not called a change", () => {
     const { text } = moved(null, "Владивосток");
-    expect(text).toContain("Было: 23 апреля, пятница, 10:00 МСК\n");
+    expect(text).toContain("Было: 23 апреля 2027, пятница, 10:00 МСК\n");
     expect(text).toContain("10:00 МСК+7, Владивосток\n");
     expect(text).toContain("на которое вы записаны, переносится.\n");
   });
@@ -604,14 +604,14 @@ describe("the letters about an in-person event (007 EARS-20, EARS-21, EARS-28)",
       publicText: null,
       eventUrl: "https://academy.example/webinars/shov",
     });
-    expect(message.text).toContain("23 апреля, пятница, 10:00 МСК+7");
+    expect(message.text).toContain("23 апреля 2027, пятница, 10:00 МСК+7");
   });
 
   it("007 EARS-20: a letter about an online or hybrid event stays in МСК", () => {
     for (const participationFormat of ["online", "hybrid"] as const) {
       expect(
         formatEventChangeStart({ ...VLADIVOSTOK_TEN, participationFormat }),
-      ).toBe("23 апреля, пятница, 03:00 МСК");
+      ).toBe("23 апреля 2027, пятница, 03:00 МСК");
     }
   });
 });

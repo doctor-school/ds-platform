@@ -17,6 +17,41 @@ function panel(page: Page) {
     .getByRole("region", { name: "Фильтры" });
 }
 
+/**
+ * 004 EARS-12 — the date of an event carries its year on one line: the longest
+ * one of the stand-in, «20 сентября 2026 · вс», stands inside its time plate.
+ */
+for (const width of [390, 1280]) {
+  test(`004 EARS-12: the date of a card holds its year on one line at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/events?from=2026-09-01&to=2026-09-21");
+    const plate = page
+      .locator("[data-webinar-card]", { hasText: "Событие evt-4" })
+      .locator("[data-time-plate]");
+    const date = plate.getByText("20 сентября 2026 · вс", { exact: true });
+    await expect(date).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const { lines, clear } = await date.evaluate((node) => {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const edge = node.closest("[data-time-plate]")!.getBoundingClientRect();
+      return {
+        lines: new Set([...text.getClientRects()].map((r) => r.top)).size,
+        clear: edge.right - text.getBoundingClientRect().right,
+      };
+    });
+    expect(lines).toBe(1);
+    expect(clear).toBeGreaterThan(8);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  });
+}
+
 test.describe("at 1440 px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -263,7 +298,7 @@ test.describe("at 390 px", () => {
     const mobile = page.getByTestId("month-calendar-mobile");
     await mobile.getByRole("button", { name: /^4 сентября/ }).click();
     const agenda = page.getByTestId("day-agenda");
-    await expect(agenda).toContainText("4 сентября");
+    await expect(agenda).toContainText("4 сентября 2026, пятница");
     await expect(
       agenda.getByRole("link", { name: /Событие evt-3/ }),
     ).toHaveAttribute("href", "/events/evt-3");

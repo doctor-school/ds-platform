@@ -96,7 +96,7 @@ describe("004 EARS-12 (amended): the card's time, as the event page states it", 
     const card = cardOf({ ...EVENT, format: "offline" });
     expect(card.textContent).toContain("19:00");
     expect(card.textContent).toMatch(/МСК(?![+−])/u);
-    expect(card.textContent).toContain("12 октября · пн");
+    expect(card.textContent).toContain("12 октября 2026 · пн");
   });
 });
 

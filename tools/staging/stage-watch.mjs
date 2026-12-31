@@ -38,7 +38,7 @@ export function lossRule({ last, lost } = WATCH) {
 
 /**
  * Asks `url` until `stop()`; `signal` is aborted once the stage is lost. The log gets a line
- * per request without an answer and the count at the end.
+ * per request without an answer and always the count at the end: it shows that the watch ran.
  */
 export function watchStage({ url, fetchHealth, log, rule = WATCH }) {
   const lost = new AbortController();
@@ -73,7 +73,7 @@ export function watchStage({ url, fetchHealth, log, rule = WATCH }) {
     stop: () => {
       if (done.signal.aborted) return;
       done.abort();
-      if (unanswered > 0) log(`stage watch: ${unanswered} of ${asked} requests got no answer`);
+      log(`stage watch: ${unanswered} of ${asked} requests got no answer`);
     },
   };
 }

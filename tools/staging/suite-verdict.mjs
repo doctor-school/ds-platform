@@ -174,7 +174,6 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
     }),
     tally: ran.length > 0 ? compactTally(tally) : undefined,
     unstable: verdict.unstable,
-    unreachable: problems.some(({ why }) => why === UNREACHABLE),
     journeyFailures,
   };
 }

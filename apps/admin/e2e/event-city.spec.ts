@@ -252,7 +252,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
         timeZone: "Asia/Vladivostok",
       });
       const start = page.locator("#startsAt");
-      await expect(start).toHaveValue("2031-04-23T10:00");
+      await expectDateTime(start, "2031-04-23T10:00");
       await expect(page.getByTestId("event-hours-kept")).toBeVisible();
       await expect(page.getByText(HINT)).toBeVisible();
       await evidenceShot(page, "admin-city-moved");

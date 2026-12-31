@@ -129,7 +129,7 @@ export function editDateTimeText(
   }: {
     inputType?: string;
     /** Where the selection began before the edit: a paste may begin like the old text. */
-    selectedFrom?: number;
+    selectedFrom?: number | undefined;
   } = {},
 ): DateTimeEdit {
   const asIs = { text: next, caret };

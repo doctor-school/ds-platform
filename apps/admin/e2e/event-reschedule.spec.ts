@@ -1,6 +1,7 @@
 import {
   createDraftEvent,
   createPublishedEvent,
+  expectDateTime,
   fillDateTime,
   readDateTime,
   retireEventFromStorefronts,
@@ -90,7 +91,7 @@ test.describe("007 EARS-19 — the reschedule hint in the live admin", () => {
       });
       await page.goto(`/events/${id}`);
       await expect(page.getByTestId("state-published")).toBeVisible();
-      await expect(await startField(page)).toHaveValue(moved);
+      await expectDateTime(await startField(page), moved);
       await expect(page.getByText(HINT)).toHaveCount(0);
       await evidenceShot(page, "event-reschedule-saved", {
         prepare: async () => {

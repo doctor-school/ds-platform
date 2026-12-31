@@ -110,7 +110,7 @@ describe("the text of a 24-hour date and time (007 EARS-26, #5207)", () => {
     expect(type("[завтра]", "23")).toBe("23.|");
   });
 
-  it("007 EARS-26: undo is left to the browser", () => {
+  it("007 EARS-26: what the browser restores by undo is taken as it is", () => {
     expect(
       editDateTimeText("23.04.", "23.", 3, { inputType: "historyUndo" }),
     ).toEqual({

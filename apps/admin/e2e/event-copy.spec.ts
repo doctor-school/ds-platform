@@ -139,7 +139,7 @@ test.describe("007 EARS-22 — «Копировать» in the live admin", () =
         copyRequests += 1;
     });
     await page.getByTestId("event-copy-submit").click();
-    await expect(page.getByTestId("event-copy-error")).toContainText(
+    await expect(page.getByTestId("event-copy-starts-at-error")).toContainText(
       "Укажите дату и время копии.",
     );
     await expect(page.getByTestId("event-copy-starts-at")).toBeFocused();

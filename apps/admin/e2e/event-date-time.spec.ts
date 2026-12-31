@@ -53,10 +53,11 @@ async function paste(page: Page, field: Locator, text: string): Promise<void> {
   await field.press("ControlOrMeta+v");
 }
 
-/** Every way an operator fills one field; it ends on 23.04.2031 18:00. */
+/** Every way an operator fills one field; it ends on 18:00 of `day`. */
 async function drive(
   page: Page,
   field: Locator,
+  day: 2 | 4,
   refused: (text: string | null) => Promise<void>,
 ): Promise<void> {
   // Typed: the separators come by themselves.
@@ -104,13 +105,13 @@ async function drive(
   await refused(UNFINISHED);
 
   // The calendar of the browser sets the day and leaves the hours.
-  await fillDateTime(field, "2031-05-01T18:00");
+  await fillDateTime(field, `2031-05-0${day - 1}T18:00`);
   await refused(null);
   const box = field.locator("xpath=..");
   await box.getByRole("button", { name: /календар/u }).click();
-  await box.locator('input[type="date"]').fill("2031-04-23");
-  await expect(field).toHaveValue("23.04.2031 18:00");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowRight");
+  await expect(field).toHaveValue(`0${day}.05.2031 18:00`);
+  await page.keyboard.press("Enter");
 }
 
 for (const locale of ["en-US", "ru-RU"]) {
@@ -130,14 +131,17 @@ for (const locale of ["en-US", "ru-RU"]) {
           desktopWidth: 1280,
         });
       }
-      for (const id of ["startsAt", "endsAt"]) {
+      for (const [id, day] of [
+        ["startsAt", 2],
+        ["endsAt", 4],
+      ] as const) {
         const field = page.locator(`#${id}`);
         const message = page
           .locator("div")
           .filter({ has: field })
           .last()
           .getByRole("alert");
-        await drive(page, field, async (text) => {
+        await drive(page, field, day, async (text) => {
           if (text === null) await expect(message).toHaveCount(0);
           else await expect(message).toContainText(text);
         });
@@ -191,7 +195,7 @@ for (const locale of ["en-US", "ru-RU"]) {
       await page.getByTestId("event-copy-open").click();
       const start = page.getByTestId("event-copy-starts-at");
       const error = page.getByTestId("event-copy-starts-at-error");
-      await drive(page, start, async (text) => {
+      await drive(page, start, 2, async (text) => {
         if (text === null) await expect(error).toHaveCount(0);
         else await expect(error).toContainText(text);
       });

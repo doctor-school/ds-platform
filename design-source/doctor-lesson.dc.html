@@ -69,9 +69,9 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <!-- ═══ 2. Шаги урока · тот же отрезок пути курса: узел — один шаг ═══ -->
 <section data-screen-label="d-lesson · шаги урока" style="padding: var(--space-8) var(--space-gutter) 0">
 <div style="max-width: 56rem; margin: 0 auto">
-<ol aria-label="Шаги урока" data-step-strip style="{{ stripStyle }}">
+<ol aria-label="Шаги урока" style="{{ stripStyle }}">
 <sc-for list="{{ steps }}" as="st" hint-placeholder-count="5">
-<li data-step-cell style="{{ st.cellStyle }}">
+<li style="{{ st.cellStyle }}">
 <div style="align-self: stretch; display: flex; align-items: center">
 <span aria-hidden="true" style="{{ st.lineL }}"></span>
 <button type="button" aria-label="{{ st.label }}" aria-current="{{ st.current }}" aria-disabled="{{ st.disabled }}" onClick="{{ st.pick }}" style="{{ st.boxStyle }}">
@@ -213,7 +213,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <x-import component-from-global-scope="DsDesignSystem.Alert" variant="info"><b>{{ entryScoreLine }}</b><br>Урок открыт — его шаги разбирают темы, где были ошибки.</x-import>
 </sc-if>
 <p style="margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ entryAfterLine }}</p>
-<div><x-import component-from-global-scope="DsDesignSystem.Button" on-click="{{ goNext }}">Перейти к шагу 2 — видео</x-import></div>
+<div><x-import component-from-global-scope="DsDesignSystem.Button" on-click="{{ goNext }}">Перейти к шагу 2 — {{ secondStep }}</x-import></div>
 </div>
 </sc-if>
 
@@ -497,11 +497,11 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </sc-if>
 
-<!-- шаг · тест · сдан: урок пройден -->
+<!-- шаг · тест · сдан: урок пройден, а в длинном уроке до последнего шага — только шаг -->
 <sc-if value="{{ testPass }}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-6)">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); background: var(--color-success-tint); border: var(--border-width-2) solid var(--color-success)">
-<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Урок пройден</x-import>
+<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">{{ passBadge }}</x-import>
 <span style="flex: 1 1 12rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">{{ passLine }}</span>
 </div>
 <!-- результат: ответы по вопросам (024 EARS-33/34) -->
@@ -548,6 +548,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </sc-for>
 </ol>
 </section>
+<sc-if value="{{ lessonDone }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-3)">
 <div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Как вам урок?</div>
 <div role="group" aria-label="Оценка урока" style="display: flex; gap: var(--space-2)">
@@ -556,6 +557,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </sc-for>
 </div>
 </div>
+</sc-if>
 <a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" style-hover="transform: translate(2px,2px); box-shadow: var(--shadow-btn-hover)" href="doctor-course.dc.html">Дальше по пути — урок 2</a>
 </div>
 </sc-if>
@@ -738,6 +740,7 @@ class Component extends DCLogic {
       quiz('Технологии и классификация PRP'), both('Когда использовать PRP'), both('Доказательная и правовая база'), both('Красные флаги несращения')
     );
     const BODY = LONG ? LONG_STEPS : BASE_STEPS;
+    const secondFrom = LONG ? 'серии' : 'микролекции';
     const STEPS = hasEntry ? [ENTRY].concat(BODY) : BODY;
     const last = STEPS.length - 1;
     const propIdx = hasEntry ? (ENTRY_MODE === 'шаг закрыт' ? 1 : 0) : LONG ? ({ 'начало': 0, 'конец': last }[p['место в уроке']] ?? 10) : Math.max(0, STEPS.findIndex(x => x.key === (p.step || 'видео')));
@@ -765,7 +768,7 @@ class Component extends DCLogic {
     const noLine = 'flex:1 1 0;min-width:0';
 
     // полоса шагов: пока шаги помещаются в ряд, они делят его поровну; дальше полоса переносится на следующий ряд (владелец, 2026-12-31, #5276)
-    const stripStyle = 'margin:0;padding:0;list-style:none;display:grid;align-items:start;grid-template-columns:repeat(auto-fit, minmax(' + (m ? '3.125rem' : '5.5rem') + ', 1fr));gap:' + (m ? 'var(--space-3)' : 'var(--space-5)') + ' 0';
+    const stripStyle = 'margin:0;padding:0;list-style:none;display:grid;align-items:start;grid-template-columns:repeat(auto-fit, minmax(' + (m ? '3rem' : '5.5rem') + ', 1fr));gap:' + (m ? 'var(--space-3)' : 'var(--space-5)') + ' 0';
     const cellStyle = 'min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--space-2)';
 
     const steps = STEPS.map((x, i) => {
@@ -990,10 +993,11 @@ class Component extends DCLogic {
       entryCounts, entryNotCounts: !entryCounts,
       entryResult, entryBlind: entryResult && !entryCounts, entryPassed: entryResult && entryCounts && entryPassed, entryFailed: entryResult && entryCounts && !entryPassed,
       entryScoreLine: entryCounts ? 'Входной тест: ' + pct + ' % при пороге 70 %.' : 'Входной тест: ' + pct + ' %.',
+      secondStep: LONG ? 'серия' : 'микролекция',
       entryAfterLine: !entryCounts
-        ? 'Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.'
+        ? 'Урок открыт — дальше по шагам, начиная с ' + secondFrom + '. Результат входного теста не влияет на зачёт урока.'
         : entryPassed
-        ? (entryCounts ? 'Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с видео.' : 'Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.')
+        ? (entryCounts ? 'Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с ' + secondFrom + '.' : 'Урок открыт — дальше по шагам, начиная с ' + secondFrom + '. Результат входного теста не влияет на зачёт урока.')
         : (entryCounts ? 'Входной тест входит в зачёт урока: пересдайте его после шагов. Осталось попыток: 2. Следующая попытка — через 30 минут.' : 'Результат входного теста не влияет на зачёт урока.'),
       toScoreLine: 'Досрочная сдача: ' + pct + ' % при пороге 80 %.',
       xResults: (entryResult && entryCounts) || toPass || toFail,
@@ -1003,7 +1007,7 @@ class Component extends DCLogic {
       stageBodyStyle: 'display:flex;flex-direction:column;gap:var(--space-4);padding:' + pad,
       stageFootStyle: 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) var(--space-4);padding:var(--space-4) ' + pad + ';background:var(--color-section);border-top:' + bw + ' solid var(--color-border)',
       isVideo: plainBody && (sv0.ico === 'video' || sv0.ico === 'series'), isMicro: plainBody && sv0.ico === 'micro', isCase: plainBody && sv0.ico === 'case', isPdf: plainBody && sv0.ico === 'pdf',
-      testAsk: (isTest && testView === 'ask') || entryAskV || toAsk, testWrong: isTest && testView === 'wrong', testFail: isTest && testView === 'fail', testPass: isTest && testView === 'pass',
+      testAsk: (isTest && testView === 'ask') || entryAskV || toAsk, testWrong: isTest && testView === 'wrong', testFail: isTest && testView === 'fail', testPass: isTest && testView === 'pass', lessonDone, passBadge: lessonDone ? 'Урок пройден' : 'Шаг пройден',
       cardKicker: 'Карточка ' + card + ' из ' + CARDS.length, cardTitle: CARDS[card - 1],
       cardPrev: () => this.setState({ card: Math.max(1, card - 1) }),
       cardNext: () => this.setState({ card: Math.min(CARDS.length, card + 1) }),

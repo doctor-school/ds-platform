@@ -38,16 +38,16 @@ name: Stage main
 # while it serves everybody else. A `converge` whose ssh made no connection, or a part that
 # got no reply from the edge before its first test, did nothing on the box: it ends green
 # with the output `unreachable`, and its `<job>-again` does the same work on another
-# machine, once. In a healthy run the `-again` jobs are skipped and take no machine. The
-# first job must not be red: the release gate reads every check-run of the commit
-# (tools/deploy/ci-gate.mjs). A second machine without an answer is red.
+# machine, once. The first job must not be red: the release gate reads every check-run of
+# the commit (tools/deploy/ci-gate.mjs). A second machine without an answer is red.
 # A first job in the region us-west-2 hands its work over in the same way at once, without
 # asking the box (#5291); the step «The region of this machine» says why. The `-again` job
-# works in every region.
+# works in every region. An `-again` job runs only for a first job that handed its work over,
+# for either reason; otherwise it is skipped and takes no machine.
 #
-# Commit status `stage-suite` on the SHA: pending when the converge starts, then ONE
-# success / failure with counts only, written by `verdict`: success only if every part ran
-# and passed. It is the check the release gate requires; the end
+# Commit status `stage-suite` on the SHA: pending when the converge starts (after a hand-over
+# by region `converge-again` writes it, the first job writes none), then ONE success /
+# failure with counts only, written by `verdict`: success only if every part ran and passed. It is the check the release gate requires; the end
 # of the whole Main candidate run wakes the continuous-deployment trigger (auto-deploy.yml).
 #
 # PR slots (#4202): a `workflow_dispatch` (`pnpm e2e:stage pr-<N>` sends it with

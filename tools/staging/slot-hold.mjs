@@ -158,8 +158,9 @@ const STAGE_PART = "stage / ";
  * When the live stage part of a Main candidate run started (ms), or `null` when the part
  * has not begun or is over. Between the converge and the suite no job of it runs and the
  * slot is still held, so it ends with the LAST part of its suite, or with a converge that
- * did not succeed. A first job that ended green may have found no path to the box: then
- * its `-again` job does the work (#5284), and GitHub lists that one as skipped otherwise.
+ * did not succeed. A first job that ended green may have handed its work over, for want of
+ * a path to the box (#5284) or by its region (#5291): then its `-again` job does it,
+ * and GitHub lists that one as skipped otherwise.
  * The start is its newest job's: a re-run lists the converge of an earlier
  * attempt, and the run itself may have waited for hours. An unreadable one falls back to
  * the run's creation.

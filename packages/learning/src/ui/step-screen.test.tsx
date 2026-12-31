@@ -813,8 +813,11 @@ describe("024 EARS-15…18 — the step screen", () => {
       expect(lines).toHaveLength(40);
       expect(lines).toEqual(["none", ...Array(18).fill("reached"), ...Array(20).fill("ahead"), "none"]);
       // The narrowest cell is 5.5rem, «Микрообучение» is wider: it breaks instead of lying over the next caption.
-      for (const c of strip.querySelectorAll("[data-step-caption]"))
-        expect(c).toHaveClass("max-w-full", "wrap-anywhere", "hyphens-auto");
+      for (const c of strip.querySelectorAll("[data-step-caption]")) {
+        expect(c).toHaveClass("max-w-full", "wrap-anywhere");
+        // Firefox splits a word that fits whole on the next line: «Материал для скачива-/ния».
+        expect(c).not.toHaveClass("hyphens-auto");
+      }
       // The phone cell is 4px wider than the box: a line with a least width would push the box aside.
       for (const c of connectors().flat()) expect(c).toHaveClass("min-w-0");
     });

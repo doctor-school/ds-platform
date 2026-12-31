@@ -515,7 +515,23 @@ describe("5178: one verdict over all parts", () => {
         ...third("STAFF", { UNREACHABLE_STAFF_THIRD: "true" }), ...third("DOORS", old), ...third("CONTENT", { UNREACHABLE_CONTENT_THIRD: "true" }),
       });
       assert.equal(description, "suite not run: stage unreachable from the third machine (staff, content), golden data too old (doors)");
-      assert.ok(description.length <= 140);
+    });
+
+    it("5306: no mix of ends without a report makes a longer status, on whichever machine they came", () => {
+      const ends = [
+        { UNREACHABLE: "true" }, { REFUSED: "golden data too old" }, { PART: "skipped" }, { PART: "cancelled" }, {}, { PART: "success" },
+        { REPORT: encodePartResult({ refusal: "HTTP 401" }) },
+      ];
+      const part = (name, end) => ({
+        ...Object.fromEntries(["", "_AGAIN"].flatMap((job) => [[`PART_${name}${job}`, "success"], [`UNREACHABLE_${name}${job}`, "true"]])),
+        ...Object.fromEntries(Object.entries({ PART: "failure", ...end }).map(([key, value]) => [`${key}_${name}_THIRD`, value])),
+      });
+      const longest = Math.max(
+        ...ends.flatMap((a) => ends.flatMap((b) => ends.map((c) =>
+          mergeParts({ parts: partsFromEnv({ ...part("STAFF", a), ...part("DOORS", b), ...part("CONTENT", c) }), sha: SHA }).description.length,
+        ))),
+      );
+      assert.ok(longest > 100 && longest <= 140, `${longest}`);
     });
 
     it("all jobs of every part skipped is red", () => {

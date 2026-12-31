@@ -207,14 +207,14 @@
         <sc-if value="{{ evOk }}" hint-placeholder-val="{{ true }}">
           <sc-if value="{{ hasUpcoming }}" hint-placeholder-val="{{ true }}">
             <div style="{{ subHead }}"><span style="{{ subTitle }}">Предстоящие</span><span style="{{ subRule }}"></span></div>
-            <div style="{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="registered" num="Эфир № 092" time="19:00" time-sub="28 августа · пт" href="event-page.dc.html" school="Школа ортобиологии" title="PRP при гонартрозе: отбор пациентов и протоколы" chips="{{ chipsUp1 }}" speakers="{{ spUp1 }}" hint-size="100%,220px"></dc-import></div>
+            <div style="{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="registered" num="Эфир № 092" time="19:00" time-sub="28 августа 2026 · пт" href="event-page.dc.html" school="Школа ортобиологии" title="PRP при гонартрозе: отбор пациентов и протоколы" chips="{{ chipsUp1 }}" speakers="{{ spUp1 }}" hint-size="100%,220px"></dc-import></div>
             <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px {{ padXm }} 0;font-size:12.5px;font-weight:700">
               <span style="color:{{ inkFaint }}">Вход в комнату — за 15 минут до начала</span>
               <a href="#events" style="color:{{ accent }};text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px">Добавить в календарь</a>
               <button style="font:inherit;font-size:12.5px;font-weight:700;color:{{ inkMuted }};background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px" style-hover="color:{{ danger }}">Отменить запись</button>
             </div>
 
-            <div style="margin-top:24px;{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="registered" format="офлайн" city="Казань" num="Doctor Club" time="18:30" time-sub="12 сентября · сб" href="event-page.dc.html" school="Doctor Club" title="Doctor Club Казань: ортобиология вживую" chips="{{ chipsUp2 }}" speakers="{{ spUp2 }}" hint-size="100%,220px"></dc-import></div>
+            <div style="margin-top:24px;{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="registered" format="офлайн" city="Казань" num="Doctor Club" time="18:30" time-sub="12 сентября 2026 · сб" href="event-page.dc.html" school="Doctor Club" title="Doctor Club Казань: ортобиология вживую" chips="{{ chipsUp2 }}" speakers="{{ spUp2 }}" hint-size="100%,220px"></dc-import></div>
 
             <!-- юнит «билет / QR» — анатомия в d-event (04), здесь как есть -->
             <div data-screen-label="d-lk · билет / QR" style="margin-top:14px;max-width:520px;border:2px solid {{ border }};background:#fff;box-shadow:{{ cardShadow }}">
@@ -230,7 +230,7 @@
                 </div>
                 <div style="flex:1;min-width:160px">
                   <div style="font-size:14.5px;font-weight:800;letter-spacing:-.01em;color:oklch(.21 .02 250)">Doctor Club Казань</div>
-                  <div style="font-size:12.5px;line-height:1.6;color:oklch(.45 .014 250);margin-top:6px">12 сентября, 18:30 · Казань, ул. Бутлерова, 49 · очно</div>
+                  <div style="font-size:12.5px;line-height:1.6;color:oklch(.45 .014 250);margin-top:6px">12 сентября 2026, 18:30 · Казань, ул. Бутлерова, 49 · очно</div>
                   <div style="font-size:12.5px;font-weight:700;color:oklch(.21 .02 250);margin-top:10px">Иванов Алексей Игоревич</div>
                   <div style="font-size:11.5px;font-weight:700;color:oklch(.556 .012 250);font-variant-numeric:tabular-nums">Билет DS-022-0311</div>
                 </div>
@@ -244,12 +244,12 @@
           </sc-if>
 
           <div style="{{ subHeadNext }}"><span style="{{ subTitle }}">Прошедшие</span><span style="{{ subRule }}"></span></div>
-          <div style="{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="past" num="Эфир № 087" time="82 мин" time-sub="14 августа · запись" href="event-page.dc.html" school="Школа ортобиологии" title="Костный мозг: аспират и его применение" chips="{{ chipsPast }}" speakers="{{ spPast }}" hint-size="100%,200px"></dc-import></div>
+          <div style="{{ cardBleed }}"><dc-import name="unit-event-card" dark="{{ darkFlag }}" variant="past" num="Эфир № 087" time="82 мин" time-sub="14 августа 2026 · запись" href="event-page.dc.html" school="Школа ортобиологии" title="Костный мозг: аспират и его применение" chips="{{ chipsPast }}" speakers="{{ spPast }}" hint-size="100%,200px"></dc-import></div>
 
           <!-- Чекин НМО (REQ-139) и оценка (REQ-118) -->
           <div style="margin-top:12px;display:flex;flex-direction:column;gap:10px">
             <sc-if value="{{ checkinOn }}" hint-placeholder-val="{{ true }}">
-              <div style="border:2px solid {{ success }};background:{{ successTint }};padding:12px 16px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13px;color:{{ success }};flex:none">✓</span><span style="font-size:12.5px;font-weight:800;color:{{ ink }}">Присутствие отмечено — учтено для НМО</span><span style="font-size:11.5px;font-weight:700;color:{{ inkFaint }}">14 августа, 19:04</span></div>
+              <div style="border:2px solid {{ success }};background:{{ successTint }};padding:12px 16px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13px;color:{{ success }};flex:none">✓</span><span style="font-size:12.5px;font-weight:800;color:{{ ink }}">Присутствие отмечено — учтено для НМО</span><span style="font-size:11.5px;font-weight:700;color:{{ inkFaint }}">14 августа 2026, 19:04</span></div>
             </sc-if>
             <sc-if value="{{ checkinOff }}" hint-placeholder-val="{{ false }}">
               <div style="border:2px solid {{ warn }};background:{{ warnTint }};padding:12px 16px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span style="font-size:13px;color:{{ warn }};flex:none">⚠</span><span style="font-size:12.5px;font-weight:800;color:{{ ink }}">Нет отметки присутствия — для НМО не засчитано</span><span style="font-size:11.5px;font-weight:600;color:{{ inkMuted }}">запись и материалы доступны</span></div>
@@ -463,7 +463,7 @@ class Component extends DCLogic {
       { val: '+30 Pul', reason: 'профиль заполнен на 60 %', date: '18 авг' },
       { val: '+50 Pul', reason: 'модули курса «Ортобиология»', date: '20 авг' },
       { val: '+3 Bre', reason: 'верный ответ в тесте эпизода', date: '20 авг' },
-      { val: '−50 Pul', reason: 'запись на вебинар 28 августа', date: '21 авг' },
+      { val: '−50 Pul', reason: 'запись на вебинар 28 августа 2026', date: '21 авг' },
       { val: '+1 Con', reason: 'завершён эпизод 1', date: '21 авг' }
     ].map(h => ({ ...h, valStyle: 'flex:none;width:64px;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;color:' + (h.val[0] === '−' ? ink : green) }));
     const histOpen = this.state.histOpen;
@@ -503,7 +503,7 @@ class Component extends DCLogic {
     const ticketBadgeStyle = tKey === 'действителен' ? badgeGreen : (tKey === 'использован' ? badgeGrey : badgeRed);
     const ticketBodyStyle = tKey === 'действителен' ? '' : 'opacity:.55';
     const ticketFoot = tKey === 'действителен' ? 'Покажите QR на входе — отметка засчитывается в НМО'
-      : (tKey === 'использован' ? 'Отметка на входе получена 12 сентября, 18:12 — засчитана в НМО' : 'Билет отменён — запись снята, Pul возвращены на счёт');
+      : (tKey === 'использован' ? 'Отметка на входе получена 12 сентября 2026, 18:12 — засчитана в НМО' : 'Билет отменён — запись снята, Pul возвращены на счёт');
 
     // чекин и оценка
     const checkinOn = p.checkin ?? true;

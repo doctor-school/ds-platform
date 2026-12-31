@@ -23,18 +23,20 @@
   // Событие на несколько дней (#4986): последний день, диапазон дат и дней недели, номер дня.
   function tillOf(e, z) { return e.till ? at(parseMsk(e.till), z) : null; }
   function spanOf(p, q) { return q ? dayNo(q.y, q.m, q.d) - dayNo(p.y, p.m, p.d) + 1 : 1; }
+  // 004 EARS-12 (решение владельца 2026-12-31): каждая дата события — с годом, текущий год тоже.
+  // Дата одного дня не рвётся по строкам; диапазон (004 EARS-22) переносится у тире.
   function dateRange(p, q) {
-    if (spanOf(p, q) === 1) return p.d + ' ' + MG[p.m] + (p.y !== 2026 ? ' ' + p.y : '');
-    if (p.y !== q.y) return p.d + ' ' + MG[p.m] + ' ' + p.y + ' – ' + q.d + '\u00a0' + MG[q.m] + ' ' + q.y;
-    var y = p.y !== 2026 ? ' ' + p.y : '';
-    return p.m === q.m ? p.d + '–' + q.d + ' ' + MG[p.m] + y : p.d + ' ' + MG[p.m] + ' – ' + q.d + '\u00a0' + MG[q.m] + y;
+    var N = '\u00a0', end = function (x) { return x.d + N + MG[x.m] + N + x.y; };
+    if (spanOf(p, q) === 1) return end(p);
+    if (p.y !== q.y) return end(p) + ' – ' + end(q);
+    return p.m === q.m ? p.d + '–' + end(q) : p.d + N + MG[p.m] + ' – ' + end(q);
   }
   // Идущее многодневное событие стоит в ленте под «Сегодня», а не под прошедшим первым днём.
   function feedDay(x) { return spanOf(x.p, x.q) > 1 && dayNo(x.p.y, x.p.m, x.p.d) < TODAY_NO ? { y: TODAY.y, m: TODAY.m, d: TODAY.d, dow: new Date(Date.UTC(TODAY.y, TODAY.m, TODAY.d)).getUTCDay() } : x.p; }
   function dowRange(p, q) { return DS[p.dow] + (spanOf(p, q) > 1 ? '–' + DS[q.dow] : ''); }
   function dayLabel(p) {
     var i = dayNo(p.y, p.m, p.d) - TODAY_NO;
-    var base = p.d + ' ' + MG[p.m] + (p.y !== 2026 ? ' ' + p.y : '') + ', ' + DF[p.dow];
+    var base = p.d + ' ' + MG[p.m] + ' ' + p.y + ', ' + DF[p.dow];
     return i === 0 ? 'Сегодня · ' + base : i === 1 ? 'Завтра · ' + base : base;
   }
 
@@ -286,7 +288,7 @@
   function card(e, o) {
     var utc = parseMsk(e.msk), z = e.format === 'офлайн' ? venueZone(e) : o.tz, p = at(utc, z), q = tillOf(e, z);
     var c = { variant: e.past ? 'past' : 'upcoming', href: e.past ? 'event-page.dc.html' : 'event-page.dc.html', time: p.time, tzLabel: zl(z),
-      dateLabel: dateRange(p, q) + ' · ' + dowRange(p, q), school: e.project, title: e.title, speakers: e.speakers || [], kindLabel: e.kind, formatLabel: e.format };
+      dateLabel: dateRange(p, q) + (spanOf(p, q) > 1 ? '\u00a0· ' : '\u00a0·\u00a0') + dowRange(p, q), school: e.project, title: e.title, speakers: e.speakers || [], kindLabel: e.kind, formatLabel: e.format };
     if (e.nmo) c.nmoLabel = 'НМО · ' + e.nmo;
     if (e.pul) { c.pulCost = e.pul; c.pulCostLabel = e.pul + ' Pul'; }
     if (e.city) c.city = e.city;
@@ -375,7 +377,7 @@
   };
   K.agenda = function (ym, d, xs, o) {
     var bd = byDay(xs, ym.y, ym.m), dow = new Date(Date.UTC(ym.y, ym.m, d)).getUTCDay();
-    return { title: d + ' ' + MG[ym.m] + ', ' + DF[dow] + (isToday(ym.y, ym.m, d, true) ? ' · сегодня' : ''), emptyText: 'В этот день событий нет',
+    return { title: d + ' ' + MG[ym.m] + ' ' + ym.y + ', ' + DF[dow] + (isToday(ym.y, ym.m, d, true) ? ' · сегодня' : ''), emptyText: 'В этот день событий нет',
       rows: (bd[d] || []).map(function (x) { return { href: x.c.href, time: whenOf(x), school: withMark(x.c.school, o && o.city === false ? null : 0, x), title: x.cx ? K.cancelLabel + ' · ' + x.c.title : x.c.title, live: onAir(x.e), liveLabel: 'В эфире' }; }) };
   };
   // ---------- state ----------

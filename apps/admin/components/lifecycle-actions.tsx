@@ -286,9 +286,7 @@ type ExpertsCheck = number | "failed";
  * The confirm button stands where the pressed action button stood, so the
  * second click of a double-click on the action would land on it: a click whose
  * `detail` counts more than one is the tail of a multi-click and never
- * confirms (keyboard activation reports `detail` 0 and passes). A key still held
- * down from the action button repeats on the focused confirm, so a repeat is
- * dropped as well.
+ * confirms (keyboard activation reports `detail` 0 and passes).
  */
 function TransitionConfirm({
   origin,
@@ -442,9 +440,6 @@ function TransitionConfirm({
             expertsCheck !== 0 ? `${fieldId}-experts` : undefined
           }
           data-testid="transition-confirm-submit"
-          onKeyDown={(event) => {
-            if (event.repeat) event.preventDefault();
-          }}
           onClick={(event: MouseEvent<HTMLButtonElement>) => {
             if (event.detail > 1) return;
             if (!c.cancellation) return onConfirm();

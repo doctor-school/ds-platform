@@ -99,9 +99,7 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
 
   it("006 EARS-4: a heartbeat goes to POST /v1/events/:slug/heartbeat", async () => {
     const fetchImpl = fetchDouble(200, { presenceCount: 4 });
-    await expect(api(fetchImpl).sendHeartbeat()).resolves.toEqual({
-      presenceCount: 4,
-    });
+    await expect(api(fetchImpl).sendHeartbeat()).resolves.toEqual({ presenceCount: 4 });
     const [url, init] = callAt(fetchImpl, 0);
     expect(url).toBe("/v1/events/seed-005-live/heartbeat");
     expect(init.method).toBe("POST");
@@ -152,17 +150,13 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
 
   it("006: a non-2xx surfaces the typed error, never a resolved promise", async () => {
     const room = api(fetchDouble(500));
-    await expect(room.postChatMessage("x")).rejects.toBeInstanceOf(
-      RoomApiError,
-    );
+    await expect(room.postChatMessage("x")).rejects.toBeInstanceOf(RoomApiError);
     await expect(room.sendHeartbeat()).rejects.toBeInstanceOf(RoomApiError);
     // The gate-refusal / transient split for the token refresh is the centrifuge
     // `getToken` contract, pinned in room-chat-token.test.ts; here we only pin that
     // a non-2xx never resolves.
     await expect(api(fetchDouble(403)).refreshChatToken()).rejects.toThrow();
-    await expect(
-      api(fetchDouble(400)).setDisplayName("x"),
-    ).rejects.toMatchObject({
+    await expect(api(fetchDouble(400)).setDisplayName("x")).rejects.toMatchObject({
       status: 400,
     });
   });
@@ -173,10 +167,7 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
   // carry that `state` onto the typed error; a status alone cannot distinguish an
   // ended room from any other conflict.
   it("006 EARS-7: a 409 refusal carries the lifecycle state onto RoomApiError", async () => {
-    const fetchImpl = fetchDouble(409, {
-      message: "event is not live",
-      state: "ended",
-    });
+    const fetchImpl = fetchDouble(409, { message: "event is not live", state: "ended" });
     await expect(api(fetchImpl).sendHeartbeat()).rejects.toMatchObject({
       status: 409,
       state: "ended",
@@ -184,15 +175,11 @@ describe("006 createBrowserRoomApi — the room's browser transport", () => {
   });
 
   it("006 EARS-7: a refusal with no readable state leaves it undefined, never guessed", async () => {
-    await expect(
-      api(fetchDouble(409, {})).sendHeartbeat(),
-    ).rejects.toMatchObject({
+    await expect(api(fetchDouble(409, {})).sendHeartbeat()).rejects.toMatchObject({
       status: 409,
       state: undefined,
     });
-    await expect(
-      api(fetchDouble(403, null)).sendHeartbeat(),
-    ).rejects.toMatchObject({
+    await expect(api(fetchDouble(403, null)).sendHeartbeat()).rejects.toMatchObject({
       status: 403,
       state: undefined,
     });
@@ -273,54 +260,37 @@ describe("052 createBrowserRoomApi — the poll", () => {
       ).castPollVote(VOTE),
     ).resolves.toEqual({ kind: "already-voted", ...stored });
     await expect(
-      api(fetchDouble(409, { code: "poll-closed", message: "x" })).castPollVote(
-        VOTE,
-      ),
+      api(
+        fetchDouble(409, { code: "poll-closed", message: "x" }),
+      ).castPollVote(VOTE),
     ).resolves.toEqual({ kind: "poll-closed" });
   });
 
   it.each<[string, number, unknown]>([
     ["a 500", 500, {}],
     ["a 503 that is not JSON", 503, new SyntaxError("not json")],
-    [
-      "a request in progress",
-      409,
-      { code: "IDEMPOTENCY_REQUEST_IN_PROGRESS", message: "x" },
-    ],
+    ["a request in progress", 409, { code: "IDEMPOTENCY_REQUEST_IN_PROGRESS", message: "x" }],
     ["a refusal of the gate", 401, { message: "x" }],
     ["a lost registration", 403, { message: "x" }],
     ["too many requests", 429, { message: "x" }],
     ["an invalid choice", 400, { code: "invalid-choice", message: "x" }],
     ["a 200 with another body", 200, {}],
-    [
-      "an already-voted without the vote",
-      409,
-      { code: "already-voted", message: "x" },
-    ],
-    [
-      "a poll-closed from a failing server",
-      502,
-      { code: "poll-closed", message: "x" },
-    ],
-  ])(
-    "052 EARS-6: %s does not confirm the vote and does not refuse it",
-    async (_name, status, body) => {
-      const fetchImpl = vi.fn().mockResolvedValue({
-        ok: status < 300,
-        status,
-        json: () =>
-          body instanceof Error ? Promise.reject(body) : Promise.resolve(body),
-      });
-      await expect(api(fetchImpl).castPollVote(VOTE)).resolves.toEqual({
-        kind: "unconfirmed",
-      });
-    },
-  );
+    ["an already-voted without the vote", 409, { code: "already-voted", message: "x" }],
+    ["a poll-closed from a failing server", 502, { code: "poll-closed", message: "x" }],
+  ])("052 EARS-6: %s does not confirm the vote and does not refuse it", async (_name, status, body) => {
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: status < 300,
+      status,
+      json: () =>
+        body instanceof Error ? Promise.reject(body) : Promise.resolve(body),
+    });
+    await expect(api(fetchImpl).castPollVote(VOTE)).resolves.toEqual({
+      kind: "unconfirmed",
+    });
+  });
 
   it("052 EARS-6: a vote without an answer is not confirmed", async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockRejectedValue(new TypeError("Failed to fetch"));
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(api(fetchImpl).castPollVote(VOTE)).resolves.toEqual({
       kind: "unconfirmed",
     });

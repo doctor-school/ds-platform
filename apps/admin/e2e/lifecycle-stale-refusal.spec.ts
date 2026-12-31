@@ -200,33 +200,6 @@ test.describe("#1593 — a stale lifecycle command in the live admin", () => {
     await shot(page, "interaction-3-retry-succeeded-desktop-light");
   });
 
-  test("007 EARS-16: an Enter held down on an action opens its confirmation and does not confirm it", async ({
-    page,
-  }) => {
-    await signInAsAdmin(page);
-    const eventId = await createEvent(page, `Удержанный Enter ${Date.now()}`);
-    await page.goto(`/events/${eventId}`);
-    await runLifecycleAction(page, "action-publish");
-    const commands: string[] = [];
-    page.on("request", (request) => {
-      if (request.method() === "POST" && request.url().includes(eventId))
-        commands.push(request.url());
-    });
-    await page.getByTestId("action-open").focus();
-    await page.keyboard.down("Enter");
-    await expect(page.getByTestId("transition-confirm-submit")).toBeFocused();
-    await page.keyboard.down("Enter");
-    await page.keyboard.down("Enter");
-    await page.keyboard.up("Enter");
-    await expect(page.getByTestId("transition-confirm")).toBeVisible();
-    expect(commands).toEqual([]);
-
-    // A press of its own confirms.
-    await page.keyboard.press("Enter");
-    await expect(page.getByTestId("state-live")).toBeVisible();
-    expect(commands).toHaveLength(1);
-  });
-
   test("007 EARS-16: a confirmed transition the server refuses ends the inline confirmation, and the domain refusal on a stale screen also re-reads the event, so the page stops lying about the state (owner Stage-B finding)", async ({
     page,
     context,

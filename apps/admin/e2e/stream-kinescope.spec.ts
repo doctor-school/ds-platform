@@ -123,6 +123,15 @@ test.describe("007 EARS-32 — a stream change on a live event", () => {
     await expect(confirm).toHaveCount(0);
     expect(saves).toEqual([FIRST, SECOND, FIRST]);
     expect(await storedRef(page, id)).toBe(FIRST);
+
+    // A press of Enter of its own confirms.
+    await page.getByTestId("embed-ref").fill(SECOND);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("stream-confirm-submit")).toBeFocused();
+    expect(saves).toHaveLength(3);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("stream-ok")).toBeVisible();
+    expect(saves).toEqual([FIRST, SECOND, FIRST, SECOND]);
     await expect(page.getByTestId("state-live")).toBeVisible();
   });
 

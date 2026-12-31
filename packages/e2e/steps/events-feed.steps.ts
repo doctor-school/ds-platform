@@ -26,7 +26,12 @@ import {
   signInAsAdmin,
 } from "../admin/index.js";
 import { baseUrlFor, hostById, type HostConfig } from "../hosts.js";
-import { type PillEntry, shownDayOf, shownZoneOf } from "../lib/month-pills.js";
+import { type PillEntry, shownDayOf } from "../lib/month-pills.js";
+import {
+  orderedForViewer,
+  shownTimeOf,
+  viewerZoneOf,
+} from "../lib/shown-order.js";
 import { chooseGuestSpecialty } from "../lib/specialty-choice.js";
 import {
   After,
@@ -1199,14 +1204,15 @@ Then(
         target
           .locator('section[id^="day-"]')
           .evaluateAll((nodes) => nodes.map((node) => node.id));
-      expect(await groupsOf(fresh)).toEqual(await groupsOf(page));
+      // A fresh page orders its cards for the browser's zone after hydration.
+      await expect.poll(() => groupsOf(fresh)).toEqual(await groupsOf(page));
       const cardsOf = (target: Page) =>
         feedCards(target)
           .locator("h3 a")
           .evaluateAll((nodes) =>
             nodes.map((node) => node.getAttribute("href")),
           );
-      expect(await cardsOf(fresh)).toEqual(await cardsOf(page));
+      await expect.poll(() => cardsOf(fresh)).toEqual(await cardsOf(page));
       const tenseOf = (target: Page) =>
         target
           .getByTestId("events-tense-tabs")
@@ -3136,43 +3142,6 @@ type DeliveredEvent = PublicDoctorCard & {
   format: string;
   venueTimeZone: string | null;
 };
-/** The wall clock a delivered card shows to a viewer, or in its city in person (004 EARS-12). */
-function deliveredTime(item: DeliveredEvent, viewerZone?: string): string {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: shownZoneOf(
-      {
-        participationFormat: item.format,
-        venueTimeZone: item.venueTimeZone,
-      },
-      viewerZone,
-    ),
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(item.startsAt));
-}
-const viewerZoneOf = (page: Page): Promise<string> =>
-  page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-/**
- * The order of the cards on the page. The read orders them as Moscow sees them;
- * the page orders them again by what its viewer sees (004 EARS-12 «Order inside
- * a day»): the shown day, live events first, the shown time, the instant, the
- * id. «Прошедшие» is the exact reverse.
- */
-function orderedForViewer(
-  items: readonly DeliveredEvent[],
-  viewerZone: string,
-  past: boolean,
-): DeliveredEvent[] {
-  const ordered = items
-    .map((item) => {
-      const [day, time] = deliveredTime(item, viewerZone).split(" ");
-      const live = item.state === "live" ? 0 : 1;
-      return { item, key: [day, live, time, item.startsAt, item.id].join(" ") };
-    })
-    .sort((a, b) => (a.key < b.key ? -1 : 1))
-    .map(({ item }) => item);
-  return past ? ordered.reverse() : ordered;
-}
 type DeliveredFeed = {
   today: string;
   from: string;
@@ -3305,16 +3274,14 @@ Then("the past events are grouped by month, newest first", async ({ page }) => {
   expect(ids).toEqual(
     [
       ...new Set(
-        items.map(
-          (item) => `day-${deliveredTime(item, viewerZone).slice(0, 7)}`,
-        ),
+        items.map((item) => `day-${shownTimeOf(item, viewerZone).slice(0, 7)}`),
       ),
     ]
       .sort()
       .reverse(),
   );
   // Newest first by the time each card shows (004 EARS-12).
-  const shown = items.map((item) => deliveredTime(item));
+  const shown = items.map((item) => shownTimeOf(item));
   expect(shown).toEqual([...shown].sort().reverse());
 });
 // An explicit range bypasses both count-based boundaries under test (019 LD-2).

@@ -19,6 +19,9 @@ import { DISCOVERY_HEADING, mainWebinarHrefs } from "../support/shell";
 
 test.describe("008 EARS-8 /webinars renders identically for guest and doctor (e2e)", () => {
   test.skip(!LIVE_STAND, "requires a live portal + real Zitadel + Mailpit");
+  // The server renders the list in the order Moscow sees; another zone reorders it
+  // after hydration (004 EARS-12), and a read in between would compare two orders.
+  test.use({ timezoneId: "Europe/Moscow" });
 
   test("008 EARS-8: the discovery listing content is identical for guest and doctor — only the header affordance differs", async ({
     page,

@@ -20,7 +20,8 @@ import type { EventFormFields } from "@/lib/form-schemas";
  * the start is left with a valid pair, the end follows again.
  *
  * An end typed before the zone is known has hours and no length yet: both typed
- * times stay, and the length is taken once the zone is chosen.
+ * times stay, through a change of the format too, and the length is taken once the
+ * zone is chosen.
  */
 export function useEventLength(
   form: UseFormReturn<EventFormFields>,
@@ -34,6 +35,7 @@ export function useEventLength(
   const follows = useRef(true);
   const endAwaitsZone = useRef(false);
   const zone = typingZone(typed);
+  const inPerson = typed.participationFormat === "offline";
   const minutes = Number(form.watch("durationMin"));
 
   /** Take the length the pair gives now; the end follows only a valid one. */
@@ -54,7 +56,7 @@ export function useEventLength(
   }, [loaded]);
 
   useEffect(() => {
-    if (zoneKnown && endAwaitsZone.current) {
+    if (inPerson && zoneKnown && endAwaitsZone.current) {
       endAwaitsZone.current = false;
       measure(typed);
       void form.trigger("endsAt");
@@ -73,7 +75,7 @@ export function useEventLength(
       }
     }
     if (form.getFieldState("endsAt").error) void form.trigger("endsAt");
-  }, [typed.startsAt, zone, minutes, zoneKnown]);
+  }, [typed.startsAt, zone, minutes, zoneKnown, inPerson]);
 
   return {
     /** The operator typed the end. */
@@ -87,6 +89,7 @@ export function useEventLength(
     },
     /** The operator typed the minutes: they are the length again. */
     minutesTyped: () => {
+      endAwaitsZone.current = false;
       follows.current = true;
     },
   };

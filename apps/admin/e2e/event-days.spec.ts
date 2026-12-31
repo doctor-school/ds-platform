@@ -228,6 +228,23 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
     await end(page).fill("2031-03-30T03:30");
     await expect(alerts(page)).toHaveCount(0);
 
+    // Another format in between does not end the wait; typed minutes do.
+    for (const [other, typed, expected] of [
+      ["online", null, "2031-03-30T18:00"],
+      ["hybrid", null, "2031-03-30T18:00"],
+      ["online", "120", "2031-03-29T12:00"],
+    ] as const) {
+      await openCreate(page, `Формат туда и обратно ${Date.now()}`, "offline");
+      await start(page).fill("2031-03-29T10:00");
+      await end(page).fill("2031-03-30T18:00");
+      await format(page).selectOption(other);
+      if (typed) await minutes(page).fill(typed);
+      await format(page).selectOption("offline");
+      await typeEventCity(page, BERLIN);
+      await expect(page.getByTestId("event-days")).toBeVisible();
+      await expect(end(page)).toHaveValue(expected);
+    }
+
     // From one known zone to another the length stays, as EARS-28 says.
     await start(page).fill("2031-03-29T10:00");
     await end(page).fill("2031-03-30T18:00");

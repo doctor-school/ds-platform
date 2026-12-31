@@ -2215,7 +2215,7 @@ describe("4650: the automatic rollback after a release", () => {
         writeFileSync(out, "");
         const r = spawnSync(
           "bash",
-          ["-e", "-c", region.run.replaceAll("/home/runner", dir)],
+          ["-e", "-c", region.run.replace(/find \S+/, `find ${dir}`)],
           {
             encoding: "utf8",
             timeout: 30_000,

@@ -51,8 +51,8 @@ export const DEFAULT_PLATFORM_REPO = "doctor-school/ds-platform";
 export const AWAITING_RELEASE = "awaiting-release";
 
 /**
- * The release workflow, its bake job and the job that runs only when a
- * release failed or its bake went red (`.github/workflows/deploy-prod.yml`).
+ * The release workflow, its bake job and the job that runs only when a release
+ * failed or its health watch did not end green (`.github/workflows/deploy-prod.yml`).
  */
 export const DEPLOY_WORKFLOW = "deploy-prod.yml";
 export const BAKE_JOB = "bake";
@@ -93,8 +93,9 @@ export const SKIP_REASONS = Object.freeze([
  * run: the newest release run of its SHA, automatic or manual, by the run's
  * title (`parseDeployRunTitle`), created before the record. A red bake ends the `bake` job
  * `success` with `verdict=red` (`tools/deploy/auto-rollback.mjs` `bake`), and
- * `auto-rollback` runs exactly when the bake went red or failed or the deploy
- * failed — and may only notify, writing no newer Deployment. So:
+ * `auto-rollback` runs when the bake went red or failed, when the deploy failed, and
+ * when `bake` got no answer and the second machine (`bake-again`, #5267) did not end
+ * green — and may only notify, writing no newer Deployment. So:
  * `pending` — the run has not completed (a job waiting on `needs`, such as
  * `bake` while the record's `deploy` job runs, is not listed yet); `passed` —
  * the run completed, `bake` concluded `success` and `auto-rollback` was

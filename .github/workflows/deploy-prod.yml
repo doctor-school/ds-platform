@@ -875,8 +875,8 @@ jobs:
             --state "$TERMINAL" --why "$WHY"
 
   # #4650: the bake window of a newly recorded successful release — /v1/health polled
-  # for 10 min; three red probes in a row make it red. A re-dispatch of an already
-  # recorded success baked in its own run.
+  # for 10 min; three failed probes in a row end it, `red` or `unreachable` (the header).
+  # A re-dispatch of an already recorded success baked in its own run.
   bake:
     needs: deploy
     if: inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new'

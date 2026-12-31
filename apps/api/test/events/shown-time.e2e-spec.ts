@@ -243,7 +243,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(await get(`/v1/public/events/shown-${id}`)).toMatchObject(venue);
     });
 
-    it("019 EARS-2: the doctor card carries the city, and the city facet still selects nothing by name", async () => {
+    it("019 EARS-2: the doctor card carries the city, and a city in the query is ignored while no read offers one (050 EARS-10)", async () => {
       const id = await seed({
         startsAt: "2031-04-23T00:00:00Z",
         audience: "doctors",
@@ -252,8 +252,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       const url =
         "/v1/storefront/doctor/events?tense=upcoming&from=2031-04-23&to=2031-04-24&specialty=all";
-      const card = DoctorEventsFeedSchema.parse(await get(url))
-        .days.flatMap((day) => day.items)
+      const plain = DoctorEventsFeedSchema.parse(await get(url));
+      const card = plain.days
+        .flatMap((day) => day.items)
         .find((item) => item.id === id);
       expect(card).toMatchObject({
         city: "Владивосток",
@@ -262,8 +263,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const filtered = DoctorEventsFeedSchema.parse(
         await get(`${url}&city=${encodeURIComponent("Владивосток")}`),
       );
-      expect(filtered.days).toEqual([]);
-      expect(filtered.remaining).toBe(0);
+      expect(filtered.days).toEqual(plain.days);
+      expect(filtered.remaining).toBe(plain.remaining);
     });
   },
 );

@@ -11,7 +11,7 @@ import { ADMIN_ORIGIN, signInAsAdmin } from "./sign-in";
  * `learning_rules_editor`, signed in on the admin host.
  *
  *  - On a stage slot it is the stage agent admin the runner hands over
- *    (`STAGE_AGENT_ADMIN`, `tools/staging/idp.mjs`), enrolled in TOTP already.
+ *    (`stageStaffFor`, `tools/staging/idp.mjs`), enrolled in TOTP already.
  *    No journey needs the IdP service token there.
  *  - On a local stand, where none of the three variables is set, a new account
  *    is made and granted the roles on the stand's IdP (`IDP_SERVICE_TOKEN`).

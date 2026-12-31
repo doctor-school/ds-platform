@@ -364,10 +364,10 @@ ssh ds-stage-1 "sudo cat /var/lib/ds-platform/slot-holds/main.json"
    their only guard. So check the issuer before the start: `id.doctor.school` there would be
    production.
 
-4. **The staff account.** The agent admin of the stand, `golden.admin.agent@example.test`:
+4. **The staff account.** The agent admin of the PR slots, `golden.admin.agent.pr@example.test`:
    `LOADTEST_STAFF_EMAIL`, `LOADTEST_STAFF_PASSWORD` (`DS_STAGE_AGENT_ADMIN_PASSWORD`) and
    `LOADTEST_STAFF_TOTP_SECRET` (`DS_STAGE_AGENT_ADMIN_TOTP_SECRET`). Without the secret take
-   username, password and code from `pnpm stage:slot agent-admin-code --json` right before
+   username, password and code from `pnpm stage:slot agent-admin-code $S --json` right before
    each run and put the code into `LOADTEST_STAFF_TOTP_CODE`. A code works once; with the
    secret the script waits for the next one itself.
 5. **First run:** `LOADTEST_VUS=20 pnpm loadtest:room-polls` as a trial, then

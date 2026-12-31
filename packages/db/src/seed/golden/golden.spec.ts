@@ -717,6 +717,17 @@ describe("#2063 golden seed plan", () => {
     expect(goldenReferentialIssues(committee)).toEqual([]);
   });
 
+  it("#5118: the committee member of a PR slot is seeded under its own address", () => {
+    const user = (email?: string) =>
+      buildGoldenDataset(now, subjects, "slot-committee", email).users.find(
+        (row) => row.zitadelSub === "slot-committee",
+      );
+    const slot = user("golden.committee.agent.pr@example.test");
+    expect(slot?.email).toBe("golden.committee.agent.pr@example.test");
+    // The same row in every slot database: a slot is a clone that may hold `main`'s.
+    expect(slot?.id).toBe(user()?.id);
+  });
+
   it("writes parents before children", () => {
     const plan = buildGoldenSeedPlan(
       dataset,

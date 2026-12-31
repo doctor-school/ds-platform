@@ -10,6 +10,7 @@ export const ADMIN_ORIGIN =
 const ATTEMPTS = 4;
 const CONTROL_TIMEOUT = 8_000;
 const NAVIGATION_TIMEOUT = 20_000;
+const MFA_SCREEN_PHASE = "waiting for the MFA screen";
 /** A TOTP step; a burnt code cannot be replayed before the next one begins. */
 const STEP_MS = 30_000;
 
@@ -108,7 +109,7 @@ export async function signInAsAdmin(
           .getByTestId("login-submit")
           .click({ timeout: CONTROL_TIMEOUT });
         submittedPassword = true;
-        phase = "waiting for the MFA screen";
+        phase = MFA_SCREEN_PHASE;
         await page.waitForURL(
           ({ pathname }) =>
             pathname === "/mfa/challenge" || pathname === "/mfa/enroll",
@@ -154,8 +155,15 @@ export async function signInAsAdmin(
     } catch (error) {
       if (!(error instanceof errors.TimeoutError)) throw error;
       if (attempt === ATTEMPTS - 1) {
+        // `main` and the PR slots have different staff accounts (#5118).
+        const refused =
+          phase === MFA_SCREEN_PHASE &&
+          (await page.getByTestId("login-error").isVisible());
         throw new Error(
-          `Admin sign-in timed out while ${phase} (attempt ${ATTEMPTS})`,
+          `Admin sign-in timed out while ${phase} (attempt ${ATTEMPTS})` +
+            (refused
+              ? `: the admin refused the sign-in of ${email} — check that the password is of the same account`
+              : ""),
           { cause: error },
         );
       }

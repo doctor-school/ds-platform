@@ -90,14 +90,11 @@ import {
   terminateBackendsStatement,
 } from "./golden-db.mjs";
 import {
-  AGENT_ADMIN_SECRETS_PATH,
   GOLDEN_IDP_ACCOUNTS,
   GOLDEN_PASSWORD_STATE_PATH,
   GOLDEN_SUBJECTS_PATH,
   GOLDEN_SUBJECT_ENV_VARS,
   IDP_PAT_FILE,
-  STAGE_AGENT_ADMIN,
-  STAGE_AGENT_COMMITTEE,
   agentAdminCode,
   convergeStageStaff,
   convergeGoldenIdentities,
@@ -111,6 +108,7 @@ import {
   renderStageStaffSecrets,
   renderGoldenSubjectsEnv,
   readCurrentSubjects,
+  stageStaffFor,
   unionUris,
 } from "./idp.mjs";
 import { alignGoldenSubjects } from "./golden-subjects.mjs";
@@ -1373,6 +1371,7 @@ export function renderSlotEnv({ slot, sha, baseDomain, redisDb, goldenSubjects, 
   assertSlotName(slot);
   shortSha(sha);
   const hosts = slotHostnames(slot, baseDomain);
+  const committeeAccount = stageStaffFor(slot).committee;
   const missing = GOLDEN_SUBJECT_ENV_VARS.filter((name) => !goldenSubjects?.[name]);
   if (missing.length) {
     throw new SlotError(
@@ -1432,7 +1431,13 @@ export function renderSlotEnv({ slot, sha, baseDomain, redisDb, goldenSubjects, 
     // Tool-managed and non-secret (`idp.mjs`): the golden fixture's subject ids, which
     // `seed:golden` needs. The golden PASSWORDS are secrets and stay in stage.env.
     ...GOLDEN_SUBJECT_ENV_VARS.map((name) => `${name}=${goldenSubjects[name]}`),
-    ...(committeeSubject ? [`${STAGE_AGENT_COMMITTEE.subjectEnvVar}=${committeeSubject}`] : []),
+    // #5118: the committee member who signs in on THIS slot, for the seed's event grant.
+    ...(committeeSubject
+      ? [
+          `${committeeAccount.subjectEnvVar}=${committeeSubject}`,
+          `${committeeAccount.emailEnvVar}=${committeeAccount.username}`,
+        ]
+      : []),
     "",
   ].join("\n");
 }
@@ -2333,14 +2338,17 @@ export async function runSlotCommand({
   await effects.alignSubjects(subjects);
   // #2531: the stage-only agent admin and its TOTP factor, on every identity converge,
   // so a fresh box and a drifted one both end with an admin an agent can sign in as.
+  // #5118: of this slot's own pair only (`stageStaffFor`); the other pair stays as it is.
   const admin = await effects.idp({
     op: "agent-admin",
+    slot: options.slot,
     label: "converge the agent admin and its TOTP",
     goldenSubjects: subjects,
   });
   if (!admin?.subject) throw new SlotError("the stage agent admin did not resolve to a subject");
   const committee = await effects.idp({
     op: "agent-committee",
+    slot: options.slot,
     label: "converge the agent committee member and its TOTP",
     goldenSubjects: subjects,
     adminSubject: admin.subject,
@@ -2484,16 +2492,24 @@ export function parseArgs(argv) {
       "usage: ds-slot up|sync <slot> --ref <sha> [--retry-failed] | " +
         "up main --ref <sha> --local --images-file <path|-> | down <slot> | " +
         "reset main --yes --ref <sha> [--retry-failed] | reset-identities <slot> | status | gc | " +
-        "agent-admin-code [--json]",
+        "agent-admin-code <slot> [--json]",
     );
   }
   if (command === "agent-admin-code") {
     // #2531: the stage agent admin's current TOTP code. `--json` adds the username and
     // password for a Playwright drive; the plain form prints the code only.
-    for (const flag of rest) {
-      if (flag !== "--json") throw new SlotError(`\`agent-admin-code\` takes only \`--json\`, not ${flag}`);
+    const [slot, ...extra] = rest.filter((arg) => arg !== "--json");
+    if (!slot) {
+      // #5118: no default. The old form printed the codes of `main`, and a code taken
+      // from there can fail the suite that decides a release.
+      throw new SlotError(
+        "`agent-admin-code` requires <slot>: `pr-<N>` for a PR slot, `main` for slot main — " +
+          "they have different agent admins (tools/staging/README.md)",
+      );
     }
-    return { command, slot: undefined, sha: undefined, json: rest.includes("--json") };
+    if (extra.length) throw new SlotError(`\`agent-admin-code\` takes <slot> and \`--json\`, not ${extra[0]}`);
+    assertSlotName(slot);
+    return { command, slot, sha: undefined, json: rest.includes("--json") };
   }
   if (command === "reset") {
     // `reset` is the one destructive operator command, so both of its guards are
@@ -3529,11 +3545,12 @@ function realEffects(
       }
       if (step.op === "agent-admin" || step.op === "agent-committee") {
         const actor = step.op === "agent-admin" ? "admin" : "committee";
-        const account = actor === "admin" ? STAGE_AGENT_ADMIN : STAGE_AGENT_COMMITTEE;
+        const account = stageStaffFor(step.slot)[actor];
         const { secretsPath } = account;
         // Tool-minted credentials stay in the actor's own root-only file.
         return convergeStageStaff({
           client,
+          slot: step.slot,
           actor,
           goldenSubjects: step.goldenSubjects,
           passwordState,
@@ -3638,32 +3655,29 @@ function resolveRecordedImagesViaGh({ slot, sha }) {
   return asSlotError(() => registryResolveRecordedImagesViaGh({ ...policy, sha }));
 }
 
+/** What `agent-admin-code <slot>` prints, from the root-only file of that slot's agent admin. */
+export async function agentAdminCodeOutput({ slot, json }, { readFile, now }) {
+  const account = stageStaffFor(slot).admin;
+  const secrets = parseStageStaffSecrets(await readFile(account.secretsPath), account);
+  const { username, passwordEnvVar } = account;
+  // The clock is read after the box: the read itself takes a second or two.
+  const { code, secondsLeft } = agentAdminCode(secrets, now ?? Date.now(), account);
+  return json
+    ? JSON.stringify({ username, password: secrets[passwordEnvVar], code, secondsLeft })
+    : `${code}  (${username}, valid ${secondsLeft}s more)`;
+}
+
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   // #2985: the box's own release driver — every step through the local executor.
   if (options.local) STAGE_1 = LOCAL_EXECUTOR;
   if (options.command === "agent-admin-code") {
-    // Reads the root-only secrets file and prints to THIS terminal only — never into
-    // the slot log, a PR or a comment.
-    const secrets = parseStageStaffSecrets(
-      await sshCapture(
-        STAGE_1,
-        `if sudo test -e ${AGENT_ADMIN_SECRETS_PATH}; then sudo cat ${AGENT_ADMIN_SECRETS_PATH}; fi`,
-      ),
+    // Prints to THIS terminal only — never into the slot log, a PR or a comment.
+    console.log(
+      await agentAdminCodeOutput(options, {
+        readFile: (path) => sshCapture(STAGE_1, `if sudo test -e ${path}; then sudo cat ${path}; fi`),
+      }),
     );
-    const { code, secondsLeft } = agentAdminCode(secrets, Date.now());
-    if (options.json) {
-      console.log(
-        JSON.stringify({
-          username: STAGE_AGENT_ADMIN.username,
-          password: secrets[STAGE_AGENT_ADMIN.passwordEnvVar],
-          code,
-          secondsLeft,
-        }),
-      );
-    } else {
-      console.log(`${code}  (${STAGE_AGENT_ADMIN.username}, valid ${secondsLeft}s more)`);
-    }
     return;
   }
   // The recorded digests are resolved BEFORE the box is touched: a commit with no

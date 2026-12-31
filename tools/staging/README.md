@@ -11,7 +11,7 @@ box's only Node runtime is the pinned one `infra/deploy/bin/install-node.sh` ins
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------ |
 | `golden-db.mjs`  | builds and rebuilds `ds_golden`, the template every slot database is cloned from                                        | #2063        |
 | `slot.mjs`       | the lifecycle of one slot: `up`, `sync`, `down`, `reset`, `reset-identities`, `status`, `gc`, `agent-admin-code`        | #2064, #2531 |
-| `idp.mjs`        | the two shared-Zitadel converges (whole redirect-URI set; golden identities + agent admin TOTP)                         | #2064, #2531 |
+| `idp.mjs`        | the two shared-Zitadel converges (whole redirect-URI set; golden identities + stage staff TOTP)                         | #2064, #2531 |
 | `e2e-stage.mjs`  | the regression run over a CONVERGED slot: the C6 suite (+ the a11y suites) from your machine                            | #2067        |
 | `live-tiers.mjs` | the registry of storefront live-tier Playwright configs `e2e-stage.mjs` runs as legs, and the env each gated spec needs | #3168        |
 
@@ -799,6 +799,12 @@ environment:
 - `DS_STAGE_AGENT_COMMITTEE_PASSWORD` and `DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET` for
   the committee decision on the doctor congress.
 
+The names are the same for every slot, the values are not: `main` and the PR slots have
+different accounts ([below](#stage-staff-one-pair-for-main-one-for-the-pr-slots)). The
+runner takes the username from the slot; the values come from Environment `stage` for
+`main` and `stage-pr` for a PR slot. With values of the other pair the admin refuses the
+password, and the failed test says so.
+
 The runner forwards the staff keys only to the admin leg, and the admin's keys alone
 (never the committee member's) to a tier marked `staffAdmin` — `live/doctor/learning`,
 whose journeys author their courses and change their rules as the stage agent admin, which
@@ -1058,7 +1064,7 @@ worker pool `golden.doctor.verified.w1…w9@example.test`, which reuses
 `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED`) and the
 soft-deleted doctor live on the SHARED stage Zitadel, not per slot, and nothing else
 provisions them — without this command `slot up` refuses at its `seed:golden` one-shot.
-One run does four things, in order (plus the agent admin, below):
+One run does four things, in order (plus the stage staff, below):
 
 1. **Converge the accounts** through `idp.mjs`: each `idpAccountExpected: true` account is
    created when absent, has its password set from the `DS_GOLDEN_PASSWORD_*` variable the
@@ -1085,17 +1091,31 @@ One run does four things, in order (plus the agent admin, below):
    assigns), so no session or rate-limit key survives an identity reset.
 4. **Append one audit line** to `/var/log/ds-platform/slot.log`.
 
-The same run converges two dedicated stage staff accounts through the golden
-identity writers. The **agent admin** `golden.admin.agent@example.test` holds
-`doctor_guest` and `platform_admin`. The **agent committee member**
-`golden.committee.agent@example.test` holds `doctor_guest` and
-`congress-program-committee`. Before changing the committee account, converge
-checks that its subject differs from the golden subjects and the agent admin.
-An existing email hit must be the expected human with the exact username and
-email in the stage organization. Converge also refuses unexpected stage-project
-roles.
+#### Stage staff: one pair for `main`, one for the PR slots
 
-Both accounts' TOTP factors follow the same probe, write and read-back sequence:
+The IdP accepts a one-time code once per account, so the suite on `main`, which decides a
+release, shares no staff account with a PR slot (#5118). `stageStaffFor(slot)` in `idp.mjs`
+is the one place that chooses the pair:
+
+| Slot                | Agent admin                          | Agent committee member                   | Files under `/etc/ds-platform/`                            | GitHub Environment |
+| ------------------- | ------------------------------------ | ---------------------------------------- | ---------------------------------------------------------- | ------------------ |
+| `main`              | `golden.admin.agent@example.test`    | `golden.committee.agent@example.test`    | `stage-agent-admin.env`, `stage-agent-committee.env`       | `stage`            |
+| every `pr-<N>` slot | `golden.admin.agent.pr@example.test` | `golden.committee.agent.pr@example.test` | `stage-pr-agent-admin.env`, `stage-pr-agent-committee.env` | `stage-pr`         |
+
+**What is left.** All PR slots share the second pair. Two PR slots that run staff legs at
+the same time, or an agent who signs in to a PR slot by hand during such a run, can still
+take each other's codes (`user.human.mfa.otp.check.reused` at the IdP). That costs a pull
+request a repeated run; a release candidate is not affected.
+
+The same run converges the pair of ITS slot through the golden identity writers and never
+writes the other pair. The agent admin holds `doctor_guest`, `platform_admin` and
+`learning_rules_editor`, the committee member `doctor_guest` and
+`congress-program-committee`. Before a change, converge checks that the account's subject
+differs from the golden subjects and from the other three staff accounts. For a committee
+account an existing email hit must also be the expected human with the exact username and
+email in the stage organization, with no unexpected stage-project role.
+
+The accounts' TOTP factors follow the same probe, write and read-back sequence:
 
 | Factor at the IdP                       | Secret stored on the box | Action                                                                                                                        |
 | --------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -1103,16 +1123,17 @@ Both accounts' TOTP factors follow the same probe, write and read-back sequence:
 | READY                                   | yes                      | keep — logs `TOTP already enrolled` for that account                                                                          |
 | READY                                   | no                       | remove THIS account's factor (`DELETE /management/v1/users/{id}/auth_factors/otp`, proven by re-read), then register as above |
 
-The tool mints the credentials in root-owned `0600` files under
-`/etc/ds-platform/`: `stage-agent-admin.env` and
-`stage-agent-committee.env`. The password is stored before the first IdP write
+The tool mints the credentials in the root-owned `0600` files of the table above. After
+the first converge of a pair, and after every new password or factor, copy the values into
+the secrets of its GitHub Environment. The password is stored before the first IdP write
 and the TOTP secret before verification, so converge can resume after a failure.
 After an external factor reset, remove that account's stored TOTP line and rerun
 `reset-identities` to re-enroll it.
 
 The API heals the agent admin's mirror on first sign-in. Slot converge passes the
-committee's opaque `DS_STAGE_AGENT_COMMITTEE_SUB` to `seed:golden`, which writes
-its mirror and one event-role grant for the golden doctor congress. The ordinary
+opaque subject and the address of the slot's own committee member
+(`DS_STAGE_AGENT_COMMITTEE_SUB`, `DS_STAGE_AGENT_COMMITTEE_EMAIL`) to `seed:golden`, which
+writes its mirror and one event-role grant for the golden doctor congress. The ordinary
 golden seed omits both rows when the subject is absent.
 
 The TOTP factors of the golden `doctorMfa` and `admin` are NOT converged and never touched
@@ -1138,8 +1159,8 @@ once; deleting it is safe.
 converge of slot `main` (`up`, `sync`, `reset` and `reset-identities`). It is deleted and
 created with the same username, password, email state and role, and gets a new Zitadel id.
 Only `golden.doctor.verified` and its workers `w1`…`w9` may be replaced
-(`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa`, `golden.admin.agent` and
-`golden.committee.agent` never are. An account on the list is replaced only when the IdP
+(`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa` and the four stage staff
+accounts never are. An account on the list is replaced only when the IdP
 names nothing but a password and email or SMS codes for it; the api enrols the code factors
 again by itself when a code is asked for. An authenticator app, a security key, a passkey,
 an external IdP, an unknown method or no clear answer keeps the account: the log says
@@ -1179,12 +1200,12 @@ clones and seeds its database again.
 ### Agent admin sign-in recipe
 
 1. `pnpm stage:slot up pr-<N> --ref <sha>` (or `reset-identities pr-<N>`) — the log shows
-   either `TOTP enrolled for golden.admin.agent@example.test` or `TOTP already enrolled …`.
-2. `pnpm stage:slot agent-admin-code` prints the current six-digit code and how many seconds
-   it stays valid; `pnpm stage:slot agent-admin-code --json` prints
-   `{username, password, code, secondsLeft}` for a Playwright drive. Run it at the moment
-   of the challenge, not ahead of it — and wait for the next window when `secondsLeft` is
-   under ~5.
+   either `TOTP enrolled for golden.admin.agent.pr@example.test` or `TOTP already enrolled …`.
+2. `pnpm stage:slot agent-admin-code pr-<N>` prints the current six-digit code and how many
+   seconds it stays valid; with `--json` it prints `{username, password, code, secondsLeft}`
+   for a Playwright drive. The slot is required: `main` has another account, and a code used
+   there can fail the suite that decides a release. Run it at the moment of the challenge,
+   not ahead of it — and wait for the next window when `secondsLeft` is under ~5.
 3. Open `https://admin-pr-<N>.<base-domain>/` (Basic-auth gate first), sign in with the
    username and password, enter the code at `/mfa/challenge`; the admin home follows.
 

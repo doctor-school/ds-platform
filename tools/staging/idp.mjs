@@ -15,9 +15,10 @@
  *    guarantees their existence, their password and their email-verified state, and on
  *    slot `main` replaces a suite account whose event history grew too long (#4914).
  *
- * 3. **The agent admin** (#2531). A stage-only admin outside the golden catalogue whose
- *    password and TOTP factor this file converges, so an agent can pass the admin's
- *    second-factor challenge on a slot without the owner's authenticator.
+ * 3. **The stage staff** (#2531, #5118). An agent admin and an agent committee member
+ *    outside the golden catalogue whose password and TOTP factor this file converges, so
+ *    an agent can pass the admin's second-factor challenge without the owner's
+ *    authenticator: one pair for slot `main`, another for the PR slots (`stageStaffFor`).
  *
  * Shape of every function here: the PLANS are pure (`planRedirectUriConverge`,
  * `planGoldenIdentities`) and the effects arrive injected (`fetch`, `readFile`,
@@ -102,7 +103,7 @@ export const GOLDEN_IDP_ACCOUNTS = Object.freeze([
     // MFA enrolment is NOT converged here: the `doctorMfa` / `admin` factors are
     // enrolled in the owner's authenticator and `reset-identities` guarantees only
     // existence, password and email-verified state. The account agents pass a TOTP
-    // challenge with is `STAGE_AGENT_ADMIN` below, whose factor IS converged (#2531).
+    // challenge with is the agent admin below, whose factor IS converged (#2531).
     mfaEnrolled: true,
     idpAccountExpected: true,
     subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_MFA",
@@ -1308,7 +1309,7 @@ export async function readCurrentSubjects({ client, subjects }) {
  *
  * What is deliberately NOT converged: the TOTP enrolment of `doctorMfa` and `admin` —
  * the owner's authenticator holds those factors. `convergeStageStaff` below is the only
- * converge that touches factors, for the two dedicated stage staff accounts.
+ * converge that touches factors, for the dedicated stage staff accounts.
  */
 export async function convergeGoldenIdentities({
   client,
@@ -1571,10 +1572,10 @@ export async function convergeGoldenIdentities({
   return subjects;
 }
 
-// --- the agent admin (#2531) -------------------------------------------------
+// --- the stage staff (#2531, #5118) ------------------------------------------
 
 /**
- * The staging-only admin agents sign in as.
+ * The staging-only admin agents sign in as on slot `main`.
  *
  * NOT part of the golden catalogue above, and deliberately so: the golden five mirror
  * `packages/db/src/seed/golden/idp.ts` and are what the seeded dataset references,
@@ -1605,9 +1606,6 @@ export const STAGE_AGENT_ADMIN = Object.freeze({
   secretsPath: "/etc/ds-platform/stage-agent-admin.env",
 });
 
-/** The TOTP secret's key in the agent secrets file. */
-export const AGENT_ADMIN_TOTP_ENV_VAR = STAGE_AGENT_ADMIN.totpEnvVar;
-
 export const STAGE_AGENT_COMMITTEE = Object.freeze({
   key: "agentCommittee",
   username: "golden.committee.agent@example.test",
@@ -1615,20 +1613,59 @@ export const STAGE_AGENT_COMMITTEE = Object.freeze({
   emailVerified: true,
   idpAccountExpected: true,
   subjectEnvVar: "DS_STAGE_AGENT_COMMITTEE_SUB",
+  emailEnvVar: "DS_STAGE_AGENT_COMMITTEE_EMAIL",
   passwordEnvVar: "DS_STAGE_AGENT_COMMITTEE_PASSWORD",
   totpEnvVar: "DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET",
   secretsPath: "/etc/ds-platform/stage-agent-committee.env",
 });
 
+const MAIN_STAFF = Object.freeze({ admin: STAGE_AGENT_ADMIN, committee: STAGE_AGENT_COMMITTEE });
+
 /**
- * Root-only (0600) and TOOL-owned, unlike the owner-placed golden passwords in
- * `stage.env`: the converge mints the password and the TOTP secret itself, so no
+ * #5118: the second pair, shared by all PR slots. The IdP accepts a one-time code once
+ * per account, so a suite on a PR slot must not sign in as the accounts of `main`, whose
+ * run decides a release. The rights and the variable names are the same; the values are
+ * the ones of GitHub Environment `stage-pr`.
+ */
+const PR_SLOT_STAFF = Object.freeze({
+  admin: Object.freeze({
+    ...STAGE_AGENT_ADMIN,
+    key: "prAgentAdmin",
+    username: "golden.admin.agent.pr@example.test",
+    secretsPath: "/etc/ds-platform/stage-pr-agent-admin.env",
+  }),
+  committee: Object.freeze({
+    ...STAGE_AGENT_COMMITTEE,
+    key: "prAgentCommittee",
+    username: "golden.committee.agent.pr@example.test",
+    secretsPath: "/etc/ds-platform/stage-pr-agent-committee.env",
+  }),
+});
+
+/** All four accounts: none of them may ever resolve to the subject of another. */
+export const STAGE_STAFF_ACCOUNTS = Object.freeze([
+  ...Object.values(MAIN_STAFF),
+  ...Object.values(PR_SLOT_STAFF),
+]);
+
+/**
+ * The one place that decides which staff accounts a slot uses: `{ admin, committee }`.
+ * Fail-closed: a caller that does not know its slot must not end up on `main`'s pair.
+ */
+export function stageStaffFor(slot) {
+  if (slot === "main") return MAIN_STAFF;
+  if (/^pr-[1-9]\d*$/.test(slot ?? "")) return PR_SLOT_STAFF;
+  throw new IdpError(`no stage staff accounts for slot ${JSON.stringify(slot)} — expected main or pr-<N>`);
+}
+
+/**
+ * The secrets file body. Only the two known keys; an unminted one is omitted.
+ *
+ * The file is root-only (0600) and TOOL-owned, unlike the owner-placed golden passwords
+ * in `stage.env`: the converge mints the password and the TOTP secret itself, so no
  * owner step stands between an agent and an admin sign-in.
  */
-export const AGENT_ADMIN_SECRETS_PATH = STAGE_AGENT_ADMIN.secretsPath;
-
-/** The secrets file body. Only the two known keys; an unminted one is omitted. */
-export function renderStageStaffSecrets(secrets, account = STAGE_AGENT_ADMIN) {
+export function renderStageStaffSecrets(secrets, account) {
   const lines = [
     "# generated by tools/staging/idp.mjs (`ds-slot reset-identities`) — do not edit by hand",
     `# Stage credentials for ${account.username}. root:root 0600.`,
@@ -1642,7 +1679,7 @@ export function renderStageStaffSecrets(secrets, account = STAGE_AGENT_ADMIN) {
 }
 
 /** The same file, read back; unknown names are ignored. */
-export function parseStageStaffSecrets(text, account = STAGE_AGENT_ADMIN) {
+export function parseStageStaffSecrets(text, account) {
   const secrets = {};
   const keys = [account.passwordEnvVar, account.totpEnvVar];
   for (const line of String(text ?? "").split(/\r?\n/)) {
@@ -1689,11 +1726,11 @@ export function totpCode(secret, nowMs) {
 }
 
 /** The code to type right now, and how many seconds it stays valid. */
-export function agentAdminCode(secrets, nowMs) {
-  const secret = secrets?.[AGENT_ADMIN_TOTP_ENV_VAR];
+export function agentAdminCode(secrets, nowMs, account) {
+  const secret = secrets?.[account.totpEnvVar];
   if (!secret) {
     throw new IdpError(
-      `${AGENT_ADMIN_SECRETS_PATH} holds no TOTP secret — run \`ds-slot reset-identities <slot>\` first`,
+      `${account.secretsPath} holds no TOTP secret — run \`ds-slot reset-identities <slot>\` first`,
     );
   }
   const secondsLeft = 30 - (Math.floor(Number(nowMs) / 1000) % 30);
@@ -1736,7 +1773,7 @@ function defaultRandomPassword() {
 }
 
 /**
- * Converge the agent admin: the account (through `convergeGoldenIdentities`, so it
+ * Converge one staff account of the slot's pair: the account (through `convergeGoldenIdentities`, so it
  * gets the same create / password / verify-email / grant verbs as the golden five),
  * then its TOTP factor — probe → act only when needed → re-read to prove the act.
  *
@@ -1758,20 +1795,33 @@ export async function convergeStageStaff({
   log = () => {},
   goldenSubjects = {},
   passwordState,
+  slot,
   actor = "admin",
   adminSubject,
 }) {
   if (actor !== "admin" && actor !== "committee") throw new IdpError("unknown stage staff actor");
   const committee = actor === "committee";
-  const account = committee ? STAGE_AGENT_COMMITTEE : STAGE_AGENT_ADMIN;
+  const account = stageStaffFor(slot)[actor];
   if (committee && !adminSubject) throw new IdpError("the stage agent admin subject is required");
   if (GOLDEN_IDP_ACCOUNTS.some((golden) => golden.username === account.username)) {
     throw new IdpError(`${account.username} is a golden account — refusing to converge its factor`);
   }
   const committeeOrg = committee ? await resolveOrgId(client, env) : undefined;
-  const validateSubject = (userId) => {
+  // #5118: read only. The other pair is never written here, but must not be hit either.
+  const otherStaff = new Map();
+  for (const { username } of STAGE_STAFF_ACCOUNTS) {
+    if (username === account.username) continue;
+    const live = await findUserByUsername(client, username);
+    if (live) otherStaff.set(live.userId, username);
+  }
+  const clashOf = (userId) => {
     const golden = Object.entries(goldenSubjects).find(([, id]) => id === userId);
-    const clash = golden ? `golden subject ${golden[0]}` : userId === adminSubject ? "agent admin" : null;
+    if (golden) return `golden subject ${golden[0]}`;
+    if (userId === adminSubject) return "agent admin";
+    return otherStaff.has(userId) ? `stage staff account ${otherStaff.get(userId)}` : null;
+  };
+  const validateSubject = (userId) => {
+    const clash = clashOf(userId);
     if (!userId || clash) {
       throw new IdpError(
         `${account.username} resolved to ${clash ?? "no subject"} — refusing to modify it`,

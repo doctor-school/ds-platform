@@ -295,6 +295,7 @@ export function buildGoldenDataset(
   now: Date,
   subjects: GoldenSubjectMap,
   committeeSubject?: string,
+  committeeEmail: string = stageAgentCommittee.email,
 ): GoldenDataset {
   const at = (offset: Parameters<typeof shiftFromNow>[1]) =>
     shiftFromNow(now, offset);
@@ -407,12 +408,16 @@ export function buildGoldenDataset(
   ];
   if (committeeSubject) {
     users.push(
-      mirrorUser(stageAgentCommittee, committeeSubject, {
-        role: committeeRole,
-        emailVerified: true,
-        created,
-        updated: created,
-      }),
+      mirrorUser(
+        { ...stageAgentCommittee, email: committeeEmail },
+        committeeSubject,
+        {
+          role: committeeRole,
+          emailVerified: true,
+          created,
+          updated: created,
+        },
+      ),
     );
   }
   const eventRoleGrants: EventRoleGrant[] = committeeSubject

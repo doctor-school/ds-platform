@@ -794,13 +794,13 @@ test("publicShot without the trio: the token read from the box opens the pages a
 test("publicShot --site admin: signs in on the slot's admin before opening the page", async () => {
   const b = fakeBrowser();
   const e = effects(b);
-  const secrets = { marker: "agent" };
+  const secrets = { marker: "agent of pr-4711" };
   const argv = [...BASE];
   argv[argv.indexOf("--site") + 1] = "admin";
   argv[argv.indexOf("--path") + 1] = "/events";
   await publicShot(parseArgs(argv), {
     ...e.effects,
-    readAgentAdmin: async () => secrets,
+    readAgentAdmin: async (slot) => ({ marker: `agent of ${slot}` }),
     signIn: async (_page, arg) => {
       b.log.push(["signIn", arg.stand.origin, arg.secrets]);
     },

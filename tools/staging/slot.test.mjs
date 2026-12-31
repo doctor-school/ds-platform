@@ -33,6 +33,7 @@ import {
   STAGE_ENV_FILE,
   SLOT_LOG_PATH,
   SlotError,
+  agentAdminCodeOutput,
   allocateRedisDatabase,
   assertImagesBoot,
   assertPreviewCapacity,
@@ -1958,15 +1959,79 @@ test("`reset-identities` converges the agent admin too (#2531)", async () => {
   ]);
 });
 
-test("`agent-admin-code` parses with an optional `--json` and nothing else", () => {
-  assert.deepEqual(parseArgs(["agent-admin-code"]), {
+test("#5118: every identity converge names its slot, and the slot env gets that pair's committee member", async () => {
+  for (const [slot, email] of [
+    ["main", "golden.committee.agent@example.test"],
+    ["pr-7", "golden.committee.agent.pr@example.test"],
+  ]) {
+    const staffSteps = [];
+    const writes = new Map();
+    const noop = async () => {};
+    const effects = {
+      ...Object.fromEntries(
+        ["sql", "sh", "append", "alignSubjects", "ship", "verifyImages", "verifyRunning", "health", "prune", "diskFloor", "edgeConfig"].map(
+          (name) => [name, noop],
+        ),
+      ),
+      write: async (path, contents) => writes.set(path, contents),
+      probe: async () => ({ ok: true, stdout: `{"a":{"Name":"${CADDY_CONTAINER}"}}` }),
+      idp: async (step) => {
+        if (!/^agent-/.test(step.op)) return staffEffectResult(step);
+        staffSteps.push([step.op, step.slot]);
+        return { subject: `${step.op}-of-${step.slot}` };
+      },
+    };
+    const run = (options) =>
+      runSlotCommand({
+        options: { actor: "tech-lead", slot, ...options },
+        images: IMAGES,
+        liveSlots: live({ [slot]: [] }),
+        baseDomain: BASE,
+        effects,
+        databaseExists: true,
+      });
+    await run({ command: "up", sha: SHA });
+    const env = writes.get(slotEnvPath(slot));
+    assert.match(env, new RegExp(`^DS_STAGE_AGENT_COMMITTEE_SUB=agent-committee-of-${slot}$`, "m"));
+    assert.ok(env.split("\n").includes(`DS_STAGE_AGENT_COMMITTEE_EMAIL=${email}`), env);
+    await run({ command: "reset-identities" });
+    assert.deepEqual(staffSteps, [
+      ["agent-admin", slot],
+      ["agent-committee", slot],
+      ["agent-admin", slot],
+      ["agent-committee", slot],
+    ]);
+  }
+});
+
+test("#5118: `agent-admin-code` names its slot; without one it refuses instead of taking the codes of `main`", () => {
+  assert.deepEqual(parseArgs(["agent-admin-code", "pr-7"]), {
     command: "agent-admin-code",
-    slot: undefined,
+    slot: "pr-7",
     sha: undefined,
     json: false,
   });
-  assert.equal(parseArgs(["agent-admin-code", "--json"]).json, true);
-  assert.throws(() => parseArgs(["agent-admin-code", "pr-7"]), SlotError);
+  assert.equal(parseArgs(["agent-admin-code", "main", "--json"]).json, true);
+  assert.equal(parseArgs(["agent-admin-code", "--json", "pr-7"]).slot, "pr-7");
+  for (const old of [["agent-admin-code"], ["agent-admin-code", "--json"]])
+    assert.throws(() => parseArgs(old), /requires <slot>.*pr-<N>.*main/s);
+  for (const bad of [["stage"], ["pr-7", "pr-8"], ["pr-7", "--yes"]])
+    assert.throws(() => parseArgs(["agent-admin-code", ...bad]), SlotError);
+});
+
+test("#5118: `agent-admin-code` reads the file of the slot's own account and prints that account", async () => {
+  const secrets = "DS_STAGE_AGENT_ADMIN_PASSWORD=pw\nDS_STAGE_AGENT_ADMIN_TOTP_SECRET=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\n";
+  for (const [slot, path, username] of [
+    ["main", "/etc/ds-platform/stage-agent-admin.env", "golden.admin.agent@example.test"],
+    ["pr-7", "/etc/ds-platform/stage-pr-agent-admin.env", "golden.admin.agent.pr@example.test"],
+  ]) {
+    const reads = [];
+    const print = (json) =>
+      agentAdminCodeOutput({ slot, json }, { now: 59_000, readFile: async (file) => (reads.push(file), secrets) });
+    assert.deepEqual(JSON.parse(await print(true)), { username, password: "pw", code: "287082", secondsLeft: 1 });
+    assert.equal(await print(false), `287082  (${username}, valid 1s more)`);
+    assert.deepEqual(reads, [path, path]);
+  }
 });
 
 test("`down` needs no golden identities — a teardown must never be blocked by them", async () => {

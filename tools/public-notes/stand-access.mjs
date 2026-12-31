@@ -15,7 +15,7 @@
 
 /* global document, Event, HTMLInputElement, location -- the in-page functions below run in the browser */
 
-import { agentAdminCode, STAGE_AGENT_ADMIN } from "../staging/idp.mjs";
+import { agentAdminCode, stageStaffFor } from "../staging/idp.mjs";
 import {
   STAGE_ENV_FILE,
   assertBaseDomain,
@@ -89,9 +89,9 @@ export function gateCookie({ baseDomain, token }) {
   };
 }
 
-/** The agent admin's password and TOTP secret from its root-only file on the box. */
-export async function readAgentAdmin(readKeys = readBoxEnvKeys) {
-  const { secretsPath, passwordEnvVar, totpEnvVar } = STAGE_AGENT_ADMIN;
+/** The password and TOTP secret of the slot's agent admin from its root-only file on the box. */
+export async function readAgentAdmin(slot, readKeys = readBoxEnvKeys) {
+  const { secretsPath, passwordEnvVar, totpEnvVar } = stageStaffFor(slot).admin;
   let secrets;
   try {
     secrets = await readKeys(secretsPath, [passwordEnvVar, totpEnvVar]);
@@ -102,7 +102,7 @@ export async function readAgentAdmin(readKeys = readBoxEnvKeys) {
   }
   if (!secrets[passwordEnvVar] || !secrets[totpEnvVar])
     throw refusal(
-      `${secretsPath} on the box is incomplete — run \`pnpm stage:slot reset-identities <slot>\` first`,
+      `${secretsPath} on the box is incomplete — run \`pnpm stage:slot reset-identities ${slot}\` first`,
     );
   return secrets;
 }
@@ -150,6 +150,7 @@ export async function signInAgentAdmin(
   page,
   { stand, secrets, now = Date.now },
 ) {
+  const account = stageStaffFor(stand.slot).admin;
   let phase = "opening the login page";
   const failed = (why) =>
     new Error(
@@ -187,8 +188,8 @@ export async function signInAgentAdmin(
   if (new URL(page.url()).origin !== stand.origin)
     throw failed("the page left the slot's admin origin");
   const passed = await step("submitting the password", async () => {
-    await type("#email", STAGE_AGENT_ADMIN.username);
-    await type("#password", secrets[STAGE_AGENT_ADMIN.passwordEnvVar]);
+    await type("#email", account.username);
+    await type("#password", secrets[account.passwordEnvVar]);
     await page
       .locator('[data-testid="login-submit"]')
       .click({ timeout: STEP_TIMEOUT_MS });
@@ -204,7 +205,7 @@ export async function signInAgentAdmin(
   let answered;
   for (let attempt = 1; attempt <= CODE_ATTEMPTS; attempt += 1) {
     answered = await step("answering the code challenge", async () => {
-      const { secondsLeft } = agentAdminCode(secrets, now());
+      const { secondsLeft } = agentAdminCode(secrets, now(), account);
       if (attempt > 1 || secondsLeft < MIN_CODE_SECONDS)
         await page.waitForTimeout((secondsLeft + 1) * 1000);
       if (attempt > 1) {
@@ -216,7 +217,7 @@ export async function signInAgentAdmin(
       // The sixth digit submits the form.
       await type(
         '[data-testid="mfa-challenge-form"] input',
-        agentAdminCode(secrets, now()).code,
+        agentAdminCode(secrets, now(), account).code,
       );
       return screen("code");
     });

@@ -1,7 +1,10 @@
 #!/usr/bin/env tsx
 import "reflect-metadata";
 
-import { bootstrapAndExport } from "../src/room/presence-export-cli.js";
+import {
+  bootstrapAndExport,
+  reserveStdout,
+} from "../src/room/presence-export-cli.js";
 
 /**
  * 006 EARS-5 manual sponsor export (design §5). Boots an HTTP-less Nest
@@ -15,8 +18,10 @@ import { bootstrapAndExport } from "../src/room/presence-export-cli.js";
  *   set -a; source ~/.ds-platform/.env.local; set +a
  *   pnpm --filter @ds/api presence:export -- <event-id-or-slug>
  *
- * The machine-readable JSON is the script's stdout contract; it exits non-zero
- * on failure (an event that has not ended included) so an ops wrapper sees it.
+ * The machine-readable JSON is the script's stdout contract: nothing else goes
+ * there, and the code is 0 only when all of it was handed over. It exits non-zero
+ * on failure (an event that has not ended and a reader that closed early included)
+ * so an ops wrapper sees it.
  */
 async function main(): Promise<void> {
   // `pnpm --filter @ds/api presence:export -- <slug>` forwards the `--` separator
@@ -31,8 +36,9 @@ async function main(): Promise<void> {
     );
     process.exit(2);
   }
+  const writeResult = reserveStdout();
   const result = await bootstrapAndExport(idOrSlug);
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  await writeResult(`${JSON.stringify(result, null, 2)}\n`);
 }
 
 main()

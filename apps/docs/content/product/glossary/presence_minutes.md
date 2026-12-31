@@ -17,8 +17,9 @@ UI in wave 1.
 
 They are computed once, when the event ends, as whole minutes rounded down, and
 stored in the outcome of the doctor's registration (`participation_outcomes`,
-ADR-0016 design §2.19). An event held only in person has none: nobody measured
-them. The outcome of an old-platform event keeps the old platform's minutes.
+ADR-0016 design §2.19). A doctor of an event held only in person has none, because
+nobody measured them, unless beats of that doctor exist: then they are counted as for
+any other event. The outcome of an old-platform event keeps the old platform's minutes.
 
 Two properties are load-bearing. The computation is **parameterized over N** (the
 server heartbeat cadence, default 60 s) — a different confirmed cadence applies to

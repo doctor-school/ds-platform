@@ -9,7 +9,8 @@ import { deleteEventFixture } from "../setup/fixture-cleanup.js";
 import { eventClassificationSql } from "../setup/event-classification.js";
 
 // 006 EARS-5 (#5290) — what the operator gets from `presence:export` through a
-// pipe. The command runs as documented, with pnpm and tsx, behind a shell pipe:
+// pipe. The command runs under pnpm and tsx, behind a shell pipe; without
+// `--filter`, which turns every failure code into 1. No Node pipe here:
 // the stdio "pipe" of Node is a socket with a larger buffer, which hides the cut.
 // Runs on the stand's Postgres; skips when DATABASE_URL or IDP_ISSUER is absent.
 const API_DIR = resolve(__dirname, "../..");
@@ -35,7 +36,7 @@ async function presenceExport(
     "sh",
     [
       "-c",
-      `{ pnpm --filter @ds/api presence:export "$@"; echo $? >&3; } | ${reader}`,
+      `{ pnpm presence:export "$@"; echo $? >&3; } | ${reader}`,
       "sh",
       ...args,
     ],

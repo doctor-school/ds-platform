@@ -3132,22 +3132,47 @@ Then(
 type DeliveredEvent = PublicDoctorCard & {
   id: string;
   startsAt: string;
+  state: string;
   format: string;
   venueTimeZone: string | null;
 };
-/** The wall clock a delivered card shows in Moscow, or in its city in person (004 EARS-12). */
-function deliveredTime(item: DeliveredEvent): string {
+/** The wall clock a delivered card shows to a viewer, or in its city in person (004 EARS-12). */
+function deliveredTime(item: DeliveredEvent, viewerZone?: string): string {
   return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: shownZoneOf({
-      participationFormat: item.format,
-      venueTimeZone: item.venueTimeZone,
-    }),
+    timeZone: shownZoneOf(
+      {
+        participationFormat: item.format,
+        venueTimeZone: item.venueTimeZone,
+      },
+      viewerZone,
+    ),
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(item.startsAt));
 }
-const deliveredDay = (item: DeliveredEvent): string =>
-  deliveredTime(item).slice(0, 10);
+const viewerZoneOf = (page: Page): Promise<string> =>
+  page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+/**
+ * The order of the cards on the page. The read orders them as Moscow sees them;
+ * the page orders them again by what its viewer sees (004 EARS-12 «Order inside
+ * a day»): the shown day, live events first, the shown time, the instant, the
+ * id. «Прошедшие» is the exact reverse.
+ */
+function orderedForViewer(
+  items: readonly DeliveredEvent[],
+  viewerZone: string,
+  past: boolean,
+): DeliveredEvent[] {
+  const ordered = items
+    .map((item) => {
+      const [day, time] = deliveredTime(item, viewerZone).split(" ");
+      const live = item.state === "live" ? 0 : 1;
+      return { item, key: [day, live, time, item.startsAt, item.id].join(" ") };
+    })
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+    .map(({ item }) => item);
+  return past ? ordered.reverse() : ordered;
+}
 type DeliveredFeed = {
   today: string;
   from: string;
@@ -3176,14 +3201,19 @@ async function expectDeliveredFeed(
   const items = body.days.flatMap((day) => day.items);
   expect(items.length, "positive delivered set").toBeGreaterThan(0);
   expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
+  const shown = orderedForViewer(
+    items,
+    await viewerZoneOf(page),
+    query.get("tense") === "past",
+  );
   const cards = feedCards(page);
-  await expect(cards).toHaveCount(items.length);
+  await expect(cards).toHaveCount(shown.length);
   expect(
     await cards
       .locator("h3 a")
       .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))),
-  ).toEqual(items.map((item) => `/events/${item.slug}`));
-  for (const [index, item] of items.entries()) {
+  ).toEqual(shown.map((item) => `/events/${item.slug}`));
+  for (const [index, item] of shown.entries()) {
     await expect(cards.nth(index)).toBeVisible();
     await expect(cards.nth(index).locator("h3 a")).toHaveText(item.title);
   }
@@ -3267,17 +3297,24 @@ Then(
 Then("the past events are grouped by month, newest first", async ({ page }) => {
   expect(params(page).get("tense")).toBe("past");
   const { items } = await expectDeliveredFeed(page);
+  const viewerZone = await viewerZoneOf(page);
   const ids = await page
     .getByTestId("events-feed")
     .locator('section[id^="day-"]')
     .evaluateAll((nodes) => nodes.map((node) => node.id));
   expect(ids).toEqual(
-    [...new Set(items.map((item) => `day-${deliveredDay(item).slice(0, 7)}`))]
+    [
+      ...new Set(
+        items.map(
+          (item) => `day-${deliveredTime(item, viewerZone).slice(0, 7)}`,
+        ),
+      ),
+    ]
       .sort()
       .reverse(),
   );
   // Newest first by the time each card shows (004 EARS-12).
-  const shown = items.map(deliveredTime);
+  const shown = items.map((item) => deliveredTime(item));
   expect(shown).toEqual([...shown].sort().reverse());
 });
 // An explicit range bypasses both count-based boundaries under test (019 LD-2).

@@ -200,13 +200,14 @@ export class DoctorEventsRepository {
     if (filters.formats.length > 0) {
       where.push(formatClause(filters.formats));
     }
-    const search = textSearchCondition(
-      [events.title, events.school],
-      filters.q,
-    );
+    const search = this.searchClause(filters.q);
     if (search !== undefined) where.push(search);
 
     return where;
+  }
+
+  private searchClause(q: string | undefined): SQL | undefined {
+    return textSearchCondition([events.title, events.school], q);
   }
 
   private kindClause(kindSlugs: string[]): SQL {
@@ -222,7 +223,8 @@ export class DoctorEventsRepository {
   /**
    * Wave-2 gate §4.3 D9 — the `kind` facet's options over the events the
    * feed predicate selects WITHOUT the kind facet: every 012 kind one of them
-   * carries, with `count` = those events under the OTHER SQL facet (`format`).
+   * carries, with `count` = those events under the `format` facet and the
+   * search — neither takes a kind off the list (050 EARS-4).
    * The Academy option rule (014-design §9, `academyFacetOptions`): a kind no
    * base event carries is not an option; a zero-yield one stays at `0`. A
    * published or a retired kind is an option under its own title while its
@@ -240,11 +242,16 @@ export class DoctorEventsRepository {
       order: "asc",
       kindSlugs: [],
       formats: [],
+      q: undefined,
     });
+    const narrowed = and(
+      filters.formats.length === 0 ? undefined : formatClause(filters.formats),
+      this.searchClause(filters.q),
+    );
     const count =
-      filters.formats.length === 0
+      narrowed === undefined
         ? sql<number>`count(DISTINCT ${events.id})::int`
-        : sql<number>`(count(DISTINCT ${events.id}) FILTER (WHERE ${formatClause(filters.formats)}))::int`;
+        : sql<number>`(count(DISTINCT ${events.id}) FILTER (WHERE ${narrowed}))::int`;
     const rows = await this.db
       .select({ slug: eventKinds.slug, title: eventKinds.title, count })
       .from(events)

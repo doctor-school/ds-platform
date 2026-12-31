@@ -39,7 +39,7 @@ export function CompactMonth({
   const t = LISTING_COPY.month;
   return (
     <div
-      className="flex flex-col gap-4"
+      className="flex flex-col"
       data-testid="events-compact-month"
       data-month={month}
       data-selected-day={selectedDay ?? undefined}

@@ -61,7 +61,8 @@ test("019 EARS-8.20: the forward control carries the whole state and drops nothi
   expect(params.has("tense")).toBe(false);
   expect(params.getAll("format")).toEqual(["online", "hybrid"]);
   expect(params.get("specialty")).toBe("all");
-  expect(params.getAll("city")).toEqual(["msk"]);
+  // No read offers a city, so the value applies nothing (050 EARS-10).
+  expect(params.has("city")).toBe(false);
   expect(params.get("nmo")).toBe("true");
   expect(params.get("q")).toBe("сердце");
   // Only the extent moved: «Будущие» steps by a COUNT (019 LD-2, #2908) — the
@@ -82,7 +83,6 @@ test("019 EARS-8.20: the forward control carries the whole state and drops nothi
     "format",
     "format",
     "specialty",
-    "city",
     "nmo",
     "q",
   ]);
@@ -110,6 +110,7 @@ test.describe("050 EARS-23 — the page on the list module", () => {
     for (const wrong of [
       "format=teleport",
       "kind=Не слаг!",
+      "city=Казань",
       "month=2026-99",
       "count=many",
     ]) {
@@ -131,6 +132,22 @@ test.describe("050 EARS-23 — the page on the list module", () => {
     await expect(
       panel(page).getByRole("button", { name: "Моя и смежные", pressed: true }),
     ).toBeVisible();
+  });
+
+  test("050 EARS-14: a short result is in view beside a panel scrolled to the top of the screen", async ({
+    page,
+  }) => {
+    // The stand-in has no in-person event, so the format empties the feed.
+    await page.goto("/events?specialty=all");
+    await panel(page).evaluate((el) =>
+      window.scrollBy(0, el.getBoundingClientRect().top - 16),
+    );
+    await panel(page)
+      .getByRole("button", { name: "Очно", exact: true })
+      .click();
+    await expect(page.getByTestId("events-feed-empty")).toBeInViewport({
+      ratio: 1,
+    });
   });
 
   test("050 EARS-9, EARS-18: the text applies after a pause or at once on Enter, replaces its history step, and keeps the focus from the first letter", async ({

@@ -141,6 +141,33 @@ test.describe("the Academy events search", () => {
     await expect(panel(page)).toBeFocused();
   });
 
+  test("050 EARS-14: a short result is in view beside a panel scrolled to the top of the screen", async ({
+    page,
+  }) => {
+    await page.goto("/webinars");
+    const main = page.getByTestId("events-main-column");
+    const rest = (await main.boundingBox())!.y;
+    const toPanel = () =>
+      panel(page).evaluate((el) =>
+        window.scrollBy(0, el.getBoundingClientRect().top - 16),
+      );
+    await toPanel();
+    await search(page).fill(NOTHING);
+    const empty = page.getByTestId("events-feed-empty");
+    await expect(empty).toContainText(NOTHING);
+    await expect(empty).toBeInViewport({ ratio: 1 });
+
+    const [one] = (await feedRead(page, { q: LATER })).data;
+    await search(page).fill(one!.title);
+    await expect(cards(page)).toHaveCount(1);
+    await toPanel();
+    await expect(cards(page)).toBeInViewport({ ratio: 1 });
+
+    // At rest the column stands where it always does.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await main.boundingBox())!.y).toBeCloseTo(rest, 0);
+  });
+
   test("050 EARS-14: a search nothing matches names itself and is taken away in one press", async ({
     page,
   }) => {

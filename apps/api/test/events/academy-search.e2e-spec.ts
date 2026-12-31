@@ -42,6 +42,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     const tag = randomUUID().slice(0, 8);
     const projectSlug = `search-project-${tag}`;
     const draftSlug = `search-draft-${tag}`;
+    /** Published, carried by no event, last in the alphabet. */
+    const lastSlug = `search-last-${tag}`;
     const projectIds: string[] = [];
     let day = "";
     let month = "";
@@ -152,14 +154,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
         hour: 3,
       });
 
-      for (const [slug, status] of [
-        [projectSlug, "published"],
-        [draftSlug, "draft"],
+      for (const [slug, status, title] of [
+        [projectSlug, "published", `Проект ${projectSlug}`],
+        [draftSlug, "draft", `Проект ${draftSlug}`],
+        [lastSlug, "published", `Яблоко ${tag}`],
       ] as const) {
         const { rows } = await pool.query<{ id: string }>(
           `INSERT INTO projects (slug, stage, title, description, default_audience, status, first_published_at)
            VALUES ($1, 'running', $2, 'Поиск', 'experts', $3, ${status === "published" ? "now()" : "NULL"}) RETURNING id`,
-          [slug, `Проект ${slug}`, status],
+          [slug, title, status],
         );
         projectIds.push(rows[0]!.id);
         await seedProjectResult(pool, rows[0]!.id);
@@ -291,6 +294,15 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(past.facets!.project.find((o) => o.value === projectSlug)).toEqual(
         expect.objectContaining({ label: `Проект ${projectSlug}`, count: 0 }),
       );
+    });
+
+    it("050 EARS-4: a picked record the reading lacks takes its alphabetical place among the options", async () => {
+      const { facets } = await feed({ project: lastSlug });
+      expect(
+        facets!.project
+          .map((option) => option.value)
+          .filter((value) => [projectSlug, lastSlug].includes(value)),
+      ).toEqual([projectSlug, lastSlug]);
     });
   },
 );

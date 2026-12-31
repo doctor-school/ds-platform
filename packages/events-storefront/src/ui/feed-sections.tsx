@@ -424,7 +424,11 @@ export async function FeedBlock({
       : page.cards.filter((card) => card.state !== "cancelled").slice(0, limit);
   const more =
     limit === undefined
-      ? showMoreHref(config.routes.listing, query, page.horizon)
+      ? showMoreHref(
+          config.routes.listing,
+          withOfferedValues(query, page.facetOptions),
+          page.horizon,
+        )
       : config.routes.listing;
   const empty = feedReadsEmpty(page)
     ? await readEmptyFeedState(

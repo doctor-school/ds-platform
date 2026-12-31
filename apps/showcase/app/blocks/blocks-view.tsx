@@ -53,8 +53,14 @@ import {
   EventAboutSection,
   EventProgrammeSection,
   EventPageKicker,
+  AppliedChip,
+  ChipFacet,
+  ComboFacet,
   FilterBar,
   FilterBarTextField,
+  ModeOrListFacet,
+  SearchFacet,
+  SwitchFacet,
   FormActions,
   FormDerivedNote,
   FormFieldGroup,
@@ -3431,6 +3437,117 @@ const DIRECTION_FACETS: FilterFacet[] = [
   },
 ];
 
+const FACET_FIELD_TOPICS = [
+  { id: "arthro", label: "Артроскопия" },
+  { id: "rehab", label: "Реабилитация" },
+  { id: "imaging", label: "Лучевая диагностика" },
+];
+const FACET_FIELD_SHARED = {
+  emptyLabel: "Ничего не найдено",
+  searchLabel: "Найти",
+};
+const facetTopicLabel = (id: string) =>
+  FACET_FIELD_TOPICS.find((topic) => topic.id === id)!.label;
+
+/** 050 EARS-2 — the fields `@ds/listing` composes into a panel or a bar. */
+function FacetFieldsSection() {
+  const [draft, setDraft] = useState("");
+  const [topics, setTopics] = useState<string[]>(["arthro"]);
+  const [specialties, setSpecialties] = useState<string[]>([]);
+  const [mode, setMode] = useState("mine");
+  const [formats, setFormats] = useState<string[]>(["online"]);
+  const [accredited, setAccredited] = useState(false);
+  const toggle = (list: string[], id: string) =>
+    list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+  return (
+    <BlockSection
+      title="Facet fields"
+      exportsLine="SearchFacet · ComboFacet · ModeOrListFacet · ChipFacet · SwitchFacet · AppliedChip — composed by @ds/listing; a page never composes them by hand"
+    >
+      <SubRow label="Preview — one value picked, live">
+        <div className="flex w-full max-w-sm flex-col gap-7 border-2 border-border bg-card p-6">
+          <SearchFacet
+            label="Поиск по названию"
+            placeholder="Например, программа"
+            draft={draft}
+            onDraft={setDraft}
+          />
+          <ComboFacet
+            facet="topic"
+            labels={{
+              label: "Тема",
+              placeholder: "Любая тема",
+              addPlaceholder: "Добавить тему",
+            }}
+            shared={FACET_FIELD_SHARED}
+            options={FACET_FIELD_TOPICS}
+            picked={topics.map((id) => ({
+              id,
+              label: facetTopicLabel(id),
+              onRemove: () => setTopics(toggle(topics, id)),
+            }))}
+            onPick={(id) => setTopics([...topics, id])}
+            removeFacet="Убрать"
+          />
+          <ModeOrListFacet
+            facet="specialty"
+            labels={{
+              label: "Специальность",
+              placeholder: "Выберите специальность",
+              addPlaceholder: "Добавить специальность",
+            }}
+            shared={FACET_FIELD_SHARED}
+            modes={[
+              { id: "mine", label: "Моя и смежные" },
+              { id: "all", label: "Все специальности" },
+            ]}
+            mode={specialties.length > 0 ? null : mode}
+            onMode={(id) => {
+              setMode(id);
+              setSpecialties([]);
+            }}
+            options={FACET_FIELD_TOPICS}
+            picked={specialties.map((id) => ({
+              id,
+              label: facetTopicLabel(id),
+              onRemove: () => setSpecialties(toggle(specialties, id)),
+            }))}
+            onPick={(id) => setSpecialties([...specialties, id])}
+            removeFacet="Убрать"
+          />
+          <ChipFacet
+            label="Формат"
+            options={[
+              { id: "online", label: "Онлайн" },
+              { id: "offline", label: "Очно" },
+            ]}
+            values={formats}
+            onToggle={(id) => setFormats(toggle(formats, id))}
+          />
+          <SwitchFacet
+            label="Только с НМО"
+            checked={accredited}
+            onChange={setAccredited}
+          />
+        </div>
+      </SubRow>
+      <SubRow label="AppliedChip — one applied value under a top bar">
+        <div className="flex flex-wrap gap-2">
+          {topics.map((id) => (
+            <AppliedChip
+              key={id}
+              id={id}
+              label={facetTopicLabel(id)}
+              removeLabel={`Убрать фильтр: ${facetTopicLabel(id)}`}
+              onRemove={() => setTopics(toggle(topics, id))}
+            />
+          ))}
+        </div>
+      </SubRow>
+    </BlockSection>
+  );
+}
+
 function FilterBarSection() {
   const [query, setQuery] = useState("");
   const [applied, setApplied] = useState<string[]>(["draft", "diagnostics"]);
@@ -5938,6 +6055,7 @@ export function BlocksView({ legalDocument, legalOthers }: BlocksViewProps) {
       <EventPageSection />
       <LiveEventStripSection />
       <FilterBarSection />
+      <FacetFieldsSection />
       <ComboboxSection />
       <FormSectionShowcase />
     </div>

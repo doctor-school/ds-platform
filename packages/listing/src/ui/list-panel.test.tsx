@@ -253,6 +253,22 @@ describe("050 the side panel", () => {
     }
   });
 
+  it("050 EARS-9: a reset inside the typing pause drops the typed text for good", () => {
+    vi.useFakeTimers();
+    try {
+      open("/events?kind=club", [KIND]);
+      fireEvent.change(search(), { target: { value: "про" } });
+      act(() => vi.advanceTimersByTime(200));
+      fireEvent.click(screen.getByRole("link", { name: "Сбросить" }));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(url).toBe("/events?tense=past");
+      expect(nav.replace).not.toHaveBeenCalled();
+      expect(search()).toHaveValue("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("050 EARS-5: spaces alone are no search and are not counted", () => {
     open("/events");
     fireEvent.change(search(), { target: { value: "   " } });

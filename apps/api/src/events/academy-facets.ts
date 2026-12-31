@@ -234,12 +234,16 @@ export async function academyFacetOptions(
       const missing = facets[key].filter(
         (slug) => !rows.some((row) => row.slug === slug),
       );
-      const picked =
-        missing.length === 0 ? [] : await publicRecords(db, key, missing);
-      return [
-        ...picked.map((row) => facetOption({ ...row, count: 0 })),
-        ...rows.map((row) => facetOption(row)),
-      ];
+      if (missing.length === 0) return rows.map((row) => facetOption(row));
+      const picked = await publicRecords(db, key, missing);
+      // The database orders the titles, so the added records join by a sort here.
+      return [...rows, ...picked.map((row) => ({ ...row, count: 0 }))]
+        .map((row) => facetOption(row))
+        .sort(
+          (a, b) =>
+            a.title.localeCompare(b.title, "ru") ||
+            a.slug.localeCompare(b.slug),
+        );
     }),
   );
   return { project: project!, expert: expert!, topic: topic! };

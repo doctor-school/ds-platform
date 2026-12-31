@@ -211,17 +211,18 @@ export function picksSpecialty(raw: RawQueryRecord): boolean {
 }
 
 /**
- * The page's query without the Academy values the feed read does not know (050
- * EARS-10). The api ignores a value that names no public record and offers every
- * other picked one, so what its options lack was not applied. A read that failed
- * names no option of any facet and drops nothing.
+ * The page's query without the values the feed read does not know (050 EARS-10):
+ * a project, an expert or a topic of the Academy, a city of the doctor site. The
+ * api ignores a value that is no option and offers every other picked one, so
+ * what its options lack was not applied. A read that failed names no option of
+ * any facet and drops nothing.
  */
 export function withOfferedValues(
   raw: RawQueryRecord,
   read: FeedFacetOptions,
 ): RawQueryRecord {
   const next: RawQueryRecord = { ...raw };
-  for (const key of ["project", "expert", "topic"]) {
+  for (const key of ["project", "expert", "topic", "city"]) {
     const offered = read[key];
     const applied = rawQueryList(raw[key]);
     if (offered === undefined || applied === undefined) continue;

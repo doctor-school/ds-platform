@@ -332,7 +332,9 @@ export async function EventsListingPage({
             </Suspense>
           </aside>
           <div
-            className="flex min-w-0 flex-1 flex-col gap-10"
+            // A result shorter than the panel stays in view beside a panel the
+            // visitor has scrolled to; a longer one has no room to stick.
+            className="flex min-w-0 flex-1 flex-col gap-10 lg:sticky lg:top-4"
             data-testid="events-main-column"
           >
             {/* The leading slot opens the content column, below the brand

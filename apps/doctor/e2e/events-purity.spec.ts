@@ -21,7 +21,7 @@ import { expect, test, type Page } from "@playwright/test";
  *     glossary canon names the organisation «инвестор (организация)» /
  *     «первоинвестор», so «партнёр» is never the money-carrier;
  *  4. НМО only as a badge (the card's `data-event-nmo` chip — the fixture's
- *     evt-3 is accredited) and a facet (the `EventsFilter` panel) — never a
+ *     evt-3 is accredited) and a facet (the filter panel) — never a
  *     heading, the document title or the panel's first (primary) field — read
  *     from the visible panel: the column at 1440, the opened sheet at 390.
  *     The «Только с НМО» switch itself cannot render on today's contract:
@@ -121,7 +121,7 @@ type Scan = {
   panelFields: string[];
 };
 
-/** The `EventsFilter` panel: `<section aria-label="Фильтры">` (events-filter.tsx). */
+/** The filter panel: `<section aria-label="Фильтры">` (`ListPanel` of `@ds/listing`). */
 const PANEL = 'section[aria-label="Фильтры"]';
 /** The facet sheet below 1024 px — mounted only while open, portalled to `<body>`. */
 const SHEET = '[data-testid="events-filter-sheet"]';
@@ -198,7 +198,7 @@ async function scan(page: Page, panelRoot: string): Promise<Scan> {
         ),
       ];
 
-      // The visible panel's fields in order. The doctor `EventsFilter` is its
+      // The visible panel's fields in order. The doctor panel is its
       // optional «Фильтры» header, then ONE container whose children are the
       // fields (query, specialty, format, kind, city, direction, «Только с
       // НМО»); its first child is the screen's primary filter.

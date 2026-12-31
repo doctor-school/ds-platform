@@ -120,7 +120,7 @@ another visitor.
   `findFeedRows` (whose ONE predicate carries targeting, `kind`, `format` and
   `q` — so the feed, its «показать ещё» probe, the grid, the month counts and
   the `kind` facet options count one narrowed set) and narrows with the same
-  `applyCardFacets` (the constant card facts `nmo` / `free` / `city`) over the
+  `applyCardFacets` (the constant card facts `nmo` / `free`) over the
   same `cardFacetsOf` projection the day feed uses. A grid count and the feed's
   day-group size for that day are therefore the same number by construction.
   The month codec (`parseDoctorEventsMonthQuery`) delegates its facet half to

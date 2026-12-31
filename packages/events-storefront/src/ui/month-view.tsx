@@ -270,16 +270,22 @@ export async function MonthGridBlock({
       };
       return (
         <BlockRetry retry={retry.bind(null, input)}>
-          <BlockError
-            title={t.errorTitle}
-            description={t.errorBody}
-            testId="events-month-error"
-          />
+          <div className="mt-7">
+            <BlockError
+              title={t.errorTitle}
+              description={t.errorBody}
+              testId="events-month-error"
+            />
+          </div>
         </BlockRetry>
       );
     }
     if (empty !== null) {
-      return <EmptyFeedBlock testId="events-month-empty" empty={empty} />;
+      return (
+        <div className="mt-7">
+          <EmptyFeedBlock testId="events-month-empty" empty={empty} />
+        </div>
+      );
     }
     const grid = buildMonthGrid({
       month: displayed,

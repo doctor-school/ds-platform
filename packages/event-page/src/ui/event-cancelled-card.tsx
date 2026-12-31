@@ -54,18 +54,22 @@ export function EventCancelledCard({
             >
               {timeLabel}
             </s>
+            {/* The date is one inline block: a line that is too short for it with
+                its year (#5214) moves it down whole. */}
             <span className="text-caption font-extrabold uppercase leading-snug tracking-wider text-muted-foreground">
               <span
                 data-testid="event-cancelled-scheduled-desktop"
                 className="hidden layout:inline"
               >
-                {notice.scheduled.desktop} {dateLabel}
+                {notice.scheduled.desktop}{" "}
+                <span className="inline-block">{dateLabel}</span>
               </span>
               <span
                 data-testid="event-cancelled-scheduled-mobile"
                 className="layout:hidden"
               >
-                {notice.scheduled.mobile} {dateLabel}
+                {notice.scheduled.mobile}{" "}
+                <span className="inline-block">{dateLabel}</span>
               </span>
             </span>
           </div>
@@ -110,7 +114,7 @@ export function EventCancelledCard({
                     <span className="mt-1 block break-words text-base font-bold text-foreground">
                       {notice.replacement.title}
                     </span>
-                    <span className="mt-0.5 block text-caption font-semibold text-muted-foreground">
+                    <span className="mt-0.5 block text-caption font-semibold text-balance text-muted-foreground">
                       {replacementStartLabel}
                     </span>
                   </span>

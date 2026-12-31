@@ -90,11 +90,13 @@ const SLOT_JOB = job("slot-gate", "completed", "skipped");
 /** The parts of the suite: all in one state, but for the ones named in `over`. */
 const parts = (state, over = {}) =>
   PART_NAMES.map((name) => job(`suite-${name}`, ...(over[name] ?? state)));
-/** The second jobs (#5284): all skipped, but for the ones named in `over`. */
-const again = (over = {}) => [
-  job("converge-again", ...(over.converge ?? ["completed", "skipped"])),
-  ...PART_NAMES.map((name) => job(`suite-${name}-again`, ...(over[name] ?? ["completed", "skipped"]))),
+/** The second (#5284) or third (#5306) jobs: all skipped, but for the ones named in `over`. */
+const others = (suffix) => (over = {}) => [
+  job(`converge-${suffix}`, ...(over.converge ?? ["completed", "skipped"])),
+  ...PART_NAMES.map((name) => job(`suite-${name}-${suffix}`, ...(over[name] ?? ["completed", "skipped"]))),
 ];
+const again = others("again");
+const third = others("third");
 const SUITE_RUNS = [SLOT_JOB, job("converge"), ...parts(["in_progress", ""])];
 const run = (over) => ({
   databaseId: 44500619750,
@@ -137,6 +139,13 @@ test("5127: every moment of the stage part holds the slot, the ones between its 
       ...parts(["completed"]),
       ...again({ [name]: ["in_progress", ""] }),
     ]),
+    // 5306: the same for a second job that ended green: its third is not listed yet, waits or runs.
+    [job("converge"), job("converge-again"), job("converge-third", "queued", "")],
+    ...PART_NAMES.flatMap((name) =>
+      [third().filter((j) => !j.name.includes(name)), third({ [name]: ["queued", ""] }), third({ [name]: ["in_progress", ""] })].map(
+        (last) => [job("converge"), ...parts(["completed"]), ...again({ [name]: ["completed", "success"] }), ...last],
+      ),
+    ),
   ])
     assert.notEqual(actionsRunHold([run({ jobs })]), null, JSON.stringify(jobs));
 });
@@ -149,6 +158,10 @@ test("5127: a Main candidate run does not hold the slot before its stage part st
     [ci, { ...ci, name: "images / build (api)" }],
     [ci, SLOT_JOB, job("converge"), ...parts(["completed"]), ...again()],
     [ci, SLOT_JOB, job("converge"), ...parts(["completed"]), ...again({ doors: ["completed", "failure"] })],
+    ...["success", "failure"].map((end) => [
+      ci, SLOT_JOB, job("converge"), ...parts(["completed"]), ...again({ doors: ["completed", "success"] }), ...third({ doors: ["completed", end] }),
+    ]),
+    [ci, SLOT_JOB, job("converge"), ...parts(["completed"]), ...again({ doors: ["completed", "success"] }), ...third()],
     [ci, SLOT_JOB, job("converge"), ...parts(["completed", "skipped"]), ...again({ converge: ["completed", "failure"] })],
     [ci, SLOT_JOB, job("converge"), ...parts(["completed", "failure"])],
     [ci, SLOT_JOB, job("converge", "completed", "failure"), ...parts(["completed", "skipped"])],

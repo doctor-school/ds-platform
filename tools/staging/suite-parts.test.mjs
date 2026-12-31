@@ -401,6 +401,7 @@ describe("5178: one verdict over all parts", () => {
           [`PART_${name.toUpperCase()}`, "success"],
           [`REPORT_${name.toUpperCase()}`, report(name)],
           [`PART_${name.toUpperCase()}_AGAIN`, "skipped"],
+          [`PART_${name.toUpperCase()}_THIRD`, "skipped"],
         ]),
       ),
       ...over,
@@ -425,9 +426,29 @@ describe("5178: one verdict over all parts", () => {
       );
     });
 
+    /** The same end, one machine later (#5306). */
+    const later = (ends) => ({
+      PART_DOORS_AGAIN: "success",
+      UNREACHABLE_DOORS_AGAIN: "true",
+      ...Object.fromEntries(Object.entries(ends).map(([key, value]) => [key.replace(/_AGAIN$/, "_THIRD"), value])),
+    });
+
+    it("5306: the third passed: green, on its report alone", () => {
+      const ends = later({ PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: report("doors") });
+      assert.equal(verdict({ ...lost, ...ends }).ok, true);
+      // A report of a job that handed its work over is not read.
+      assert.equal(verdict({ ...lost, ...ends, REPORT_DOORS_AGAIN: red }).ok, true);
+      assert.equal(verdict({ ...lost, ...ends, REPORT_DOORS_THIRD: red, REPORT_DOORS_AGAIN: report("doors") }).ok, false);
+    });
+
+    it("5306: the third machine had no path either: red, and named", () => {
+      const merged = verdict({ ...lost, ...later({ PART_DOORS_AGAIN: "failure", UNREACHABLE_DOORS_AGAIN: "true" }) });
+      assert.equal(merged.ok, false);
+      assert.match(merged.description, /doors \(stage unreachable from the third machine\)/);
+    });
+
     for (const [label, again, why] of [
       ["failed", { PART_DOORS_AGAIN: "failure", REPORT_DOORS_AGAIN: red }, /./],
-      ["had no path either", { PART_DOORS_AGAIN: "failure", UNREACHABLE_DOORS_AGAIN: "true" }, /doors \(stage unreachable from the second machine\)/],
       ["was cancelled", { PART_DOORS_AGAIN: "cancelled" }, /doors \(cancelled\)/],
       ["was skipped", { PART_DOORS_AGAIN: "skipped" }, /doors \(not run\)/],
       ["is missing", { PART_DOORS_AGAIN: "" }, /doors \(not run\)/],
@@ -435,10 +456,12 @@ describe("5178: one verdict over all parts", () => {
       ["came too late for the data", { PART_DOORS_AGAIN: "failure", REFUSED_DOORS_AGAIN: "golden data too old" }, /doors \(golden data too old\)/],
       ["ran another commit", { PART_DOORS_AGAIN: "success", REPORT_DOORS_AGAIN: encodePartResult({ ...part("doors").data, sha: "b".repeat(40) }) }, /doors \(another commit\)/],
     ])
-      it(`the second ${label}: red, and named`, () => {
-        const merged = verdict({ ...lost, ...again });
-        assert.equal(merged.ok, false);
-        assert.match(merged.description, why);
+      it(`the second, or the third, ${label}: red, and named`, () => {
+        for (const ends of [again, later(again)]) {
+          const merged = verdict({ ...lost, ...ends });
+          assert.equal(merged.ok, false);
+          assert.match(merged.description, why);
+        }
       });
 
     it("a green second job never covers a first one that failed, was cancelled or did run", () => {
@@ -448,8 +471,13 @@ describe("5178: one verdict over all parts", () => {
         { PART_DOORS: "cancelled", ...lost },
         { PART_DOORS: "failure", ...lost },
         { PART_DOORS: "success", REPORT_DOORS: "" },
-      ])
+      ]) {
         assert.equal(verdict({ ...first, ...again }).ok, false, JSON.stringify(first));
+        // Nor a green third job a second one that did not hand over.
+        const second = Object.fromEntries(Object.entries({ REPORT_DOORS: "", ...first }).map(([k, v]) => [`${k}_AGAIN`, v]));
+        const green = { PART_DOORS_THIRD: "success", REPORT_DOORS_THIRD: report("doors") };
+        assert.equal(verdict({ ...lost, ...second, ...green }).ok, false, JSON.stringify(second));
+      }
     });
 
     it("a first job that lost the path and then failed or was cancelled names one machine's end, not two", () => {
@@ -463,17 +491,19 @@ describe("5178: one verdict over all parts", () => {
           PART_NAMES.flatMap((name) => [
             [`UNREACHABLE_${name.toUpperCase()}`, "true"],
             [`REPORT_${name.toUpperCase()}`, ""],
-            [`PART_${name.toUpperCase()}_AGAIN`, "failure"],
+            [`PART_${name.toUpperCase()}_AGAIN`, "success"],
             [`UNREACHABLE_${name.toUpperCase()}_AGAIN`, "true"],
+            [`PART_${name.toUpperCase()}_THIRD`, "failure"],
+            [`UNREACHABLE_${name.toUpperCase()}_THIRD`, "true"],
           ]),
         ),
       );
       assert.equal(merged.ok, false);
-      assert.equal(merged.description, "suite not run: stage unreachable from the second machine");
+      assert.equal(merged.description, "suite not run: stage unreachable from the third machine");
       assert.equal(merged.unreachable, true);
     });
 
-    it("both jobs of every part skipped is red", () => {
+    it("all jobs of every part skipped is red", () => {
       const skipped = Object.fromEntries(PART_NAMES.map((name) => [`PART_${name.toUpperCase()}`, "skipped"]));
       assert.equal(mergeParts({ parts: partsFromEnv(skipped), sha: SHA }).ok, false);
     });

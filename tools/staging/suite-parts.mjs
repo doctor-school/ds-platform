@@ -54,12 +54,22 @@ export const SUITE_PARTS = Object.freeze([
 export const PART_NAMES = Object.freeze(SUITE_PARTS.map((part) => part.name));
 
 /**
+ * The jobs of one part in stage.yml, in their order: its name with each suffix. A job that
+ * ended green without its work handed it to the next one (#5284, #5306).
+ */
+export const MACHINES = Object.freeze(["", "-again", "-third"]);
+
+/**
  * `timeout-minutes` of a part's job (stage.yml), with room for two provider repeats or for
  * the second try of up to SECOND_TRY_MAX tests; a part that needs more is cancelled = red.
  */
 export const PART_LIMIT_MINUTES = 75;
 
-/** The longest wait of a part for a machine that the golden data must outlast (#5178: 80 min seen). */
+/**
+ * The longest wait of a part for a machine that the golden data must outlast (#5178: 80 min
+ * seen). A part handed over twice waits three times (#5306), minutes each as a rule: together
+ * they may take up to `start-by` of golden-age.mjs, 4 h after the seed, which each job checks.
+ */
 export const PART_QUEUE_MINUTES = 90;
 
 const feature = (host, dir) =>

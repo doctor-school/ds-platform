@@ -38,15 +38,18 @@ name: Stage main
 # while it serves everybody else. A `converge` whose ssh made no connection, or a part that
 # got no reply from the edge before its first test, did nothing on the box: it ends green
 # with the output `unreachable`, and its `<job>-again` does the same work on another
-# machine, once. The first job must not be red: the release gate reads every check-run of
-# the commit (tools/deploy/ci-gate.mjs). A second machine without an answer is red.
-# A first job in the region us-west-2 hands its work over in the same way at once, without
-# asking the box (#5291); the step «The region of this machine» says why. The `-again` job
-# works in every region. An `-again` job runs only for a first job that handed its work over,
-# for either reason; otherwise it is skipped and takes no machine.
+# machine; that one hands over by the same rule, to `<job>-third` (#5306), the last. A job
+# that hands over must not be red: the release gate reads every check-run of the commit
+# (tools/deploy/ci-gate.mjs). A third machine without an answer is red.
+# A job in the region us-west-2 hands its work over in the same way at once, without asking
+# the box (#5291); the step «The region of this machine» says why. Only the third job works
+# in every region. A second or third job runs only when the job before it handed its work
+# over, for either reason; otherwise it is skipped and takes no machine.
+# A part that loses the stage in the middle of its tests is not handed over: e2e-stage.mjs
+# ends it, red, and the verdict names the lost connection (#5306, tools/staging/stage-watch.mjs).
 #
 # Commit status `stage-suite` on the SHA: pending when the converge starts (after a hand-over
-# by region `converge-again` writes it, the first job writes none), then ONE success /
+# by region the next job writes it, the one before writes none), then ONE success /
 # failure with counts only, written by `verdict`: success only if every part ran and passed. It is the check the release gate requires; the end
 # of the whole Main candidate run wakes the continuous-deployment trigger (auto-deploy.yml).
 #
@@ -178,11 +181,11 @@ jobs:
           region=$(find /home/runner -maxdepth 4 -name .setup_info -exec grep -ohE 'Region: [a-z0-9-]+' {} + 2>/dev/null | head -n 1) || true
           region=${region#Region: }
           echo "MACHINE=machine: region ${region:-unknown}" >> "$GITHUB_ENV"
-          # #5291: up to 2026-12-30, 7 of 24 jobs in this region lost the box, 0 of 108
-          # elsewhere, and 2 of the last 3 lost it after a good start, so a check at the
-          # start does not help. The `-again` jobs that land there still log their region
-          # and the answer: if they stop losing the box over a comparable sample, delete this.
-          if [[ "$region" == us-west-2 && "$GITHUB_JOB" != *-again ]]; then
+          # #5291, #5306: up to 2026-12-31, 8 of 25 jobs in this region lost the box, 0 of 108
+          # elsewhere, and 3 of the last 4 lost it after a good start, so a check at the
+          # start does not help. Only a third job still works there, too seldom for a sample:
+          # to learn whether the region has healed, take this rule out for a while.
+          if [[ "$region" == us-west-2 && "$GITHUB_JOB" != *-third ]]; then
             echo "HAND_OVER=true" >> "$GITHUB_ENV"
             echo "machine: region $region; stage: not asked, handed over by region"
             echo "::warning::machines in $region often lose the stage box: this job did not ask it, its work runs on another machine"
@@ -271,7 +274,7 @@ jobs:
                 # machine may try. A refused key or host key is an error of ours.
                 if ! grep -Eq '^(Host key verification failed|[^ ]+: Permission denied )' <<<"$err"; then
                   echo "unreachable=true" >> "$GITHUB_OUTPUT"
-                  if [[ "$GITHUB_JOB" != *-again ]]; then
+                  if [[ "$GITHUB_JOB" != *-third ]]; then
                     echo "::warning::this machine has no path to the stage box, the converge was not started: it starts on another machine"
                     exit 0
                   fi
@@ -373,7 +376,7 @@ jobs:
           UNREACHABLE: ${{ steps.start.outputs.unreachable }}
         run: |
           why="stage main converge failed — suite not run"
-          [ "$UNREACHABLE" != "true" ] || why="stage unreachable from the second machine — converge not started, suite not run"
+          [ "$UNREACHABLE" != "true" ] || why="stage unreachable from the third machine — converge not started, suite not run"
           [ "$GOLDEN" != "failure" ] || why="suite not run: golden data too old or of unknown age"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
             -f state=failure -f context="$STATUS_CONTEXT" \
@@ -395,16 +398,27 @@ jobs:
     outputs: *converge-outputs
     permissions: *converge-permissions
     steps: *converge-steps
+  # The third machine, and the last (#5306).
+  converge-third:
+    needs: converge-again
+    if: needs.converge-again.outputs.unreachable == 'true'
+    runs-on: ubuntu-latest
+    environment: stage
+    timeout-minutes: 55
+    outputs: *converge-outputs
+    permissions: *converge-permissions
+    steps: *converge-steps
 
   # One part of the suite; the part is the job's own name after `suite-`. The jobs below it
   # are the same job under another name (tools/ci/stage-workflow.test.mjs holds the names
   # against tools/staging/suite-parts.mjs).
   suite-staff: &suite
-    needs: [converge, converge-again]
-    # `!cancelled()`: a skipped `converge-again` would skip the part. One of the two must
-    # have converged; the first also ends green when it could not start.
+    needs: [converge, converge-again, converge-third]
+    # `!cancelled()`: a skipped `converge-again` would skip the part. One of the three must
+    # have converged; the first two also end green when they could not start.
     if: >-
-      !cancelled() && (needs.converge-again.result == 'success' ||
+      !cancelled() && (needs.converge-third.result == 'success' ||
+      needs.converge-again.result == 'success' && needs.converge-again.outputs.unreachable != 'true' ||
       needs.converge.result == 'success' && needs.converge.outputs.unreachable != 'true')
     # Pinned (#4699): ubuntu-latest is 26.04, where `playwright install --with-deps` fails (no fonts-unifont); lift once a Playwright release installs cleanly on 26.04.
     runs-on: ubuntu-24.04
@@ -439,8 +453,8 @@ jobs:
       - name: The golden data outlast this part
         id: fresh
         env:
-          START_BY: ${{ needs.converge.outputs.start-by || needs.converge-again.outputs.start-by }}
-          REPEAT: ${{ needs.converge.outputs.repeat || needs.converge-again.outputs.repeat }}
+          START_BY: ${{ needs.converge.outputs.start-by || needs.converge-again.outputs.start-by || needs.converge-third.outputs.start-by }}
+          REPEAT: ${{ needs.converge.outputs.repeat || needs.converge-again.outputs.repeat || needs.converge-third.outputs.repeat }}
         run: |
           [[ "$START_BY" =~ ^[0-9]+$ ]] && [ "$(date +%s)" -le "$START_BY" ] && exit 0
           echo "refused=golden data too old" >> "$GITHUB_OUTPUT"
@@ -451,7 +465,8 @@ jobs:
       - name: Name the part and its report dir
         run: |
           part=${GITHUB_JOB#suite-}
-          echo "PART=${part%-again}" >> "$GITHUB_ENV"
+          part=${part%-again}
+          echo "PART=${part%-third}" >> "$GITHUB_ENV"
           echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
       - *machine
       # Before the checkout and the install, so that a machine without a path gives up
@@ -481,8 +496,8 @@ jobs:
           done
           echo "$MACHINE; stage: no answer in 4 attempts (curl error $rc)"
           echo "unreachable=true" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_JOB" == *-again ]]; then
-            echo "::error::the stage gives no answer to the second machine: this part did not run"
+          if [[ "$GITHUB_JOB" == *-third ]]; then
+            echo "::error::the stage gives no answer to the third machine: this part did not run"
             exit 1
           fi
           echo "::warning::this machine has no path to the stage: the part runs on another machine"
@@ -600,7 +615,7 @@ jobs:
           # The health read got no reply in any attempt, so no test ran.
           if [ "$rc" -eq 2 ] && jq -e '.unreachable == true' "$RUNNER_TEMP/part.json" > /dev/null 2>&1; then
             echo "unreachable=true" >> "$GITHUB_OUTPUT"
-            [[ "$GITHUB_JOB" == *-again ]] || { echo "::warning::this machine lost its path to the stage before the first test: the part runs on another machine"; exit 0; }
+            [[ "$GITHUB_JOB" == *-third ]] || { echo "::warning::this machine lost its path to the stage before the first test: the part runs on another machine"; exit 0; }
           fi
           exit "$rc"
 
@@ -630,6 +645,7 @@ jobs:
           # pipefail: a failed tar or ssh (cap exceeded, key or host refusal) must
           # not pass for a shipped report. The upload never decides the suite
           # verdict, so a failure is a warning + a step-summary line, not a red step.
+          # `ServerAlive*`: a connection that dies is given up after a minute (#5306).
           # One dir per attempt and part (#4250, #5178): a re-run on the same SHA never overwrites the
           # failed attempt's report. The key and the path come from e2e-stage.mjs.
           if ! attempt=$(node --input-type=module -e '
@@ -647,6 +663,7 @@ jobs:
           tar -C "$REPORT_DIR" -cf - . | ssh -i "$RUNNER_TEMP/stage-ssh/key" \
             -o UserKnownHostsFile="$RUNNER_TEMP/stage-ssh/known_hosts" \
             -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
             "$STAGE_SSH_USER@$STAGE_SSH_HOST" "upload-report $SHA $key" \
             > "$RUNNER_TEMP/upload.out" 2>&1
           rc=$?
@@ -673,7 +690,7 @@ jobs:
 
   # The second machine of a part (#5284): the same steps, inputs, limit and freshness check.
   suite-staff-again:
-    needs: [converge, converge-again, suite-staff]
+    needs: [converge, converge-again, converge-third, suite-staff]
     if: "!cancelled() && needs.suite-staff.result == 'success' && needs.suite-staff.outputs.unreachable == 'true'"
     runs-on: ubuntu-24.04
     environment: stage
@@ -683,7 +700,7 @@ jobs:
     env: *suite-env
     steps: *suite-steps
   suite-doors-again:
-    needs: [converge, converge-again, suite-doors]
+    needs: [converge, converge-again, converge-third, suite-doors]
     if: "!cancelled() && needs.suite-doors.result == 'success' && needs.suite-doors.outputs.unreachable == 'true'"
     runs-on: ubuntu-24.04
     environment: stage
@@ -693,8 +710,40 @@ jobs:
     env: *suite-env
     steps: *suite-steps
   suite-content-again:
-    needs: [converge, converge-again, suite-content]
+    needs: [converge, converge-again, converge-third, suite-content]
     if: "!cancelled() && needs.suite-content.result == 'success' && needs.suite-content.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+
+  # The third machine of a part, and the last (#5306).
+  suite-staff-third:
+    needs: [converge, converge-again, converge-third, suite-staff-again]
+    if: "!cancelled() && needs.suite-staff-again.result == 'success' && needs.suite-staff-again.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-doors-third:
+    needs: [converge, converge-again, converge-third, suite-doors-again]
+    if: "!cancelled() && needs.suite-doors-again.result == 'success' && needs.suite-doors-again.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-content-third:
+    needs: [converge, converge-again, converge-third, suite-content-again]
+    if: "!cancelled() && needs.suite-content-again.result == 'success' && needs.suite-content-again.outputs.unreachable == 'true'"
     runs-on: ubuntu-24.04
     environment: stage
     timeout-minutes: 75
@@ -709,16 +758,20 @@ jobs:
     needs:
       - converge
       - converge-again
+      - converge-third
       - suite-staff
       - suite-staff-again
+      - suite-staff-third
       - suite-doors
       - suite-doors-again
+      - suite-doors-third
       - suite-content
       - suite-content-again
-    # A converge that failed, on either machine, has written the status itself.
+      - suite-content-third
+    # A converge that failed, on any machine, has written the status itself.
     if: >-
       always() && needs.converge.result == 'success' &&
-      (needs.converge.outputs.unreachable != 'true' || needs.converge-again.result != 'failure')
+      needs.converge-again.result != 'failure' && needs.converge-third.result != 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -751,6 +804,10 @@ jobs:
           REPORT_STAFF_AGAIN: ${{ needs.suite-staff-again.outputs.report }}
           UNREACHABLE_STAFF_AGAIN: ${{ needs.suite-staff-again.outputs.unreachable }}
           REFUSED_STAFF_AGAIN: ${{ needs.suite-staff-again.outputs.refused }}
+          PART_STAFF_THIRD: ${{ needs.suite-staff-third.result }}
+          REPORT_STAFF_THIRD: ${{ needs.suite-staff-third.outputs.report }}
+          UNREACHABLE_STAFF_THIRD: ${{ needs.suite-staff-third.outputs.unreachable }}
+          REFUSED_STAFF_THIRD: ${{ needs.suite-staff-third.outputs.refused }}
           PART_DOORS: ${{ needs.suite-doors.result }}
           REPORT_DOORS: ${{ needs.suite-doors.outputs.report }}
           UNREACHABLE_DOORS: ${{ needs.suite-doors.outputs.unreachable }}
@@ -759,6 +816,10 @@ jobs:
           REPORT_DOORS_AGAIN: ${{ needs.suite-doors-again.outputs.report }}
           UNREACHABLE_DOORS_AGAIN: ${{ needs.suite-doors-again.outputs.unreachable }}
           REFUSED_DOORS_AGAIN: ${{ needs.suite-doors-again.outputs.refused }}
+          PART_DOORS_THIRD: ${{ needs.suite-doors-third.result }}
+          REPORT_DOORS_THIRD: ${{ needs.suite-doors-third.outputs.report }}
+          UNREACHABLE_DOORS_THIRD: ${{ needs.suite-doors-third.outputs.unreachable }}
+          REFUSED_DOORS_THIRD: ${{ needs.suite-doors-third.outputs.refused }}
           PART_CONTENT: ${{ needs.suite-content.result }}
           REPORT_CONTENT: ${{ needs.suite-content.outputs.report }}
           UNREACHABLE_CONTENT: ${{ needs.suite-content.outputs.unreachable }}
@@ -767,6 +828,10 @@ jobs:
           REPORT_CONTENT_AGAIN: ${{ needs.suite-content-again.outputs.report }}
           UNREACHABLE_CONTENT_AGAIN: ${{ needs.suite-content-again.outputs.unreachable }}
           REFUSED_CONTENT_AGAIN: ${{ needs.suite-content-again.outputs.refused }}
+          PART_CONTENT_THIRD: ${{ needs.suite-content-third.result }}
+          REPORT_CONTENT_THIRD: ${{ needs.suite-content-third.outputs.report }}
+          UNREACHABLE_CONTENT_THIRD: ${{ needs.suite-content-third.outputs.unreachable }}
+          REFUSED_CONTENT_THIRD: ${{ needs.suite-content-third.outputs.refused }}
         run: node tools/staging/suite-verdict.mjs --expect-sha "$SHA" --out "$RUNNER_TEMP/verdict.json"
       - name: Commit status — the suite verdict
         if: always()
@@ -925,7 +990,8 @@ jobs:
       - name: Name the part and its report dir
         run: |
           part=${GITHUB_JOB#slot-suite-}
-          echo "PART=${part%-again}" >> "$GITHUB_ENV"
+          part=${part%-again}
+          echo "PART=${part%-third}" >> "$GITHUB_ENV"
           echo "REPORT_DIR=$RUNNER_TEMP/e2e-report" >> "$GITHUB_ENV"
       - *machine
       - *path
@@ -1023,7 +1089,7 @@ jobs:
           # The health read got no reply in any attempt, so no test ran.
           if [ "$rc" -eq 2 ] && jq -e '.unreachable == true' "$RUNNER_TEMP/part.json" > /dev/null 2>&1; then
             echo "unreachable=true" >> "$GITHUB_OUTPUT"
-            [[ "$GITHUB_JOB" == *-again ]] || { echo "::warning::this machine lost its path to the stage before the first test: the part runs on another machine"; exit 0; }
+            [[ "$GITHUB_JOB" == *-third ]] || { echo "::warning::this machine lost its path to the stage before the first test: the part runs on another machine"; exit 0; }
           fi
           exit "$rc"
 
@@ -1075,6 +1141,38 @@ jobs:
     env: *slot-suite-env
     steps: *slot-suite-steps
 
+  # The third machine of a part, and the last, as for `main` (#5306).
+  slot-suite-staff-third:
+    needs: [slot-gate, slot-suite-staff-again]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-staff-again.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-doors-third:
+    needs: [slot-gate, slot-suite-doors-again]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-doors-again.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-content-third:
+    needs: [slot-gate, slot-suite-content-again]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-content-again.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+
   # slot-verdict — the branch's code, treated as PR code: no environment, no secret,
   # only `GITHUB_TOKEN` with `pull-requests: write` (+ `contents: read` for its
   # checkout). It renders the comment from the outputs of all parts (data, escaped to
@@ -1085,10 +1183,13 @@ jobs:
       - slot-gate
       - slot-suite-staff
       - slot-suite-staff-again
+      - slot-suite-staff-third
       - slot-suite-doors
       - slot-suite-doors-again
+      - slot-suite-doors-third
       - slot-suite-content
       - slot-suite-content-again
+      - slot-suite-content-third
     if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1119,18 +1220,27 @@ jobs:
           PART_STAFF_AGAIN: ${{ needs.slot-suite-staff-again.result }}
           REPORT_STAFF_AGAIN: ${{ needs.slot-suite-staff-again.outputs.report }}
           UNREACHABLE_STAFF_AGAIN: ${{ needs.slot-suite-staff-again.outputs.unreachable }}
+          PART_STAFF_THIRD: ${{ needs.slot-suite-staff-third.result }}
+          REPORT_STAFF_THIRD: ${{ needs.slot-suite-staff-third.outputs.report }}
+          UNREACHABLE_STAFF_THIRD: ${{ needs.slot-suite-staff-third.outputs.unreachable }}
           PART_DOORS: ${{ needs.slot-suite-doors.result }}
           REPORT_DOORS: ${{ needs.slot-suite-doors.outputs.report }}
           UNREACHABLE_DOORS: ${{ needs.slot-suite-doors.outputs.unreachable }}
           PART_DOORS_AGAIN: ${{ needs.slot-suite-doors-again.result }}
           REPORT_DOORS_AGAIN: ${{ needs.slot-suite-doors-again.outputs.report }}
           UNREACHABLE_DOORS_AGAIN: ${{ needs.slot-suite-doors-again.outputs.unreachable }}
+          PART_DOORS_THIRD: ${{ needs.slot-suite-doors-third.result }}
+          REPORT_DOORS_THIRD: ${{ needs.slot-suite-doors-third.outputs.report }}
+          UNREACHABLE_DOORS_THIRD: ${{ needs.slot-suite-doors-third.outputs.unreachable }}
           PART_CONTENT: ${{ needs.slot-suite-content.result }}
           REPORT_CONTENT: ${{ needs.slot-suite-content.outputs.report }}
           UNREACHABLE_CONTENT: ${{ needs.slot-suite-content.outputs.unreachable }}
           PART_CONTENT_AGAIN: ${{ needs.slot-suite-content-again.result }}
           REPORT_CONTENT_AGAIN: ${{ needs.slot-suite-content-again.outputs.report }}
           UNREACHABLE_CONTENT_AGAIN: ${{ needs.slot-suite-content-again.outputs.unreachable }}
+          PART_CONTENT_THIRD: ${{ needs.slot-suite-content-third.result }}
+          REPORT_CONTENT_THIRD: ${{ needs.slot-suite-content-third.outputs.report }}
+          UNREACHABLE_CONTENT_THIRD: ${{ needs.slot-suite-content-third.outputs.unreachable }}
           BRANCH: ${{ github.ref_name }}
         run: |
           if ! [[ "$SLOT" =~ ^pr-[1-9][0-9]{0,9}$ ]]; then

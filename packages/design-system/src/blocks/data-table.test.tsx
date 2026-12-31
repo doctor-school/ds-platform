@@ -782,14 +782,14 @@ describe("<DataTable> sortable columns (044 EARS-22)", () => {
     }
   });
 
-  it("044 EARS-22: a header detail is a second, smaller line inside the same sort button, which reads «header · detail»", () => {
+  it("044 EARS-22: a header detail is a second, smaller line inside the same sort button, named by both visible lines", () => {
     renderTable({
       columns: [SORTABLE[0]!, { ...SORTABLE[1]!, headerDetail: "день 23.04" }],
       sort: { key: "count", direction: "asc" },
       onSortChange: () => {},
     });
     const button = screen.getByRole("button", {
-      name: "Материалов · день 23.04",
+      name: "Материалов день 23.04",
     });
     const detail = within(button).getByText("день 23.04");
     expect(detail.className).toContain("normal-case");

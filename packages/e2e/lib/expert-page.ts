@@ -33,7 +33,7 @@ export async function expectFitsAndPassesAxe(page: Page): Promise<void> {
   ).toEqual([]);
 }
 
-/** The names of the keyboard stops from `first` to `last`, both included. */
+/** The titles of the keyboard stops from `first` to `last`, both included. */
 export async function tabStops(
   page: Page,
   first: Locator,
@@ -42,6 +42,14 @@ export async function tabStops(
   const names: string[] = [];
   await first.focus();
   for (let stop = 0; stop < 30; stop += 1) {
+    if (await last.evaluate((row) => row === document.activeElement)) {
+      const lines = await last
+        .locator("> span:not([aria-hidden]) > span")
+        .allTextContents();
+      await expect(last).toHaveAccessibleName(lines.join(" "));
+      names.push(await last.locator("[data-expert-project-title]").innerText());
+      break;
+    }
     names.push(
       (await page.evaluate(() => {
         const at = document.activeElement;
@@ -49,7 +57,6 @@ export async function tabStops(
         return (label ? document.getElementById(label) : at)?.textContent;
       })) ?? "",
     );
-    if (await last.evaluate((row) => row === document.activeElement)) break;
     await page.keyboard.press("Tab");
   }
   return names;

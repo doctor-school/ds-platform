@@ -1,0 +1,8 @@
+---
+"@ds/design-system": patch
+"@ds/storefront-shell": patch
+"@ds/learning": patch
+"@ds/admin": patch
+---
+
+Include the visible text in the accessible names of expert, project and organisation links, the month picker, the profile chip, file picker, roster controls, lesson event controls and links to original posts. The six browser scanner consumers now use axe 4.14.1.

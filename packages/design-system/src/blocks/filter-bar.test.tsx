@@ -551,8 +551,8 @@ describe("<FilterBar>", () => {
       );
       expect(screen.getByText("2")).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Все фильтры, применено: 2" }),
-      ).toBeInTheDocument();
+        screen.getByRole("button", { name: "Все фильтры 2" }),
+      ).toHaveAccessibleDescription("применено: 2");
     });
 
     it("keeps «Сбросить всё» beside the chips it clears", () => {

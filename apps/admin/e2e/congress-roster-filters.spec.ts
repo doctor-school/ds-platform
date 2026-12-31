@@ -217,9 +217,8 @@ test.describe("044 EARS-23 — the roster's column filters (F1)", () => {
     await expect(total(page)).toHaveText("Найдено: 3");
     await expect(chip(page, "Место работы: гкб")).toBeVisible();
     await expect(page).toHaveURL(/workplace=%D0%B3%D0%BA%D0%B1/);
-    await expect(toggle(page)).toHaveAccessibleName(
-      "Все фильтры, применено: 1",
-    );
+    await expect(toggle(page)).toHaveAccessibleName("Все фильтры 1");
+    await expect(toggle(page)).toHaveAccessibleDescription("применено: 1");
 
     await page.getByTestId("roster-filter-specialty").click();
     await pickComboboxOption(page, "Поиск специальности", "Терапия", /^Терапия$/);
@@ -235,9 +234,8 @@ test.describe("044 EARS-23 — the roster's column filters (F1)", () => {
     await expect(chip(page, "Место работы: гкб")).toBeVisible();
     await expect(chip(page, "Специальность: Терапия")).toBeVisible();
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle(page)).toHaveAccessibleName(
-      "Все фильтры, применено: 2",
-    );
+    await expect(toggle(page)).toHaveAccessibleName("Все фильтры 2");
+    await expect(toggle(page)).toHaveAccessibleDescription("применено: 2");
     await shot(page, "roster-filters-applied");
 
     // A chip removes just its own filter.

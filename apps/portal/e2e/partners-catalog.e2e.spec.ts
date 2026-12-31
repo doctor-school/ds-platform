@@ -221,28 +221,23 @@ test.describe("032 the partners catalogue over the real API", () => {
         "the name wraps in full",
       ).toBe(true);
 
-      const partners = await names(page).allTextContents();
       await search(page).focus();
-      const stops: string[] = [];
-      for (let stop = 0; stop < 27; stop += 1) {
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName("Роль");
+      for (const card of await cards(page).all()) {
         await page.keyboard.press("Tab");
-        stops.push(
-          (await page.evaluate(() => {
-            const at = document.activeElement;
-            const label = at?.getAttribute("aria-labelledby");
-            return (
-              at?.getAttribute("aria-label") ??
-              (label ? document.getElementById(label) : at)?.textContent
-            );
-          })) ?? "",
-        );
+        await expect(card).toBeFocused();
+        const lines = await card
+          .locator("> span:last-child > span")
+          .allTextContents();
+        await expect(card).toHaveAccessibleName(lines.join(" "));
       }
-      expect(stops).toEqual([
-        "Роль",
-        ...partners,
-        "Показать ещё",
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName("Показать ещё");
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName(
         "Стать инвестором",
-      ]);
+      );
 
       await page.goto(
         `${CATALOGUE}?q=${encodeURIComponent(NOBODY)}&role=investor`,

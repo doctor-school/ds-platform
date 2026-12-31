@@ -127,7 +127,7 @@ export interface DataTableColumn<Row> {
   /**
    * A short qualifier under the header title — a second, smaller line in the
    * header (e.g. «день 23.04» under «Присутствие»). The header still reads as one
-   * label «header · detail» (accessible name, card term, sort-select option).
+   * label. Cards and the sort-select option separate the lines with a dot.
    */
   headerDetail?: string;
 }
@@ -221,7 +221,7 @@ export interface DataTableProps<Row> {
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 
 /** Square-cap 16px strokes, `currentColor` — the DS inline-icon convention. */
-/** A header as one plain label: «title · detail» (accessible name, card term, select). */
+/** A header as one plain label: «title · detail» (card term, select). */
 function headerText(header: string, detail: string | undefined): string {
   return detail ? `${header} · ${detail}` : header;
 }
@@ -365,7 +365,7 @@ export function DataTable<Row>({
     const title = detail ? (
       // Two lines — the title, and under it the smaller qualifier.
       <span className="flex min-w-0 flex-col leading-tight">
-        <span>{header}</span>
+        <span>{header}</span>{" "}
         <span
           className={cn(
             "text-xs font-bold normal-case tracking-normal",
@@ -399,9 +399,6 @@ export function DataTable<Row>({
       >
         <button
           type="button"
-          // Two stacked lines would read as «titledetail»; the name stays the
-          // one label the visible text spells.
-          aria-label={detail ? headerText(header, detail) : undefined}
           // A name-from-content button: the title is its description.
           title={sortActionLabel?.(action)}
           onClick={() => onSortChange(next)}

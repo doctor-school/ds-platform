@@ -2017,7 +2017,7 @@
       "telegram": "Открыть в Telegram ↗",
       "vk": "Открыть в VK ↗"
     },
-    "openOriginalLabel": "Открыть {kind} от {date} в {platform}, откроется в новой вкладке",
+    "openOriginalLabel": "{action} — {kind} от {date}, откроется в новой вкладке",
     "actions": {
       "hide": "Скрыть из ленты",
       "hideOf": "Скрыть из ленты пост от {date}",
@@ -2882,6 +2882,7 @@
     "loadingDescription": "Загрузка мероприятия…",
     "backToEvent": "← К мероприятию",
     "tableCaption": "Реестр участников мероприятия",
+    "rowLabel": "{number} · {name}",
     "empty": "На мероприятие пока никто не зарегистрировался.",
     "emptyDescription": "Участники появятся здесь сразу после регистрации.",
     "columns": {

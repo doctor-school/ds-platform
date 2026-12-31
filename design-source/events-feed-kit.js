@@ -208,8 +208,12 @@
   var nameOf = function (list, id) { var o = list.find(function (x) { return x.id === id; }); return o ? o.label : id; };
 
   K.defaultApplied = function () { return { format: [], kind: [], specialtyScope: 'mine-and-adjacent', city: [], nmoOnly: false, freeByPul: false, query: '' }; };
+  // Поиск (050 EARS-5): каждое слово в любом порядке, без регистра и лишних пробелов, «ё» и «е» — одна буква.
+  function qText(a) { return (a.query || '').trim().replace(/\s+/g, ' '); }
+  function qNorm(t) { return t.toLowerCase().replace(/ё/g, 'е'); }
+  function qHit(a, title) { var t = qNorm(title), q = qNorm(qText(a)); return !q || q.split(' ').every(function (w) { return t.indexOf(w) >= 0; }); }
   K.appliedCount = function (a) {
-    return a.format.length + a.kind.length + a.city.length + (Array.isArray(a.specialtyScope) ? a.specialtyScope.length : a.specialtyScope === 'all' ? 1 : 0) + (a.nmoOnly ? 1 : 0) + (a.query ? 1 : 0);
+    return a.format.length + a.kind.length + a.city.length + (Array.isArray(a.specialtyScope) ? a.specialtyScope.length : a.specialtyScope === 'all' ? 1 : 0) + (a.nmoOnly ? 1 : 0) + (qText(a) ? 1 : 0);
   };
   function match(e, a, host) {
     if (host === 'doctor') {
@@ -225,8 +229,7 @@
       if (a.kind.length && !e.eids.some(function (x) { return a.kind.indexOf(x) >= 0; })) return false;
       if (a.city.length && a.city.indexOf(e.tid) < 0) return false;
     }
-    if (a.query && e.title.toLowerCase().indexOf(a.query.toLowerCase()) < 0) return false;
-    return true;
+    return qHit(a, e.title);
   }
   function facetChips(a, host) {
     var o = OPT[host], r = [], w = function (patch) { return Object.assign({}, a, patch); };
@@ -237,7 +240,7 @@
     a.kind.forEach(function (id) { r.push({ label: L.kind + ': ' + nameOf(o.kind, id), without: w({ kind: a.kind.filter(function (x) { return x !== id; }) }) }); });
     if (host === 'doctor') a.city.forEach(function (id) { r.push({ label: L.city + ': ' + nameOf(o.city, id), without: w({ city: a.city.filter(function (x) { return x !== id; }) }) }); });
     if (a.nmoOnly) r.push({ label: 'Только с НМО', without: w({ nmoOnly: false }) });
-    if (a.query) r.push({ label: 'Поиск: «' + a.query + '»', without: w({ query: '' }) });
+    if (qText(a)) r.push({ label: 'Поиск: «' + qText(a) + '»', without: w({ query: '' }) });
     return r;
   }
   var noun = function (host, n) { return host === 'doctor' ? plural(n, ['событие', 'события', 'событий']) : plural(n, ['эфир', 'эфира', 'эфиров']); };
@@ -266,7 +269,14 @@
   K.cancelLabel = 'Отменено';
   function whenOf(x) { return x.dayN ? x.dayN + '-й день' : x.c.time + ' ' + x.c.tzLabel; }
   // В клетке месяца очное событие (булавка) — только местное время: пояс вытеснял бы название; он есть в списке дня и на карточке.
-  function pillTime(x) { var t = x.e.format === 'офлайн' && !x.dayN ? x.c.time : whenOf(x); return window.EFM ? window.EFM.pillTime(x.e.format, t) : t; }
+  function pillTime(x) { return x.e.format === 'офлайн' && !x.dayN ? x.c.time : whenOf(x); }
+  // Значок формата рисует сама сетка (поля format и formatLabel). Сборка дизайн-системы, которая на доске, старше этих полей (#3967): там значок стоит внутри времени.
+  var GRID_FORMAT = { 'офлайн': 'offline', 'гибрид': 'hybrid' };
+  function pill(x, p) {
+    var DS = window.DsDesignSystem, f = GRID_FORMAT[x.e.format];
+    if (DS && DS.EventFormatCalendarIcon) return Object.assign({ href: x.c.href, time: pillTime(x) }, f && window.EFM ? { format: f, formatLabel: window.EFM.WORD[x.e.format] } : {}, p);
+    return Object.assign({ href: x.c.href, time: window.EFM ? window.EFM.pillTime(x.e.format, pillTime(x)) : pillTime(x) }, p);
+  }
   function withMark(school, city, x) { return window.EFM ? window.EFM.rowSchool(x.e.format, city === null ? null : x.e.city, school) : school; }
   // «Идёт сейчас» решает само событие (e.live), а не вид карточки: отменённая карточка рисует плашку
   // «Отменено» через live-пилюлю примитива (ECX), поэтому c.live — не признак эфира.
@@ -359,7 +369,7 @@
     return eachWeek(ym.y, ym.m, function (d, inM, k, mm, i) {
       var evs = inM ? (bd[d] || []) : [], t = isToday(ym.y, ym.m, d, inM);
       return { dateLabel: t ? d + ' · сегодня' : String(d), muted: !inM || k >= 5, mutedDate: !inM || dayNo(ym.y, ym.m, i) < TODAY_NO, today: t,
-        pills: evs.slice(0, 3).map(function (x) { return x.cx ? { href: x.c.href, time: pillTime(x), title: K.cancelLabel + ' · ' + x.c.title, live: false, past: true } : { href: x.c.href, time: pillTime(x), title: x.c.title, live: onAir(x.e), past: !!x.e.past }; }),
+        pills: evs.slice(0, 3).map(function (x) { return pill(x, x.cx ? { title: K.cancelLabel + ' · ' + x.c.title, live: false, past: true, cancelled: true } : { title: x.c.title, live: onAir(x.e), past: !!x.e.past }); }),
         more: evs.length > 3 ? { href: '#feed-day-' + ym.y + '-' + pad(ym.m + 1) + '-' + pad(d), label: '+' + (evs.length - 3) + ' ещё' } : undefined };
     });
   };

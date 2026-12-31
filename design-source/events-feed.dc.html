@@ -63,22 +63,31 @@
             <x-import component-from-global-scope="DsDesignSystem.MonthDotGrid" dc-props="{{ dot }}" hint-size="300px,340px"></x-import>
           </div>
         </sc-if>
-        <sc-if value="{{ isAcademy }}" hint-placeholder-val="{{ false }}">
-          <div data-screen-label="events-feed · фильтры Академии" style="display:flex;flex-direction:column;gap:var(--space-8)">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)">
-              <div style="display:flex;align-items:baseline;gap:10px">
-                <h2 style="margin:0;font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold)">Фильтры</h2>
-                <sc-if value="{{ hasApplied }}" hint-placeholder-val="{{ false }}"><span style="font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-muted-foreground)">{{ appliedLabel }}</span></sc-if>
-              </div>
-              <sc-if value="{{ hasApplied }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Link" href="#" size="sm" on-click="{{ resetPanel }}" hint-size="80px,20px">Сбросить</x-import></sc-if>
+        <section aria-label="Фильтры" data-screen-label="events-feed · фильтры" style="display:flex;flex-direction:column;gap:var(--space-8)">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3)">
+            <div style="display:flex;align-items:baseline;gap:var(--space-2-5)">
+              <h2 style="margin:0;font-size:var(--font-size-lg);line-height:var(--font-line-height-prose);font-weight:var(--font-weight-extrabold)">Фильтры</h2>
+              <sc-if value="{{ hasApplied }}" hint-placeholder-val="{{ false }}"><span style="font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-muted-foreground)">{{ appliedLabel }}</span></sc-if>
             </div>
-            <div>
-              <label for="events-q" style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Поиск по названию</label>
-              <x-import component-from-global-scope="DsDesignSystem.Input" id="events-q" type="search" placeholder="Например, программа" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
-            </div>
+            <sc-if value="{{ hasApplied }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="DsDesignSystem.Link" href="#" size="sm" on-click="{{ resetPanel }}" hint-size="80px,20px">Сбросить</x-import></sc-if>
           </div>
-        </sc-if>
-        <x-import component-from-global-scope="DsDesignSystem.EventsFilter" dc-props="{{ filterSide }}" hint-size="300px,720px"></x-import>
+          <div>
+            <label for="events-q" style="display:block;font-size:var(--font-size-sm);line-height:var(--font-line-height-label);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Поиск по названию</label>
+            <x-import component-from-global-scope="DsDesignSystem.Input" id="events-q" type="search" placeholder="{{ qPlaceholder }}" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
+          </div>
+          <sc-for list="{{ facets }}" as="f" hint-placeholder-count="4">
+            <div role="group" aria-label="{{ f.label }}" data-facet="{{ f.key }}" style="display:flex;flex-direction:column;gap:var(--space-3)">
+              <div style="display:flex;flex-direction:column;gap:var(--space-1)">
+                <span style="display:block;font-size:var(--font-size-sm);line-height:var(--font-line-height-label);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground)">{{ f.label }}</span>
+                <sc-if value="{{ f.hint }}" hint-placeholder-val="{{ false }}"><span style="font-size:var(--font-size-sm);line-height:var(--font-line-height-label);color:var(--color-muted-foreground)">{{ f.hint }}</span></sc-if>
+              </div>
+              <sc-if value="{{ f.hasChips }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ f.chips }}" as="c" hint-placeholder-count="3"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ c.on }}" onClick="{{ c.toggle }}" hint-size="100px,36px">{{ c.label }}</x-import></sc-for></div></sc-if>
+              <sc-if value="{{ f.hasCombo }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Combobox" dc-props="{{ f.combo }}" hint-size="100%,48px"></x-import></sc-if>
+              <sc-if value="{{ f.hasPicked }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ f.picked }}" as="c" hint-placeholder-count="1"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ true }}" onClick="{{ c.remove }}" aria-label="{{ c.aria }}" hint-size="100px,36px"><span style="display:inline-flex;align-items:center;gap:var(--space-1-5)"><span>{{ c.label }}</span><span aria-hidden="true">✕</span></span></x-import></sc-for></div></sc-if>
+            </div>
+          </sc-for>
+          <sc-if value="{{ hasNmo }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Switch" class-name="font-bold" checked="{{ nmoOn }}" onChange="{{ toggleNmo }}" hint-size="100%,26px">Только с НМО</x-import></sc-if>
+        </section>
       </aside>
     </sc-if>
 
@@ -96,13 +105,24 @@
               <x-import component-from-global-scope="DsDesignSystem.SheetDescription" class-name="sr-only" hint-size="0px,0px">Фасеты ленты событий</x-import>
             </x-import>
             <x-import component-from-global-scope="DsDesignSystem.SheetBody" hint-size="100%,420px">
-              <sc-if value="{{ isAcademy }}" hint-placeholder-val="{{ false }}">
-                <div style="margin-bottom:var(--space-8)">
-                  <label for="events-q" style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Поиск по названию</label>
-                  <x-import component-from-global-scope="DsDesignSystem.Input" id="events-q" type="search" placeholder="Например, программа" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
+              <div style="display:flex;flex-direction:column;gap:var(--space-8)">
+                <div>
+                  <label for="events-q" style="display:block;font-size:var(--font-size-sm);line-height:var(--font-line-height-label);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Поиск по названию</label>
+                  <x-import component-from-global-scope="DsDesignSystem.Input" id="events-q" type="search" placeholder="{{ qPlaceholder }}" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
                 </div>
-              </sc-if>
-              <x-import component-from-global-scope="DsDesignSystem.EventsFilter" dc-props="{{ filterSheet }}" hint-size="100%,720px"></x-import>
+                <sc-for list="{{ facets }}" as="f" hint-placeholder-count="4">
+                  <div role="group" aria-label="{{ f.label }}" data-facet="{{ f.key }}" style="display:flex;flex-direction:column;gap:var(--space-3)">
+                    <div style="display:flex;flex-direction:column;gap:var(--space-1)">
+                      <span style="display:block;font-size:var(--font-size-sm);line-height:var(--font-line-height-label);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground)">{{ f.label }}</span>
+                      <sc-if value="{{ f.hint }}" hint-placeholder-val="{{ false }}"><span style="font-size:var(--font-size-sm);line-height:var(--font-line-height-label);color:var(--color-muted-foreground)">{{ f.hint }}</span></sc-if>
+                    </div>
+                    <sc-if value="{{ f.hasChips }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ f.chips }}" as="c" hint-placeholder-count="3"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ c.on }}" onClick="{{ c.toggle }}" hint-size="100px,36px">{{ c.label }}</x-import></sc-for></div></sc-if>
+                    <sc-if value="{{ f.hasCombo }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Combobox" dc-props="{{ f.combo }}" hint-size="100%,48px"></x-import></sc-if>
+                    <sc-if value="{{ f.hasPicked }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-wrap:wrap;gap:var(--space-2)"><sc-for list="{{ f.picked }}" as="c" hint-placeholder-count="1"><x-import component-from-global-scope="DsDesignSystem.FilterChip" selected="{{ true }}" onClick="{{ c.remove }}" aria-label="{{ c.aria }}" hint-size="100px,36px"><span style="display:inline-flex;align-items:center;gap:var(--space-1-5)"><span>{{ c.label }}</span><span aria-hidden="true">✕</span></span></x-import></sc-for></div></sc-if>
+                  </div>
+                </sc-for>
+                <sc-if value="{{ hasNmo }}" hint-placeholder-val="{{ true }}"><x-import component-from-global-scope="DsDesignSystem.Switch" class-name="font-bold" checked="{{ nmoOn }}" onChange="{{ toggleNmo }}" hint-size="100%,26px">Только с НМО</x-import></sc-if>
+              </div>
             </x-import>
             <x-import component-from-global-scope="DsDesignSystem.SheetFooter" hint-size="100%,120px">
               <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" on-click="{{ resetFilters }}" hint-size="100%,44px">Сбросить</x-import>
@@ -278,37 +298,41 @@ class Component extends DCLogic {
     const v = hd && (pos === 'sticky' || pos === 'fixed') ? hd.offsetHeight : 0;
     if (v !== (this.state.stickyTop || 0)) this.setState({ stickyTop: v });
   }
-  filterProps(host, applied, showHeader) {
-    const K = window.EFK, O = K.options(host), a = applied, set = x => this.setState(x);
-    const D = { query: '', specialtyScope: 'mine-and-adjacent', format: [], kind: [], city: [], nmoOnly: false, direction: [], project: [], expert: [], topic: [] };
-    const combobox = { emptyLabel: 'Ничего не найдено', searchLabel: 'Найти', countLabel: (s, t) => 'Найдено ' + s + ' из ' + t, loadMoreLabel: 'Показать ещё', loadingMoreLabel: 'Загружаем…', loadMoreErrorLabel: 'Повторить' };
-    const base = { host, showHeader, combobox, onReset: () => set({ applied: K.defaultApplied(), cityQ: '', cityPage: 1 }) };
-    const head = { panel: 'Фильтры', title: 'Фильтры', appliedCount: n => 'Применено: ' + n, reset: 'Сбросить', removeFacet: 'Убрать', combobox };
-    if (host === 'academy') return Object.assign(base, {
-      applied: Object.assign(D, { project: a.format, expert: a.kind, topic: a.city }),
-      options: { project: O.format, expert: O.kind, topic: O.city },
-      labels: Object.assign(head, {
-        project: { label: 'Проект', placeholder: 'Все проекты', addPlaceholder: 'Добавить проект', searchPlaceholder: 'Например, школа продюсеров' },
-        expert: { label: 'Эксперт', placeholder: 'Все эксперты', addPlaceholder: 'Добавить эксперта', searchPlaceholder: 'Фамилия или имя' },
-        topic: { label: 'Тема', placeholder: 'Все темы', addPlaceholder: 'Добавить тему', searchPlaceholder: 'Например, метрики' } }),
-      onChange: n => set({ applied: Object.assign({}, a, { format: n.project, kind: n.expert, city: n.topic }) })
-    });
-    const per = 20, q = (this.state.cityQ || '').trim().toLowerCase(), cp = this.state.cityPage || 1;
-    const pool = O.city.filter(o => a.city.indexOf(o.id) < 0 && (!q || o.label.toLowerCase().indexOf(q) >= 0));
-    const cityOpts = O.city.filter(o => a.city.indexOf(o.id) >= 0).concat(pool.slice(0, per * cp));
-    return Object.assign(base, {
-      applied: Object.assign(D, { query: a.query, specialtyScope: a.specialtyScope, format: a.format, kind: a.kind, city: a.city, nmoOnly: a.nmoOnly }),
-      options: { specialty: O.specialty, format: O.format, kind: O.kind, city: cityOpts },
-      labels: Object.assign(head, {
-        query: { label: 'Поиск по названию', placeholder: 'Например, PRP' },
-        specialty: { label: 'Специальность', mine: 'Моя и смежные', all: 'Все специальности', placeholder: 'Выбрать специальность', addPlaceholder: 'Добавить специальность', searchPlaceholder: 'Например, кардиология' },
-        format: 'Формат', kind: 'Вид события',
-        city: { label: 'Город', hint: 'Только для очных событий', placeholder: 'Любой город', addPlaceholder: 'Добавить город', searchPlaceholder: 'Начните вводить город' },
-        nmoOnly: 'Только с НМО' }),
-      paging: { city: { onSearchChange: v => set({ cityQ: v, cityPage: 1 }), hasMore: pool.length > per * cp, onLoadMore: () => set({ cityPage: cp + 1 }) } },
-      onChange: n => set(Object.assign({ applied: Object.assign({}, a, { query: n.query, specialtyScope: n.specialtyScope, format: n.format, kind: n.kind, city: n.city, nmoOnly: n.nmoOnly }) },
-        n.city.length > a.city.length ? { cityQ: '', cityPage: 1 } : {}))
-    });
+  // Поля фильтра по порядку: подпись, чипы, список с поиском, выбранные значения. Набор задаёт витрина.
+  facetsOf(host, a) {
+    const K = window.EFK, O = K.options(host), set = x => this.setState(x), put = p => set({ applied: Object.assign({}, a, p), page: 1 });
+    const shared = { value: null, showSearch: true, emptyLabel: 'Ничего не найдено', searchLabel: 'Найти', countLabel: (s, t) => 'Найдено ' + s + ' из ' + t, loadMoreLabel: 'Показать ещё', loadingMoreLabel: 'Загружаем…', loadMoreErrorLabel: 'Повторить' };
+    const field = (key, label, x) => Object.assign({ key, label, hint: '', hasChips: !!x.chips, chips: [], hasCombo: !!x.combo, combo: {}, hasPicked: !!(x.picked && x.picked.length), picked: [] }, x);
+    const chips = (key, label) => field(key, label, { chips: O[key].map(o => ({ label: o.label, on: a[key].indexOf(o.id) >= 0, toggle: () => put({ [key]: a[key].indexOf(o.id) >= 0 ? a[key].filter(v => v !== o.id) : a[key].concat(o.id) }) })) });
+    const list = (key, label, T, x) => {
+      const names = O[key], ids = a[key];
+      return field(key, label, Object.assign({
+        combo: Object.assign({}, shared, { options: names.filter(o => ids.indexOf(o.id) < 0).map(o => ({ value: o.id, label: o.label })), onValueChange: id => put({ [key]: ids.concat(id) }), placeholder: ids.length ? T.add : T.all, searchPlaceholder: T.search }, x && x.combo),
+        picked: ids.map(id => names.find(o => o.id === id)).filter(Boolean).map(o => ({ label: o.label, aria: 'Убрать: ' + o.label, remove: () => put({ [key]: ids.filter(v => v !== o.id) }) }))
+      }, x && x.rest));
+    };
+    if (host === 'academy') return [
+      list('format', 'Проект', { all: 'Все проекты', add: 'Добавить проект', search: 'Например, школа продюсеров' }),
+      list('kind', 'Эксперт', { all: 'Все эксперты', add: 'Добавить эксперта', search: 'Фамилия или имя' }),
+      list('city', 'Тема', { all: 'Все темы', add: 'Добавить тему', search: 'Например, метрики' })
+    ];
+    const scope = a.specialtyScope, refs = Array.isArray(scope) ? scope : [];
+    const mode = (id, label) => ({ label, on: scope === id, toggle: () => put({ specialtyScope: id }) });
+    const per = 20, cq = (this.state.cityQ || '').trim().toLowerCase(), cp = this.state.cityPage || 1;
+    const pool = O.city.filter(o => a.city.indexOf(o.id) < 0 && (!cq || o.label.toLowerCase().indexOf(cq) >= 0));
+    return [
+      field('specialty', 'Специальность', {
+        chips: [mode('mine-and-adjacent', 'Моя и смежные'), mode('all', 'Все специальности')],
+        combo: Object.assign({}, shared, { options: O.specialty.filter(o => !refs.some(r => r.id === o.id)).map(o => ({ value: o.id, label: o.label })), onValueChange: id => put({ specialtyScope: refs.concat({ id, label: O.specialty.find(o => o.id === id).label }) }), placeholder: refs.length ? 'Добавить специальность' : 'Выбрать специальность', searchPlaceholder: 'Например, кардиология' }),
+        picked: refs.map(r => ({ label: r.label, aria: 'Убрать: ' + r.label, remove: () => { const rest = refs.filter(x => x.id !== r.id); put({ specialtyScope: rest.length ? rest : 'mine-and-adjacent' }); } }))
+      }),
+      chips('format', 'Формат'),
+      chips('kind', 'Вид события'),
+      list('city', 'Город', { all: 'Любой город', add: 'Добавить город', search: 'Начните вводить город' }, { rest: { hint: 'Только для очных событий' }, combo: {
+        options: pool.slice(0, per * cp).map(o => ({ value: o.id, label: o.label })),
+        onValueChange: id => set({ applied: Object.assign({}, a, { city: a.city.concat(id) }), page: 1, cityQ: '', cityPage: 1 }),
+        onSearchChange: v => set({ cityQ: v, cityPage: 1 }), hasMore: pool.length > per * cp, onLoadMore: () => set({ cityPage: cp + 1 }) } })
+    ];
   }
   jumpTo(y, m, d, toFeed) {
     const K = window.EFK, past = K.isPastDay(y, m, d), ym = { y, m };
@@ -331,7 +355,7 @@ class Component extends DCLogic {
     const count = xs.length;
     const err = k => st === 'err' && !s.cleared[k];
     const retry = k => h(DS.Button, { variant: 'outline', onClick: () => set({ cleared: Object.assign({}, s.cleared, { [k]: true }) }) }, 'Повторить');
-    const reset = () => set({ applied: K.defaultApplied() });
+    const reset = () => set({ applied: K.defaultApplied(), cityQ: '', cityPage: 1 });
     const ym = s.ym || K.monthOf(s.tense);
     const mXs = K.allXs(o);
     const go = n => set({ ym: K.shiftMonth(ym, n), selDay: null, mSel: null, focusKey: null });
@@ -362,7 +386,7 @@ class Component extends DCLogic {
       pageTitle: host === 'doctor' ? 'События' : 'Расписание эфиров',
       pageSub: host === 'doctor' ? 'События по вашей специальности и смежным' : F0.headCount,
       tense: s.tense, setTense: v => set({ tense: v, ym: K.monthOf(v), selDay: null, mSel: null, page: 1, focusKey: null }),
-      filterSide: this.filterProps(host, s.applied, host === 'doctor'), filterSheet: this.filterProps(host, s.applied, false),
+      facets: this.facetsOf(host, s.applied), hasNmo: host === 'doctor', nmoOn: s.applied.nmoOnly, toggleNmo: e => set({ applied: Object.assign({}, s.applied, { nmoOnly: e.target.checked }), page: 1 }),
       prevMonth: () => go(-1), nextMonth: () => go(1), goToday: () => set({ ym: { y: K.today.y, m: K.today.m }, mSel: null, focusKey: null }),
       pickerKey: ym.y + '-' + ym.m,
       switchView, switchLabel: month ? '← Лента событий' : 'Календарь на месяц →',
@@ -370,7 +394,7 @@ class Component extends DCLogic {
       dot: { weekdays: K.weekdays, weeks: K.dotWeeks(ym, mXs), selectedDay: s.selDay || (isNow && upcoming ? 2 : 0), onSelectDay: selectDay },
       filterBtn: K.filterBtn(s.applied),
       openSheet: () => set({ sheetOpen: true }), sheetOpen: !!s.sheetOpen, setSheet: v => set({ sheetOpen: v }), closeSheet: () => set({ sheetOpen: false }),
-      isAcademy: host === 'academy', q: s.applied.query, setQ: e => set({ applied: Object.assign({}, s.applied, { query: e.target.value }), page: 1 }),
+      qPlaceholder: host === 'doctor' ? 'Например, PRP' : 'Например, программа', q: s.applied.query, setQ: e => set({ applied: Object.assign({}, s.applied, { query: e.target.value }), page: 1 }),
       hasApplied: K.appliedCount(s.applied) > 0, appliedLabel: 'Применено: ' + K.appliedCount(s.applied), resetPanel: e => { if (e && e.preventDefault) e.preventDefault(); reset(); },
       resetFilters: reset, showN: K.showN(count, host),
       liveLoading: loading && upcoming && P.live,

@@ -50,7 +50,7 @@ describe("024 EARS-20 — the test-out on the course path", () => {
     );
     // No way into the closed step itself; the outline keeps the lesson closed.
     expect(summary().queryByRole("link", { name: "Начать" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Урок 3. Итог модуля. Закрыт" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Урок 3 Итог модуля. Закрыт" })).toBeInTheDocument();
   });
 
   it("024 EARS-20: a lesson that is not reachable, and a guest, see no offer", () => {

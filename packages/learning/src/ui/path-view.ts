@@ -372,7 +372,7 @@ export function buildPathView(path: LearningCoursePath): PathView {
           title: l.title,
           tone: t,
           firstStepId: l.steps[0]?.id ?? null,
-          label: `${C.lessonLabel(l.number)}. ${l.title}` + (word ? `. ${word}` : ""),
+          label: `${C.lessonLabel(l.number)} ${l.title}` + (word ? `. ${word}` : ""),
         };
       }),
       club: mod.club

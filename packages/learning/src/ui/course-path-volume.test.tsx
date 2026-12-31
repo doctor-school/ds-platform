@@ -218,11 +218,11 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
     for (let m = 1; m <= 6; m++) {
       expect(moduleRow(m)).toHaveAttribute("aria-expanded", m === 3 ? "true" : "false");
     }
-    expect(outline().getByRole("link", { name: /^Урок 8 / })).toHaveAttribute("aria-current", "true");
-    expect(outline().getByRole("link", { name: /^Урок 7 / })).toHaveAttribute("aria-current", "false");
+    expect(outline().getByRole("link", { name: /^Урок 8\. / })).toHaveAttribute("aria-current", "true");
+    expect(outline().getByRole("link", { name: /^Урок 7\. / })).toHaveAttribute("aria-current", "false");
     // A collapsed module's lessons are out of the tab order.
     // (A hidden element has no accessible name, so the row is found by its label.)
-    expect(document.querySelector('nav[aria-label="Модули и уроки"] a[aria-label^="Урок 1 "]')).not.toBeVisible();
+    expect(document.querySelector('nav[aria-label="Модули и уроки"] a[aria-label^="Урок 1. "]')).not.toBeVisible();
   });
 
   it("EARS-14: the outline carries each module's club row and the document row last", () => {
@@ -254,13 +254,13 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
     });
     expect(moduleRow(15)).toHaveAttribute("aria-expanded", "true");
     expect(moduleRow(1)).toHaveAttribute("aria-expanded", "false");
-    expect(outline().getByRole("link", { name: /^Урок 57 / })).toHaveAttribute("aria-current", "true");
+    expect(outline().getByRole("link", { name: /^Урок 57\. / })).toHaveAttribute("aria-current", "true");
   });
 
   it("EARS-14: a lesson row selects its first step and scrolls the path to it", () => {
     const path = multiModulePath(6, 3, 8);
     render(<CoursePath courseSlug="k" config={CONFIG} initial={path} />);
-    fireEvent.click(outline().getByRole("link", { name: /^Урок 9 / }));
+    fireEvent.click(outline().getByRole("link", { name: /^Урок 9\. / }));
     const step = path.modules[2]!.lessons[2]!.steps[0]!;
     expect(screen.getByRole("button", { name: /^Урок 9, шаг 1\./ })).toHaveAttribute("aria-pressed", "true");
     expect((scrollIntoView.mock.contexts.at(-1) as Element).id).toBe(`node-${step.id}`);
@@ -296,17 +296,17 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
     render(<CoursePath courseSlug="k" config={CONFIG} initial={path} />);
     fireEvent.click(screen.getByRole("link", { name: "Продолжить — урок 60" }));
     scrollFrame("scroll");
-    expect(outline().getByRole("link", { name: /^Урок 60 / })).toHaveAttribute("aria-current", "true");
+    expect(outline().getByRole("link", { name: /^Урок 60\. / })).toHaveAttribute("aria-current", "true");
     // The outline column settling its own scroll is not the page's jump landing.
     act(() => {
       document.querySelector("aside")!.dispatchEvent(new Event("scrollend", { bubbles: true }));
     });
     scrollFrame("scroll");
-    expect(outline().getByRole("link", { name: /^Урок 60 / })).toHaveAttribute("aria-current", "true");
+    expect(outline().getByRole("link", { name: /^Урок 60\. / })).toHaveAttribute("aria-current", "true");
     // The jump has landed: lesson 60 occupies the top of the viewport, so the
     // spy keeps it although lesson 61 starts above the middle.
     scrollFrame("scrollend", "scroll");
-    expect(outline().getByRole("link", { name: /^Урок 60 / })).toHaveAttribute("aria-current", "true");
+    expect(outline().getByRole("link", { name: /^Урок 60\. / })).toHaveAttribute("aria-current", "true");
   });
 
   it("EARS-14: the lesson in view is the one at the top of the viewport; the outline column's own scroll never moves it", () => {
@@ -326,17 +326,17 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
     render(<CoursePath courseSlug="k" config={CONFIG} initial={path} />);
     frame(window, "scroll");
     // Lesson 60 sits at the top, lesson 61 starts at 352 (above the middle).
-    expect(current()).toHaveAccessibleName(/^Урок 60 /);
+    expect(current()).toHaveAccessibleName(/^Урок 60\. /);
     // The reader picks lesson 59 in the outline; the page jump lands, then the
     // column settles its own follow-scroll: the pick stands.
-    fireEvent.click(outline().getByRole("link", { name: /^Урок 59 / }));
+    fireEvent.click(outline().getByRole("link", { name: /^Урок 59\. / }));
     frame(window, "scrollend");
     frame(document.querySelector("aside")!, "scroll");
-    expect(current()).toHaveAccessibleName(/^Урок 59 /);
+    expect(current()).toHaveAccessibleName(/^Урок 59\. /);
     // Lesson 61's first step reaches the top of the viewport: it is in view.
     scrolled = 260;
     frame(window, "scroll");
-    expect(current()).toHaveAccessibleName(/^Урок 61 /);
+    expect(current()).toHaveAccessibleName(/^Урок 61\. /);
   });
 
   it("EARS-14: once a module's plate passes the spy line, that module is in view — open in the outline with its first lesson marked", () => {
@@ -351,7 +351,7 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
     });
     expect(moduleRow(16)).toHaveAttribute("aria-expanded", "true");
     expect(moduleRow(15)).toHaveAttribute("aria-expanded", "false");
-    expect(outline().getByRole("link", { name: /^Урок 61 / })).toHaveAttribute("aria-current", "true");
+    expect(outline().getByRole("link", { name: /^Урок 61\. / })).toHaveAttribute("aria-current", "true");
   });
 
   it("EARS-14: on load the outline column shows its top — the summary and the start of the outline; it follows only once the open module changes", () => {
@@ -414,7 +414,7 @@ describe("024 EARS-14 — the course path at 6 and 26 modules", () => {
       });
       expect(scrollTo).toHaveBeenLastCalledWith({ top: 344, behavior: "smooth" });
       scrollTo.mockClear();
-      fireEvent.click(outline().getByRole("link", { name: /^Урок 59 / }));
+      fireEvent.click(outline().getByRole("link", { name: /^Урок 59\. / }));
       act(() => {
         vi.advanceTimersByTime(400);
       });
@@ -551,12 +551,11 @@ describe("024 EARS-14 — one module is the canvas's exception", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("EARS-14: a guest's outline link names the visible lesson number and title in sequence", () => {
+  it("EARS-14: the lesson number and title stay separate words in the outline link text", () => {
     const path = coursePath({ signedIn: false });
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={path} />);
-    const link = outline().getByRole("link", { name: "Урок 2 ЭКГ" });
-    expect(within(link).getByText("2")).toBeVisible();
-    expect(within(link).getByText("ЭКГ")).toBeVisible();
+    const link = outline().getByRole("link", { name: "Урок 2. ЭКГ" });
+    expect(link.textContent).toBe("2 ЭКГ");
     expect(link).toHaveAttribute("href", "#node-" + path.modules[0]!.lessons[1]!.steps[0]!.id);
   });
 
@@ -564,7 +563,7 @@ describe("024 EARS-14 — one module is the canvas's exception", () => {
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     expect(screen.queryByRole("heading", { level: 3, name: /^Модуль 1\. / })).toBeNull();
     expect(outline().queryByRole("button", { name: /^Модуль 1\. / })).toBeNull();
-    expect(outline().getByRole("link", { name: /^Урок 3 / })).toBeVisible();
+    expect(outline().getByRole("link", { name: /^Урок 3\. / })).toBeVisible();
   });
 });
 

@@ -205,18 +205,17 @@ test.describe("024 — the course path at volume", () => {
     // A lesson row picked deeper in that module stays the lesson in view once
     // the jump lands, and while the reader nudges the page — the lesson at
     // the top of the viewport is the one in view.
-    const lessons = open.getByRole("link", { name: /^Урок \d+ / });
+    const lessons = open.getByRole("link", { name: /^Урок \d+\. / });
     const pick = lessons.nth(Math.min(1, (await lessons.count()) - 1));
-    const pickedLabel = (await pick.getAttribute("aria-label"))!;
-    const picked = pickedLabel.match(/^Урок (\d+) /)![1];
+    const picked = (await pick.getAttribute("aria-label"))!.match(/^Урок (\d+)\./)![1];
     await pick.click();
     await page.waitForTimeout(1_600);
     const inView = outline.locator('a[aria-current="true"]');
-    await expect(inView).toHaveAttribute("aria-label", pickedLabel);
+    await expect(inView).toHaveAttribute("aria-label", new RegExp(`^Урок ${picked}\\. `));
     await page.mouse.move(200, 450);
     await page.mouse.wheel(0, 30);
     await page.waitForTimeout(400);
-    await expect(inView).toHaveAttribute("aria-label", pickedLabel);
+    await expect(inView).toHaveAttribute("aria-label", new RegExp(`^Урок ${picked}\\. `));
     await expect(summary.getByText(new RegExp(`^Урок ${picked} · модуль ${mid} · шаг 1 из \\d+$`))).toBeVisible();
     await axeClean(page);
     await shoot(page, `path-${count}-modules-outline-1280`);

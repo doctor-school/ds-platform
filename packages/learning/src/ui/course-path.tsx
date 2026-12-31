@@ -590,7 +590,7 @@ export function CoursePath({
                                     tone={l.tone}
                                     onClick={navPick(l.firstStepId ?? "", l.number)}
                                   >
-                                    <span className="min-w-5 flex-none tabular-nums">{l.number}</span>
+                                    <span className="min-w-5 flex-none tabular-nums">{l.number}</span>{" "}
                                     <span title={l.title} className="min-w-0 flex-auto truncate">{l.title}</span>
                                   </OutlineRow>
                                 </li>

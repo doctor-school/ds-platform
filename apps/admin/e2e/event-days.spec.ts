@@ -196,6 +196,45 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
     await save(page);
   });
 
+  test("007 EARS-28: an end typed before the zone of the city is chosen keeps its hours, and the length is computed once the zone is known", async ({
+    page,
+  }) => {
+    // Berlin's clocks go forward on 30 March 2031 and back on 26 October.
+    for (const [startsAt, endsAt, length] of [
+      ["2031-03-29T10:00", "2031-03-30T18:00", 31 * 60],
+      ["2031-10-25T10:00", "2031-10-26T18:00", 33 * 60],
+    ] as const) {
+      await openCreate(page, `Пояс позже времени ${Date.now()}`, "offline");
+      await start(page).fill(startsAt);
+      await end(page).fill(endsAt);
+      await typeEventCity(page, BERLIN);
+      await expect(page.getByTestId("event-days")).toBeVisible();
+      await expect(start(page)).toHaveValue(startsAt);
+      await expect(end(page)).toHaveValue(endsAt);
+      const id = await created(page);
+      expect((await stored(page, id))[1]).toBe(length);
+      await expect(end(page)).toHaveValue(endsAt);
+    }
+
+    // The zone skips the typed end: refused at once, and the hours stay.
+    await openCreate(page, `Пояс пропускает час ${Date.now()}`, "offline");
+    await start(page).fill("2031-03-29T10:00");
+    await end(page).fill("2031-03-30T02:30");
+    await typeEventCity(page, BERLIN);
+    await expect(alerts(page)).toHaveCount(1);
+    await expect(alerts(page)).toContainText(SKIPPED);
+    await expect(end(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(end(page)).toHaveValue("2031-03-30T02:30");
+    await end(page).fill("2031-03-30T03:30");
+    await expect(alerts(page)).toHaveCount(0);
+
+    // From one known zone to another the length stays, as EARS-28 says.
+    await start(page).fill("2031-03-29T10:00");
+    await end(page).fill("2031-03-30T18:00");
+    await typeEventCity(page, VLADIVOSTOK);
+    await expect(end(page)).toHaveValue("2031-03-30T17:00");
+  });
+
   test("007 EARS-27: a two-day event is refused at the length when it becomes online or hybrid, and accepted with a shorter one", async ({
     page,
   }) => {

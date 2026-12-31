@@ -39,6 +39,10 @@ import {
   type UploadedImage,
 } from "./media/still-image-normalizer.js";
 import {
+  assertHoldsActiveRole,
+  publishOrganisation,
+} from "./organisation-publication.js";
+import {
   type OrganisationIncident,
   OrganisationsRepository,
 } from "./organisations.repository.js";
@@ -251,7 +255,7 @@ export class OrganisationsService {
       );
     }
     if (current.status === "published") {
-      await this.assertHoldsActiveRole(this.repo.db(), input.id, roleIds);
+      await assertHoldsActiveRole(this.repo, this.repo.db(), input.id, roleIds);
     }
 
     const uploaded = input.logo
@@ -278,7 +282,7 @@ export class OrganisationsService {
         );
       }
       if (locked.status === "published") {
-        await this.assertHoldsActiveRole(tx, input.id, roleIds, true);
+        await assertHoldsActiveRole(this.repo, tx, input.id, roleIds, true);
       }
       const fileId = uploaded ? await this.files.store(tx, uploaded) : null;
       const updated = await this.repo.updateVersioned(
@@ -349,63 +353,17 @@ export class OrganisationsService {
     };
   }
 
-  /**
-   * `draft → published`, with `first_published_at` stamped ONCE (LD-3).
-   *
-   * 032 EARS-6 — the one requirement is an active role: `title` is NOT NULL,
-   * and §5.2 declares both `logoUrl` and `websiteUrl` nullable, so nothing else
-   * makes the public projection incomplete.
-   *
-   * Lock order (032-design «Data model»): the organisation row, then the roles
-   * it holds, FOR SHARE. A role retire takes the role row and then looks for
-   * holders, so the two never leave a published organisation with only retired
-   * roles.
-   */
+  /** `draft → published` ({@link publishOrganisation}), with the fenced answer. */
   private async publishCommand(
     input: PublishOrganisationInput,
   ): Promise<OrganisationCommandResult> {
     // Optimistic pre-flight OUTSIDE the transaction: a doomed request never
-    // opens one. Every check below repeats under the lock.
+    // opens one. Every check repeats under the lock.
     const current = await this.repo.findById(input.id);
     if (!current) throw new TaxonomyError("RESOURCE_NOT_FOUND");
 
     const row = await this.repo.transaction(async (tx) => {
-      const locked = await this.repo.lockById(tx, input.id);
-      if (!locked) throw new TaxonomyError("RESOURCE_NOT_FOUND");
-      if (locked.version !== input.expectedVersion) {
-        throw new TaxonomyError(
-          "PRECONDITION_FAILED",
-          "the organisation changed since it was read; reload and retry",
-        );
-      }
-      if (locked.status !== "draft") {
-        throw new TaxonomyError(
-          "INVALID_TRANSITION",
-          locked.status === "published"
-            ? "this partner is already published"
-            : "this partner is retired; restore it before publishing it again",
-        );
-      }
-      await this.assertHoldsActiveRole(tx, input.id, undefined, true);
-
-      const moved = await this.repo.transitionVersioned(
-        tx,
-        input.id,
-        input.expectedVersion,
-        {
-          status: "published",
-          deletedAt: null,
-          // Set ONCE and never re-stamped: a republished partner keeps the date
-          // it first became public, which is what pins its slug (LD-3).
-          ...(locked.firstPublishedAt ? {} : { firstPublishedAt: new Date() }),
-        },
-      );
-      if (!moved) {
-        throw new TaxonomyError(
-          "PRECONDITION_FAILED",
-          "the organisation changed since it was read; reload and retry",
-        );
-      }
+      const moved = await publishOrganisation(this.repo, tx, input);
       const detail = await this.toDetail(moved, tx);
       await this.idempotency.complete(tx, input.lease, {
         status: 200,
@@ -613,34 +571,6 @@ export class OrganisationsService {
         ],
       );
     }
-  }
-
-  /**
-   * 032 EARS-6 — a published organisation holds at least one active role:
-   * `roleIds` when the edit replaces the set, the roles it holds otherwise.
-   * `locked` reads them FOR SHARE, so none is retired under this transaction.
-   */
-  private async assertHoldsActiveRole(
-    tx: Parameters<OrganisationsRepository["lockRoles"]>[0],
-    organisationId: string,
-    roleIds: readonly string[] | undefined,
-    locked = false,
-  ): Promise<void> {
-    const ids = roleIds ?? (await this.repo.heldRoleIds(tx, organisationId));
-    const roles = locked
-      ? await this.repo.lockRoles(tx, ids)
-      : await this.repo.readRoles(tx, ids);
-    if (roles.some((role) => role.status === "active")) return;
-    throw new TaxonomyError(
-      "PUBLISH_REQUIREMENTS_NOT_MET",
-      "a published organisation requires an active role",
-      [
-        {
-          path: "roleIds",
-          message: "a published organisation requires an active role",
-        },
-      ],
-    );
   }
 
   private async toDetail(

@@ -476,6 +476,21 @@ describe.each(Object.entries(HOSTS))(
       }
     });
 
+    it("020 EARS-2: the «Запись готовится» plaque states its day with the year, on the plate and in the sentence (#5214)", async () => {
+      const root = await renderPage(
+        config,
+        {
+          ...BASE,
+          state: "ended",
+          recording: { ...BASE.recording, expectedBy: "2026-09-04" },
+        },
+        "unavailable",
+      );
+      const plaque = byTestId(root, "recording-plaque")?.textContent;
+      expect(plaque).toContain("до 4 сентября 2026");
+      expect(plaque).toContain("на этой странице до 4 сентября 2026.");
+    });
+
     it("020 EARS-2: a broadcast states its year in the hero and on the ticket (#5214)", async () => {
       const root = await renderPage(
         config,

@@ -527,7 +527,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
       When the viewer reads the event on doctor.school as an anonymous reader
       Then the hero carries the «К записи ↓» link
       And pressing it moves focus to the player position without a navigation
-      And the page states «Эфир завершился 28 августа в 20:47 МСК»
+      And the page states «Эфир завершился 28 августа 2026 в 20:47 МСК»
       And no sign-up count is rendered and the read carries no sign-up proof
 
     @EARS-29 @happy
@@ -541,7 +541,7 @@ Feature: One event page serves the doctor storefront and the Academy, and a doct
     Scenario Outline: An ended event with no recorded end instant states the date only
       Given <event> scheduled at 19:00 МСК on 28 August with a duration of 92 minutes and no recorded end instant
       When an anonymous reader reads the event on doctor.school
-      Then the page states «Эфир завершился 28 августа.»
+      Then the page states «Эфир завершился 28 августа 2026.»
       And no clock time derived from the schedule is rendered in the end line
 
       Examples:

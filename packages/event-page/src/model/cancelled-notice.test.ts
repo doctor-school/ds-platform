@@ -56,8 +56,9 @@ describe("020 EARS-30 cancelledNotice — the cancelled render's facts", () => {
     // Every time is the page's viewer-zone island (#4560); the notice carries
     // only the words around it.
     expect(notice?.scheduled).toEqual({
-      desktop: "было назначено на",
-      mobile: "было на",
+      desktop: "было назначено",
+      mobile: "было",
+      on: "на",
     });
     expect(notice?.title).toBe("Событие отменено");
     expect(notice?.body).toEqual({

@@ -28,7 +28,7 @@ export interface EventPageHeroProps {
   /** «Школа ортобиологии · Вебинар · Онлайн» — school · kind · format. */
   kicker: React.ReactNode;
   title: React.ReactNode;
-  /** «28 августа, 19:00 (МСК) · 90 минут». */
+  /** «28 августа 2026, 19:00 (МСК) · 90 минут». */
   dateLine: React.ReactNode;
   /** Specialty chips and the НМО chip — flat labels, host-ordered. */
   chips?: readonly React.ReactNode[];

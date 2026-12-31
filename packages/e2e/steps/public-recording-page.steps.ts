@@ -355,16 +355,7 @@ Then(
   async ({ page, request, world }) => {
     const event = await readEvent(request, selected(world).slug);
     const day = new Date(`${event.recording.expectedBy}T12:00:00Z`);
-    const date = new Intl.DateTimeFormat("ru-RU", {
-      timeZone: "UTC",
-      day: "numeric",
-      month: "long",
-      ...(day.getUTCFullYear() === new Date().getUTCFullYear()
-        ? {}
-        : { year: "numeric" as const }),
-    })
-      .format(day)
-      .replace(/\s*г\.$/u, "");
+    const date = expectedEventPageDate(day, "UTC");
     const card = page.getByTestId("player-card");
     const plaque = card.getByTestId("recording-plaque");
     await expect(plaque).toBeVisible();

@@ -364,8 +364,8 @@ export function eventPageChips(
 
 /**
  * The lifecycle plate the hero carries — a COMPOSITION decision, so it lives
- * here rather than in either host (EARS-18, #1764). The mapper answers WHETHER
- * a plate renders and with WHICH badge variant; only the word is host copy
+ * here rather than in either host (EARS-18, #1764). The mapper answers WHICH
+ * state the plate names and with WHICH badge variant; only the word is host copy
  * (`ru.json` on the academy, the page `COPY` on doctor.school), which is the
  * one declared copy-defaults divergence.
  *

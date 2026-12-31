@@ -18,7 +18,7 @@ const cta = (over: Partial<ParticipationCta> = {}): ParticipationCta => ({
 
 const base = {
   timeLabel: "19:00",
-  dateLabel: "28 августа",
+  dateLabel: "28 августа 2026",
   weekdayLabel: "пятница · МСК",
 };
 

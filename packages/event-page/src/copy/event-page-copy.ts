@@ -91,7 +91,7 @@ export const EVENT_PAGE_COPY = {
    */
   cancelled: {
     stateLabel: "Отменено",
-    scheduled: { desktop: "было назначено на", mobile: "было на" },
+    scheduled: { desktop: "было назначено", mobile: "было", on: "на" },
     title: "Событие отменено",
     body: {
       before: "Оно не состоится",

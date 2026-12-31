@@ -4092,7 +4092,7 @@ function EventPagePreview({
             />
           }
           title="PRP при гонартрозе"
-          dateLine="28 августа, 19:00 (МСК) · 90 минут"
+          dateLine="28 августа 2026, 19:00 (МСК) · 90 минут"
           chips={["Травматология и ортопедия", "Ортобиология", "НМО 2 балла"]}
           statusPlate={<Badge variant="success">Скоро · через 5 дней</Badge>}
         />
@@ -4100,7 +4100,7 @@ function EventPagePreview({
       aside={
         <EventSignupCard
           timeLabel="19:00"
-          dateLabel="28 августа"
+          dateLabel="28 августа 2026"
           weekdayLabel="пятница · МСК"
           conditions={EVENT_PAGE_CONDITIONS}
           cta={cta}
@@ -4274,7 +4274,7 @@ function EventPageSection() {
                 <div className="max-w-90">
                   <EventSignupCard
                     timeLabel="19:00"
-                    dateLabel="28 августа"
+                    dateLabel="28 августа 2026"
                     weekdayLabel="пятница · МСК"
                     conditions={EVENT_PAGE_CONDITIONS}
                     cta={EVENT_PAGE_CTA[action]}
@@ -4291,7 +4291,7 @@ function EventPageSection() {
             <div className="max-w-90">
               <EventSignupCard
                 timeLabel="19:00"
-                dateLabel="28 августа"
+                dateLabel="28 августа 2026"
                 weekdayLabel="пятница · МСК"
                 conditions={EVENT_PAGE_CONDITIONS}
                 cta={EVENT_PAGE_CTA.register}

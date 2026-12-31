@@ -54,22 +54,26 @@ export function EventCancelledCard({
             >
               {timeLabel}
             </s>
-            {/* The date is one inline block: a line that is too short for it with
-                its year (#5214) moves it down whole. */}
+            {/* «на 28 августа 2026» is one inline block: a line too short for it
+                moves it down whole, as the canvas breaks. */}
             <span className="text-caption font-extrabold uppercase leading-snug tracking-wider text-muted-foreground">
               <span
                 data-testid="event-cancelled-scheduled-desktop"
                 className="hidden layout:inline"
               >
                 {notice.scheduled.desktop}{" "}
-                <span className="inline-block">{dateLabel}</span>
+                <span className="inline-block">
+                  {notice.scheduled.on} {dateLabel}
+                </span>
               </span>
               <span
                 data-testid="event-cancelled-scheduled-mobile"
                 className="layout:hidden"
               >
                 {notice.scheduled.mobile}{" "}
-                <span className="inline-block">{dateLabel}</span>
+                <span className="inline-block">
+                  {notice.scheduled.on} {dateLabel}
+                </span>
               </span>
             </span>
           </div>

@@ -58,7 +58,7 @@ describe("<EventPageShell>", () => {
         breadcrumb={<a href="/events">События</a>}
         kicker="Школа ортобиологии · Вебинар · Онлайн"
         title="PRP при гонартрозе"
-        dateLine="28 августа, 19:00 (МСК) · 90 минут"
+        dateLine="28 августа 2026, 19:00 (МСК) · 90 минут"
         chips={["Травматология и ортопедия", "НМО 2 балла"]}
         statusPlate={<span>Скоро · через 5 дней</span>}
       />,
@@ -68,7 +68,7 @@ describe("<EventPageShell>", () => {
       screen.getByRole("heading", { level: 1, name: "PRP при гонартрозе" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("28 августа, 19:00 (МСК) · 90 минут"),
+      screen.getByText("28 августа 2026, 19:00 (МСК) · 90 минут"),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "События" })).toBeInTheDocument();
     expect(screen.getByTestId("event-page-hero-chips").children).toHaveLength(
@@ -82,7 +82,7 @@ describe("<EventPageShell>", () => {
       <EventPageHero
         kicker="Школа эндокринологии · Онлайн"
         title="Архивный эфир: инсулинотерапия"
-        dateLine="28 августа, 19:00 (МСК)"
+        dateLine="28 августа 2026, 19:00 (МСК)"
         statusPlate={<span>Запись доступна</span>}
       />,
     );

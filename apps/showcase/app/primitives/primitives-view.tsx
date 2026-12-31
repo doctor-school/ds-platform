@@ -2653,8 +2653,8 @@ function WebinarRecordingPlaqueSection() {
   const states = [
     {
       key: "dated",
-      time: "до 18 июля",
-      body: "Монтируем запись — опубликуем на этой странице до 18 июля.",
+      time: "до 18 июля 2026",
+      body: "Монтируем запись — опубликуем на этой странице до 18 июля 2026.",
     },
     {
       key: "undated",

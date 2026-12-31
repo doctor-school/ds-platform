@@ -259,6 +259,7 @@ export function goldenLearningVolumeCourseSlug(
 }
 
 // Dedicated staging-only subject, omitted from the ordinary golden identity map.
+// A PR slot has a member of its own (#5118): `DS_STAGE_AGENT_COMMITTEE_EMAIL`.
 export const stageAgentCommittee = {
   id: goldenUuid(GOLDEN_GROUP.users, 6),
   email: "golden.committee.agent@example.test",

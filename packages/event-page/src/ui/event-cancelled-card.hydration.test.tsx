@@ -13,7 +13,7 @@ import { ViewerZoneTime } from "./viewer-zone-time";
 // swap to the viewer's zone comes after mount.
 const NOTICE = {
   stateLabel: "Отменено",
-  scheduled: { desktop: "было назначено на", mobile: "было на" },
+  scheduled: { desktop: "было назначено", mobile: "было", on: "на" },
   title: "Событие отменено",
   body: { before: "Оно не состоится", after: ". Мы отправили письмо." },
   publicText: null,
@@ -52,9 +52,9 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("020 EARS-30 EventCancelledCard — server render and hydration", () => {
   it.each([
-    ["online", "Оно не состоится 29 августа в 02:00 МСК+4."],
-    ["hybrid", "Оно не состоится 29 августа в 02:00 МСК+4."],
-    ["offline", "Оно не состоится 28 августа в 22:00 МСК."],
+    ["online", "Оно не состоится 29 августа 2026 в 02:00 МСК+4."],
+    ["hybrid", "Оно не состоится 29 августа 2026 в 02:00 МСК+4."],
+    ["offline", "Оно не состоится 28 августа 2026 в 22:00 МСК."],
   ] as const)(
     "EARS-30: a cancelled %s event hydrates from МСК with no mismatch, then states «%s» to a МСК+4 viewer",
     async (format, sentence) => {
@@ -71,16 +71,18 @@ describe("020 EARS-30 EventCancelledCard — server render and hydration", () =>
       const host = document.createElement("div");
       host.innerHTML = renderToString(card(format));
       expect(host.textContent).toContain(
-        "Оно не состоится 28 августа в 22:00 МСК.",
+        "Оно не состоится 28 августа 2026 в 22:00 МСК.",
       );
-      expect(host.textContent).toContain("2 октября, пятница, 22:00 МСК");
+      expect(host.textContent).toContain("2 октября 2026, пятница, 22:00 МСК");
       expect(host.textContent).not.toMatch(/МСК[+−]/u);
 
       const root = await act(async () =>
         hydrateRoot(host, card(format), { onRecoverableError: recoverable }),
       );
       expect(host.textContent).toContain(sentence);
-      expect(host.textContent).toContain("3 октября, суббота, 02:00 МСК+4");
+      expect(host.textContent).toContain(
+        "3 октября 2026, суббота, 02:00 МСК+4",
+      );
       expect(recoverable).not.toHaveBeenCalled();
       expect(consoleError).not.toHaveBeenCalled();
       await act(async () => root.unmount());

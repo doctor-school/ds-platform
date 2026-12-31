@@ -70,7 +70,7 @@ class Component extends DCLogic {
     const cancel = p.letter === 'отмена';
     const academy = p.host === 'Академия';
     const title = 'PRP при гонартрозе';
-    const was = '28 августа, пятница, 19:00 МСК', now = '11 сентября, пятница, 19:00 МСК';
+    const was = '28 августа 2026, пятница, 19:00 МСК', now = '11 сентября 2026, пятница, 19:00 МСК';
     const pageHref = academy ? 'https://academy.doctor.school/webinars/prp-pri-gonartroze' : 'https://doctor.school/events/prp-pri-gonartroze';
     const block = !cancel; // перенос: «было → стало» отдельным блоком — выбор владельца 2026-12-02
     const SHORT = 'Лектор заболел. Эфир проведём в другой день — ссылка на него появится на странице события.';
@@ -79,7 +79,7 @@ class Component extends DCLogic {
 
     let subject, preheader, intro, paras;
     if (!cancel) {
-      subject = 'Doctor.School — «' + title + '» переносится на 11 сентября';
+      subject = 'Doctor.School — «' + title + '» переносится на 11 сентября 2026';
       preheader = 'Новая дата: ' + now + '. Ваша запись сохранена.';
       intro = 'Событие «' + title + '», на которое вы записаны, переносится.';
       paras = (block ? [] : ['Новая дата — ' + now + '. Было назначено на ' + was + '.'])

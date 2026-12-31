@@ -26,7 +26,11 @@ describe("014 EARS-4 — the post-live recording signal", () => {
   it("014 EARS-4.1: a published montage on an ended event reads as available, labelled by the kind a viewer would actually get", () => {
     expect(
       resolveRecordingSignal(
-        projection({ state: "montage", primaryKind: "edited", secondaryKind: "raw" }),
+        projection({
+          state: "montage",
+          primaryKind: "edited",
+          secondaryKind: "raw",
+        }),
         "ended",
       ),
     ).toEqual({ badgeKey: "available", available: true, kindKey: "edited" });
@@ -79,34 +83,33 @@ describe("014 EARS-4 — the post-live recording signal", () => {
 });
 
 describe("014 EARS-7 — the «запись готовится» plaque projection", () => {
-  /** A fixed reading moment, so «is it the current year» is not clock-dependent. */
-  const NOW = new Date("2026-07-16T18:30:00.000Z");
-
   it("014 EARS-7.1: an ended event with nothing published yet and a committed day carries that day, formatted for a Russian reader", () => {
     expect(
-      resolveRecordingPlaque(projection({ expectedBy: "2026-07-18" }), "ended", NOW),
-    ).toEqual({ expectedByLabel: "18 июля" });
+      resolveRecordingPlaque(projection({ expectedBy: "2026-07-18" }), "ended"),
+    ).toEqual({ expectedByLabel: "18 июля 2026" });
   });
 
   it("014 EARS-7.2: no committed day yields NO label — the page then speaks the date-free line instead of inventing an estimate", () => {
     expect(
-      resolveRecordingPlaque(projection({ expectedBy: null }), "ended", NOW),
+      resolveRecordingPlaque(projection({ expectedBy: null }), "ended"),
     ).toEqual({ expectedByLabel: null });
   });
 
   it("014 EARS-7.3: publishing CLEARS the plaque — a montage and a raw-only recording both end the promise, with no timer or cached flag to go stale", () => {
     expect(
       resolveRecordingPlaque(
-        projection({ state: "montage", primaryKind: "edited", expectedBy: "2026-07-18" }),
+        projection({
+          state: "montage",
+          primaryKind: "edited",
+          expectedBy: "2026-07-18",
+        }),
         "ended",
-        NOW,
       ),
     ).toBeNull();
     expect(
       resolveRecordingPlaque(
         projection({ state: "raw-only", primaryKind: "raw" }),
         "ended",
-        NOW,
       ),
     ).toBeNull();
   });
@@ -114,34 +117,32 @@ describe("014 EARS-7 — the «запись готовится» plaque projecti
   it("014 EARS-7.4: the plaque exists only on an ENDED event — an upcoming, live, or hidden page never promises a recording", () => {
     const preparing = projection({ expectedBy: "2026-07-18" });
     for (const status of ["upcoming", "live", "hidden"] as const) {
-      expect(resolveRecordingPlaque(preparing, status, NOW)).toBeNull();
+      expect(resolveRecordingPlaque(preparing, status)).toBeNull();
     }
   });
 
-  it("014 EARS-7.5: a day in another year keeps its year — «18 июля» read in 2026 is noise, «18 июля 2027» is the whole point", () => {
-    expect(formatReadinessDay("2027-07-18", NOW)).toBe("18 июля 2027");
-    expect(formatReadinessDay("2026-01-09", NOW)).toBe("9 января");
-    expect(formatReadinessDay("2026-12-31", NOW)).toBe("31 декабря");
+  it("014 EARS-7.5: the day always states its year (020 EARS-2, #5214)", () => {
+    expect(formatReadinessDay("2027-07-18")).toBe("18 июля 2027");
+    expect(formatReadinessDay("2026-01-09")).toBe("9 января 2026");
+    expect(formatReadinessDay("2026-12-31")).toBe("31 декабря 2026");
   });
 
   it("014 EARS-7.6: the day is read as CALENDAR FIELDS — a day near either edge of UTC keeps the day the operator committed to, never shifted by a timezone", () => {
     // Parsed through `new Date()` in a westward zone these would render as the
     // previous day — a silently wrong promise, which is worse than none.
-    expect(formatReadinessDay("2026-07-01", NOW)).toBe("1 июля");
-    expect(formatReadinessDay("2026-08-31", NOW)).toBe("31 августа");
+    expect(formatReadinessDay("2026-07-01")).toBe("1 июля 2026");
+    expect(formatReadinessDay("2026-08-31")).toBe("31 августа 2026");
   });
 
   it("014 EARS-7.7: an absent or malformed day yields no label rather than a broken string on the page", () => {
-    expect(formatReadinessDay(null, NOW)).toBeNull();
-    expect(formatReadinessDay("", NOW)).toBeNull();
-    expect(formatReadinessDay("скоро", NOW)).toBeNull();
-    expect(formatReadinessDay("2026-13-01", NOW)).toBeNull();
+    expect(formatReadinessDay(null)).toBeNull();
+    expect(formatReadinessDay("")).toBeNull();
+    expect(formatReadinessDay("скоро")).toBeNull();
+    expect(formatReadinessDay("2026-13-01")).toBeNull();
   });
 });
 
 describe("014 EARS-5 — which of the four things the player card holds", () => {
-  /** A fixed reading moment, so the plaque's year suffix is not clock-dependent. */
-  const NOW = new Date("2026-07-16T18:30:00.000Z");
   const montage = projection({
     state: "montage",
     primaryKind: "edited",
@@ -175,15 +176,18 @@ describe("014 EARS-5 — which of the four things the player card holds", () => 
   });
 
   it("014 EARS-5.3: `preparing` is the plaque for guest AND doctor alike — the gate must not promise a recording that does not exist", () => {
-    const preparing = projection({ state: "preparing", expectedBy: "2026-07-18" });
-    const nulls = { primary: null, secondary: null } as EventPlayback;
-    expect(resolvePlayerCard(preparing, "ended", false, null, NOW)).toEqual({
-      mode: "plaque",
-      expectedByLabel: "18 июля",
+    const preparing = projection({
+      state: "preparing",
+      expectedBy: "2026-07-18",
     });
-    expect(resolvePlayerCard(preparing, "ended", true, nulls, NOW)).toEqual({
+    const nulls = { primary: null, secondary: null } as EventPlayback;
+    expect(resolvePlayerCard(preparing, "ended", false, null)).toEqual({
       mode: "plaque",
-      expectedByLabel: "18 июля",
+      expectedByLabel: "18 июля 2026",
+    });
+    expect(resolvePlayerCard(preparing, "ended", true, nulls)).toEqual({
+      mode: "plaque",
+      expectedByLabel: "18 июля 2026",
     });
   });
 

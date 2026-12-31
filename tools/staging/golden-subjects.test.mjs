@@ -6,8 +6,7 @@ import {
   GOLDEN_IDP_ACCOUNTS,
   GOLDEN_RECREATE_KEYS,
   IdpError,
-  STAGE_AGENT_ADMIN,
-  STAGE_AGENT_COMMITTEE,
+  STAGE_STAFF_ACCOUNTS,
   convergeGoldenIdentities,
   createIdpClient,
   parseGoldenSubjectsEnv,
@@ -279,7 +278,7 @@ test("only the suite's accounts are ever replaced, whatever their history", asyn
   for (const account of LIVE.filter((a) => GOLDEN_RECREATE_KEYS.includes(a.key))) {
     assert.equal(account.mfaEnrolled, false);
   }
-  for (const account of [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE]) {
+  for (const account of STAGE_STAFF_ACCOUNTS) {
     assert.ok(!GOLDEN_RECREATE_KEYS.includes(account.key));
   }
   const events = Object.fromEntries(LIVE.map((account) => [account.key, 50_000]));

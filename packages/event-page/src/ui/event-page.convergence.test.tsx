@@ -281,7 +281,7 @@ describe.each(Object.entries(HOSTS))(
 
     it("020 EARS-2: the server renders the hero time in МСК on both hosts (gate row 30, D9, Amendment 2026-10-02)", async () => {
       const html = await renderPage(config);
-      expect(html).toContain("28 августа, 19:00 (МСК) · 90 минут");
+      expect(html).toContain("28 августа 2026, 19:00 (МСК) · 90 минут");
     });
   },
 );
@@ -333,7 +333,7 @@ describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-forma
       <ViewerZoneTime moment={ENDED} part="dateLine" />,
     );
     expect(
-      screen.getByText("28 августа, 21:00 (МСК+2) · 90 минут"),
+      screen.getByText("28 августа 2026, 21:00 (МСК+2) · 90 минут"),
     ).toBeInTheDocument();
     rerender(
       <ViewerZoneTime
@@ -349,7 +349,7 @@ describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-forma
       />,
     );
     expect(
-      screen.getByText("28 августа, 19:00 (МСК) · 90 минут"),
+      screen.getByText("28 августа 2026, 19:00 (МСК) · 90 минут"),
     ).toBeInTheDocument();
   });
 });

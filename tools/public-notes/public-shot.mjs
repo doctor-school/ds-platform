@@ -228,6 +228,7 @@ export function resolveStand(where, site, gate) {
     );
   const origin = `https://${slotHostnames(where, gate.baseDomain)[site]}`;
   return {
+    slot: where,
     label: `slot ${where}`,
     origin,
     healthUrl: slotHealthUrl(where, gate.baseDomain),
@@ -677,8 +678,12 @@ export async function publicShot(o, effects) {
   }
   let signIn = null;
   if (o.site === "admin") {
-    const secrets = await effects.readAgentAdmin();
-    signIn = (page, stand) => effects.signIn(page, { stand, secrets });
+    // `main` and the PR slots have different agent admins (#5118).
+    const secrets = new Map();
+    for (const { slot } of [after, before].filter(Boolean))
+      if (!secrets.has(slot)) secrets.set(slot, await effects.readAgentAdmin(slot));
+    signIn = (page, stand) =>
+      effects.signIn(page, { stand, secrets: secrets.get(stand.slot) });
   }
   const browser = await launch();
   let shots;

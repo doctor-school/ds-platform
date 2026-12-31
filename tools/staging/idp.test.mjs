@@ -24,10 +24,11 @@ import {
   renderGoldenSubjectsEnv,
   parsePinnedUris,
   unionUris,
-  AGENT_ADMIN_SECRETS_PATH,
   STAGE_AGENT_ADMIN,
+  STAGE_STAFF_ACCOUNTS,
   agentAdminCode,
   convergeStageStaff,
+  stageStaffFor,
   parseStageStaffSecrets,
   planAgentAdminTotp,
   renderStageStaffSecrets,
@@ -1054,9 +1055,38 @@ test("totpCode reproduces the RFC 6238 SHA-1 vectors", () => {
 });
 
 test("agentAdminCode prints the current code and how long it stays valid", () => {
-  const out = agentAdminCode({ DS_STAGE_AGENT_ADMIN_TOTP_SECRET: RFC_SECRET }, 59_000);
+  const { admin } = stageStaffFor("pr-7");
+  const out = agentAdminCode({ DS_STAGE_AGENT_ADMIN_TOTP_SECRET: RFC_SECRET }, 59_000, admin);
   assert.deepEqual(out, { code: "287082", secondsLeft: 1 });
-  assert.throws(() => agentAdminCode({}, 0), /reset-identities/);
+  // The refusal names the file of the account that was asked for.
+  assert.throws(() => agentAdminCode({}, 0, admin), (err) =>
+    err.message.includes(admin.secretsPath) && /reset-identities/.test(err.message));
+});
+
+test("#5118: `main` keeps its two accounts, every PR slot uses the second pair", () => {
+  const main = stageStaffFor("main");
+  assert.equal(main.admin.username, "golden.admin.agent@example.test");
+  assert.equal(main.committee.username, "golden.committee.agent@example.test");
+  assert.equal(main.admin.secretsPath, "/etc/ds-platform/stage-agent-admin.env");
+  assert.equal(main.committee.secretsPath, "/etc/ds-platform/stage-agent-committee.env");
+
+  const slot = stageStaffFor("pr-7");
+  assert.equal(stageStaffFor("pr-5118"), slot, "one pair for all PR slots");
+  for (const actor of ["admin", "committee"]) {
+    // Same rights and the same variable names: the pairs differ in who signs in, not in what they may do.
+    for (const key of ["roleKeys", "passwordEnvVar", "totpEnvVar", "subjectEnvVar"])
+      assert.deepEqual(slot[actor][key], main[actor][key], `${actor}.${key}`);
+  }
+  assert.equal(STAGE_STAFF_ACCOUNTS.length, 4);
+  for (const field of ["key", "username", "secretsPath"])
+    assert.equal(new Set(STAGE_STAFF_ACCOUNTS.map((account) => account[field])).size, 4, field);
+  for (const account of STAGE_STAFF_ACCOUNTS)
+    assert.ok(!GOLDEN_IDP_ACCOUNTS.some((g) => g.username === account.username || g.key === account.key));
+});
+
+test("#5118: nothing but a slot name chooses an account — no silent fall-back to `main`", () => {
+  for (const slot of [undefined, "", "Main", "pr-", "pr-0", "pr-7x", "stage"])
+    assert.throws(() => stageStaffFor(slot), IdpError, String(slot));
 });
 
 test("the agent admin is its own account, never one of the golden five", () => {
@@ -1065,7 +1095,6 @@ test("the agent admin is its own account, never one of the golden five", () => {
   assert.deepEqual(STAGE_AGENT_ADMIN.roleKeys, ["doctor_guest", "platform_admin", "learning_rules_editor"]);
   assert.ok(!GOLDEN_IDP_ACCOUNTS.some((a) => a.username === STAGE_AGENT_ADMIN.username));
   assert.ok(!GOLDEN_IDP_ACCOUNTS.some((a) => a.key === STAGE_AGENT_ADMIN.key));
-  assert.equal(AGENT_ADMIN_SECRETS_PATH, "/etc/ds-platform/stage-agent-admin.env");
 });
 
 test("the TOTP plan: absent → enrol, provisional → enrol, ready+secret → keep, ready w/o secret → replace", () => {
@@ -1082,15 +1111,15 @@ test("the agent secrets file round-trips and never carries anything else", () =>
     DS_STAGE_AGENT_ADMIN_PASSWORD: "Pw-1!x",
     DS_STAGE_AGENT_ADMIN_TOTP_SECRET: RFC_SECRET,
     STRAY: "nope",
-  });
+  }, STAGE_AGENT_ADMIN);
   assert.ok(text.endsWith("\n"));
   assert.doesNotMatch(text, /STRAY/);
-  assert.deepEqual(parseStageStaffSecrets(text), {
+  assert.deepEqual(parseStageStaffSecrets(text, STAGE_AGENT_ADMIN), {
     DS_STAGE_AGENT_ADMIN_PASSWORD: "Pw-1!x",
     DS_STAGE_AGENT_ADMIN_TOTP_SECRET: RFC_SECRET,
   });
   // A secret not yet minted is omitted, not written blank.
-  assert.doesNotMatch(renderStageStaffSecrets({ DS_STAGE_AGENT_ADMIN_PASSWORD: "p" }), /TOTP_SECRET=/);
+  assert.doesNotMatch(renderStageStaffSecrets({ DS_STAGE_AGENT_ADMIN_PASSWORD: "p" }, STAGE_AGENT_ADMIN), /TOTP_SECRET=/);
 });
 
 /** A live agent admin (id-agent) plus a scripted factor-read sequence. */
@@ -1125,12 +1154,30 @@ const COMMITTEE_HUMAN = {
   },
 };
 
-function agentHarness({ routes, secrets = {}, goldenSubjects = {}, actor, adminSubject }) {
+/**
+ * `staff` is what the IdP answers for the staff accounts that are NOT being converged:
+ * email → user id. The route `POST /v2/users` answers for the converged one.
+ */
+function agentHarness({
+  routes,
+  secrets = {},
+  goldenSubjects = {},
+  slot = "main",
+  actor = "admin",
+  adminSubject,
+  staff = {},
+}) {
   const calls = [];
   const writes = [];
   const lines = [];
+  const stubbed = stubFetch(routes, calls);
   const client = createIdpClient({
-    fetch: stubFetch(routes, calls),
+    fetch: async (url, init) => {
+      const email = JSON.parse(init.body ?? "{}").queries?.[0]?.emailQuery?.emailAddress;
+      if (!email || email === stageStaffFor(slot)[actor].username) return stubbed(url, init);
+      const userId = staff[email];
+      return { ok: true, status: 200, json: async () => ({ result: userId ? [{ userId, username: email }] : [] }) };
+    },
     baseUrl: "https://id.stage.example",
     pat: "pat-value",
   });
@@ -1145,6 +1192,7 @@ function agentHarness({ routes, secrets = {}, goldenSubjects = {}, actor, adminS
       randomPassword: () => "Generated-Pw-1!",
       log: (line) => lines.push(line),
       goldenSubjects,
+      slot,
       actor,
       adminSubject,
       env: actor === "committee" ? { IDP_ORG_ID: "org-stage" } : undefined,
@@ -1306,6 +1354,54 @@ test("a singleton committee email hit must be the exact stage human before any w
     await assert.rejects(h.run(), /expected stage human/);
     assert.ok(h.calls.every((call) => !/\/password|\/totp|\/auth_factors|\/grants$|^(PUT|DELETE) /.test(call.key)));
     assert.equal(h.writes.length, 0);
+  }
+});
+
+test("#5118: each pair converges its own account and no other", async () => {
+  for (const [slot, username] of [
+    ["main", "golden.admin.agent@example.test"],
+    ["pr-7", "golden.admin.agent.pr@example.test"],
+  ]) {
+    const staff = Object.fromEntries(STAGE_STAFF_ACCOUNTS.map((account, i) => [account.username, `id-other-${i}`]));
+    const h = agentHarness({
+      slot,
+      staff,
+      secrets: { DS_STAGE_AGENT_ADMIN_PASSWORD: "Stored-Pw-1!" },
+      routes: agentRoutes({
+        factorReads: [null, "AUTH_FACTOR_STATE_READY"],
+        extra: {
+          "POST /v2/users/id-agent/totp": { body: { uri: "u", secret: RFC_SECRET } },
+          "POST /v2/users/id-agent/totp/verify": { body: {} },
+        },
+      }),
+    });
+    assert.deepEqual(await h.run(), { subject: "id-agent", totp: "enrolled" });
+    assert.ok(!h.calls.some(({ key }) => key.includes("id-other-")), slot);
+    const log = h.lines.join("\n");
+    assert.ok(log.includes(`TOTP enrolled for ${username} (secret stored in ${stageStaffFor(slot).admin.secretsPath})`), log);
+    for (const other of STAGE_STAFF_ACCOUNTS.filter((account) => account.username !== username))
+      assert.ok(!log.includes(other.username) && !log.includes(other.secretsPath), other.username);
+  }
+});
+
+test("#5118: a subject of any of the other three staff accounts is refused before a write", async () => {
+  for (const slot of ["main", "pr-7"]) {
+    for (const actor of ["admin", "committee"]) {
+      const own = stageStaffFor(slot)[actor];
+      for (const other of STAGE_STAFF_ACCOUNTS.filter((account) => account !== own)) {
+        const h = agentHarness({
+          slot,
+          actor,
+          adminSubject: "id-admin",
+          staff: { [other.username]: "id-agent" },
+          routes: agentRoutes({ factorReads: ["AUTH_FACTOR_STATE_READY"] }),
+        });
+        await assert.rejects(h.run(), (err) =>
+          err.message.includes(`${own.username} resolved to stage staff account ${other.username}`));
+        assert.equal(h.writes.length, 0);
+        assert.ok(!h.calls.some((call) => /\/password|\/totp|\/auth_factors|\/grants$|^(PUT|DELETE) /.test(call.key)));
+      }
+    }
   }
 });
 

@@ -57,7 +57,7 @@ export interface EventSignupCondition {
 export interface EventSignupCardProps {
   /** «19:00» — the start time, set on the tinted plate. */
   timeLabel: React.ReactNode;
-  /** «28 августа». */
+  /** «28 августа 2026». */
   dateLabel: React.ReactNode;
   /** «пятница · МСК» — weekday and the timezone the time is stated in. */
   weekdayLabel?: React.ReactNode;

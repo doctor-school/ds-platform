@@ -9,7 +9,7 @@
  * Two legs may run at the same time only when neither changes what the other reads.
  * Every leg of a slot shares one database, one IdP and one Mailpit, so:
  *
- * - `staff` signs in the one stage agent admin, whose one-time code the IdP accepts once
+ * - `staff` signs in the one agent admin of its slot, whose one-time code the IdP accepts once
  *   (#5118): every leg that signs staff in is here, and only this part gets the staff
  *   credentials. Those legs also publish live events, hide a post of the Academy home
  *   and publish experts, which every listing of the storefronts shows. So a test whose

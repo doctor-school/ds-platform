@@ -1,6 +1,8 @@
 import {
   addEventSpecialty,
   chooseEventClassification,
+  expectDateTime,
+  fillDateTime,
   signInAsAdmin,
   typeEventCity,
 } from "@ds/e2e/admin-events";
@@ -66,8 +68,8 @@ async function created(page: Page): Promise<string> {
 async function twoDays(page: Page, city = VLADIVOSTOK): Promise<string> {
   await openCreate(page, `Два дня ${Date.now()}`, "offline");
   await typeEventCity(page, city);
-  await start(page).fill("2031-04-23T10:00");
-  await end(page).fill("2031-04-24T18:00");
+  await fillDateTime(start(page), "2031-04-23T10:00");
+  await fillDateTime(end(page), "2031-04-24T18:00");
   return created(page);
 }
 
@@ -91,8 +93,8 @@ async function stored(page: Page, id: string) {
 }
 
 async function sameDays(page: Page): Promise<void> {
-  await expect(start(page)).toHaveValue("2031-04-23T10:00");
-  await expect(end(page)).toHaveValue("2031-04-24T18:00");
+  await expectDateTime(start(page), "2031-04-23T10:00");
+  await expectDateTime(end(page), "2031-04-24T18:00");
 }
 
 test.describe("007 EARS-27 — the start and the end of an in-person event", () => {
@@ -106,8 +108,8 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
     await openCreate(page, `Два дня ${Date.now()}`, "offline");
     await typeEventCity(page, VLADIVOSTOK);
     await expect(minutes(page)).toHaveCount(0);
-    await page.getByLabel("Начало").fill("2031-04-23T10:00");
-    await page.getByLabel("Окончание").fill("2031-04-24T18:00");
+    await fillDateTime(page.getByLabel("Начало"), "2031-04-23T10:00");
+    await fillDateTime(page.getByLabel("Окончание"), "2031-04-24T18:00");
     await expect(page.getByTestId("event-moscow-time")).toHaveText(
       "По Москве: 23 апреля 2031 г., 03:00",
     );
@@ -143,15 +145,15 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
       ["2031-03-30T02:30", "2031-03-30T12:00", SKIPPED],
       ["2031-03-29T10:00", "2031-03-30T02:30", SKIPPED],
     ] as const) {
-      await start(page).fill(startsAt);
-      await end(page).fill(endsAt);
+      await fillDateTime(start(page), startsAt);
+      await fillDateTime(end(page), endsAt);
       await page.getByTestId("submit-event").click();
       await expect(alerts(page)).toHaveCount(1);
       await expect(alerts(page)).toContainText(message);
       const refused = endsAt === "2031-03-30T12:00" ? start(page) : end(page);
       await expect(refused).toHaveAttribute("aria-invalid", "true");
-      await expect(start(page)).toHaveValue(startsAt);
-      await expect(end(page)).toHaveValue(endsAt);
+      await expectDateTime(start(page), startsAt);
+      await expectDateTime(end(page), endsAt);
       if (endsAt === "2031-04-22T18:00") {
         await evidenceShot(page, "after-in-person-range-refused", {
           desktopWidth: 1280,
@@ -160,8 +162,8 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
     }
     expect(await stored(page, id)).toEqual(before);
     // 14 days to the minute are accepted.
-    await start(page).fill("2031-04-23T10:00");
-    await end(page).fill("2031-05-07T10:00");
+    await fillDateTime(start(page), "2031-04-23T10:00");
+    await fillDateTime(end(page), "2031-05-07T10:00");
     await expect(alerts(page)).toHaveCount(0);
     await save(page);
     expect(await stored(page, id)).toEqual(["2031-04-23T08:00:00.000Z", 20160]);
@@ -171,28 +173,28 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
     page,
   }) => {
     await twoDays(page, BERLIN);
-    await start(page).fill("2031-05-14T10:00");
-    await expect(end(page)).toHaveValue("2031-05-15T18:00");
+    await fillDateTime(start(page), "2031-05-14T10:00");
+    await expectDateTime(end(page), "2031-05-15T18:00");
     // An emptied start in between loses nothing.
     await start(page).fill("");
-    await expect(end(page)).toHaveValue("2031-05-15T18:00");
+    await expectDateTime(end(page), "2031-05-15T18:00");
     // The night of 26 October 2031 has 25 hours in Berlin.
-    await start(page).fill("2031-10-25T10:00");
-    await expect(end(page)).toHaveValue("2031-10-26T17:00");
+    await fillDateTime(start(page), "2031-10-25T10:00");
+    await expectDateTime(end(page), "2031-10-26T17:00");
     // The hours stay, and so does the length, in another zone.
     await typeEventCity(page, VLADIVOSTOK);
-    await expect(start(page)).toHaveValue("2031-10-25T10:00");
-    await expect(end(page)).toHaveValue("2031-10-26T18:00");
+    await expectDateTime(start(page), "2031-10-25T10:00");
+    await expectDateTime(end(page), "2031-10-26T18:00");
 
-    await end(page).fill("2031-10-24T18:00");
+    await fillDateTime(end(page), "2031-10-24T18:00");
     await end(page).blur();
     await expect(alerts(page)).toContainText(ORDER);
-    await start(page).fill("2031-10-23T10:00");
-    await expect(end(page)).toHaveValue("2031-10-24T18:00");
+    await fillDateTime(start(page), "2031-10-23T10:00");
+    await expectDateTime(end(page), "2031-10-24T18:00");
     await expect(alerts(page)).toHaveCount(0);
     await start(page).blur();
-    await start(page).fill("2031-10-24T10:00");
-    await expect(end(page)).toHaveValue("2031-10-25T18:00");
+    await fillDateTime(start(page), "2031-10-24T10:00");
+    await expectDateTime(end(page), "2031-10-25T18:00");
     await save(page);
   });
 
@@ -205,27 +207,27 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
       ["2031-10-25T10:00", "2031-10-26T18:00", 33 * 60],
     ] as const) {
       await openCreate(page, `Пояс позже времени ${Date.now()}`, "offline");
-      await start(page).fill(startsAt);
-      await end(page).fill(endsAt);
+      await fillDateTime(start(page), startsAt);
+      await fillDateTime(end(page), endsAt);
       await typeEventCity(page, BERLIN);
       await expect(page.getByTestId("event-days")).toBeVisible();
-      await expect(start(page)).toHaveValue(startsAt);
-      await expect(end(page)).toHaveValue(endsAt);
+      await expectDateTime(start(page), startsAt);
+      await expectDateTime(end(page), endsAt);
       const id = await created(page);
       expect((await stored(page, id))[1]).toBe(length);
-      await expect(end(page)).toHaveValue(endsAt);
+      await expectDateTime(end(page), endsAt);
     }
 
     // The zone skips the typed end: refused at once, and the hours stay.
     await openCreate(page, `Пояс пропускает час ${Date.now()}`, "offline");
-    await start(page).fill("2031-03-29T10:00");
-    await end(page).fill("2031-03-30T02:30");
+    await fillDateTime(start(page), "2031-03-29T10:00");
+    await fillDateTime(end(page), "2031-03-30T02:30");
     await typeEventCity(page, BERLIN);
     await expect(alerts(page)).toHaveCount(1);
     await expect(alerts(page)).toContainText(SKIPPED);
     await expect(end(page)).toHaveAttribute("aria-invalid", "true");
-    await expect(end(page)).toHaveValue("2031-03-30T02:30");
-    await end(page).fill("2031-03-30T03:30");
+    await expectDateTime(end(page), "2031-03-30T02:30");
+    await fillDateTime(end(page), "2031-03-30T03:30");
     await expect(alerts(page)).toHaveCount(0);
 
     // Another format in between does not end the wait; typed minutes do.
@@ -235,21 +237,21 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
       ["online", "120", "2031-03-29T12:00"],
     ] as const) {
       await openCreate(page, `Формат туда и обратно ${Date.now()}`, "offline");
-      await start(page).fill("2031-03-29T10:00");
-      await end(page).fill("2031-03-30T18:00");
+      await fillDateTime(start(page), "2031-03-29T10:00");
+      await fillDateTime(end(page), "2031-03-30T18:00");
       await format(page).selectOption(other);
       if (typed) await minutes(page).fill(typed);
       await format(page).selectOption("offline");
       await typeEventCity(page, BERLIN);
       await expect(page.getByTestId("event-days")).toBeVisible();
-      await expect(end(page)).toHaveValue(expected);
+      await expectDateTime(end(page), expected);
     }
 
     // From one known zone to another the length stays, as EARS-28 says.
-    await start(page).fill("2031-03-29T10:00");
-    await end(page).fill("2031-03-30T18:00");
+    await fillDateTime(start(page), "2031-03-29T10:00");
+    await fillDateTime(end(page), "2031-03-30T18:00");
     await typeEventCity(page, VLADIVOSTOK);
-    await expect(end(page)).toHaveValue("2031-03-30T17:00");
+    await expectDateTime(end(page), "2031-03-30T17:00");
   });
 
   test("007 EARS-27: a two-day event is refused at the length when it becomes online or hybrid, and accepted with a shorter one", async ({
@@ -308,8 +310,8 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
       });
     });
     await page.reload();
-    await expect(start(page)).toHaveValue("2031-04-23T10:00");
-    await expect(end(page)).toHaveValue("2031-04-25T10:00");
+    await expectDateTime(start(page), "2031-04-23T10:00");
+    await expectDateTime(end(page), "2031-04-25T10:00");
     await expect(page.getByTestId("event-form")).toContainText(
       "Время указывается по Москве (МСК)",
     );
@@ -321,7 +323,7 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
     );
     await page.getByTestId("submit-event").click();
     await expect.poll(() => sent.length).toBe(1);
-    await end(page).fill("2031-04-24T18:00");
+    await fillDateTime(end(page), "2031-04-24T18:00");
     await page.getByTestId("submit-event").click();
     await expect.poll(() => sent.length).toBe(2);
     expect(sent.map((body) => [body.startsAtLocal, body.endsAtLocal])).toEqual([
@@ -336,7 +338,7 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
   }) => {
     await openCreate(page, `Гибрид ${Date.now()}`, "hybrid");
     const cityTime = page.getByTestId("event-city-time");
-    await start(page).fill("2031-04-23T10:00");
+    await fillDateTime(start(page), "2031-04-23T10:00");
     await minutes(page).fill("90");
     await expect(cityTime).toHaveCount(0);
     await typeEventCity(page, {

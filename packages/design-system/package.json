@@ -14,6 +14,7 @@
     "./link": "./src/primitives/link.tsx",
     "./disclosure-summary": "./src/primitives/disclosure-summary.tsx",
     "./input": "./src/primitives/input.tsx",
+    "./date-time-input": "./src/primitives/date-time-input.tsx",
     "./native-select": "./src/primitives/native-select.tsx",
     "./label": "./src/primitives/label.tsx",
     "./card": "./src/primitives/card.tsx",

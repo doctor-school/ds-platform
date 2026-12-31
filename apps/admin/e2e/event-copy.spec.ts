@@ -1,4 +1,8 @@
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  fillDateTime,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -35,7 +39,7 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) });
 }
 
-/** A `datetime-local` МСК value `days` from now at a fixed time — computed, never a literal. */
+/** A `YYYY-MM-DDTHH:mm` МСК value `days` from now at a fixed time — computed, never a literal. */
 function mskDay(days: number, hhmm: string): string {
   const day = new Date(Date.now() + days * 86_400_000 + 3 * 3_600_000)
     .toISOString()
@@ -49,7 +53,7 @@ async function createEvent(page: Page, title: string): Promise<string> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill(mskDay(7, "19:00"));
+  await fillDateTime(page.locator("#startsAt"), mskDay(7, "19:00"));
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",
@@ -138,12 +142,16 @@ test.describe("007 EARS-22 — «Копировать» in the live admin", () =
     await expect(page.getByTestId("event-copy-error")).toContainText(
       "Укажите дату и время копии.",
     );
+    await expect(page.getByTestId("event-copy-starts-at")).toBeFocused();
     expect(copyRequests).toBe(0);
     await expect(page).toHaveURL(new RegExp(`/events/${sourceId}$`));
     await shot(page, "copy-form-required");
 
     // ── Accept: the copy is a new draft with the entered start. ────────────
-    await page.getByTestId("event-copy-starts-at").fill(mskDay(30, "10:30"));
+    await fillDateTime(
+      page.getByTestId("event-copy-starts-at"),
+      mskDay(30, "10:30"),
+    );
     await shot(page, "copy-form-filled");
     await page.getByTestId("event-copy-submit").click();
     await page.waitForURL(
@@ -205,7 +213,10 @@ test.describe("007 EARS-22 — «Копировать» in the live admin", () =
       "Это замена отменённого мероприятия",
     );
     await expect(option).not.toBeChecked();
-    await page.getByTestId("event-copy-starts-at").fill(mskDay(30, "11:00"));
+    await fillDateTime(
+      page.getByTestId("event-copy-starts-at"),
+      mskDay(30, "11:00"),
+    );
     // The native input is `sr-only` behind the painted box; the operator
     // clicks the label, as a mouse would.
     await page

@@ -8,6 +8,12 @@ export { interactiveBase } from "./primitives/interactive-base";
 export { Button, buttonVariants, type ButtonProps } from "./primitives/button";
 export { Link, linkVariants, type LinkProps } from "./primitives/link";
 export { Input, inputVariants, type InputProps } from "./primitives/input";
+// #5207 — a date and a time on a 24-hour clock, in every browser language.
+export {
+  DateTimeInput,
+  dateTimeProblem,
+  type DateTimeInputProps,
+} from "./primitives/date-time-input";
 export { DisclosureSummary } from "./primitives/disclosure-summary";
 export {
   NativeSelect,

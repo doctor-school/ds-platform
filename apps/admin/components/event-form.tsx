@@ -9,6 +9,7 @@ import {
   Alert,
   Button,
   Checkbox,
+  DateTimeInput,
   Input,
   Label,
   Link,
@@ -77,7 +78,7 @@ import { useRevealingSubmit } from "@/lib/use-revealing-submit";
 
 /**
  * The authored payload the form emits (007 EARS-1/2). The start is the raw
- * `datetime-local` value (`YYYY-MM-DDTHH:mm`) the api folds into one canonical
+ * wall-clock value (`YYYY-MM-DDTHH:mm`) the api folds into one canonical
  * instant, read by the clock of the city in person and as МСК otherwise; `specialties` is the parsed comma list of labels; `programPdf` is the optional
  * file part (a create upload or an edit replacement).
  */
@@ -555,9 +556,9 @@ export function EventForm({
                       : t("events.fields.startsAtMsk")}
                 </FormLabel>
                 <FormControl>
-                  <Input
+                  <DateTimeInput
                     id="startsAt"
-                    type="datetime-local"
+                    calendarLabel={t("events.fields.startsAtCalendar")}
                     {...field}
                     onBlur={() => {
                       field.onBlur();
@@ -607,13 +608,13 @@ export function EventForm({
                     {t("events.fields.endsAtLocal")}
                   </FormLabel>
                   <FormControl>
-                    <Input
+                    <DateTimeInput
                       id="endsAt"
-                      type="datetime-local"
+                      calendarLabel={t("events.fields.endsAtCalendar")}
                       {...field}
-                      onChange={(e) => {
-                        field.onChange(e);
-                        eventLength.endTyped(e.target.value);
+                      onChange={(endsAt) => {
+                        field.onChange(endsAt);
+                        eventLength.endTyped(endsAt);
                       }}
                     />
                   </FormControl>

@@ -62,6 +62,7 @@ import {
   CurrentPasswordFieldSchema,
   EmailFieldSchema,
 } from "@ds/design-system/fields";
+import { dateTimeProblem } from "@ds/design-system/date-time-input";
 
 import { cityIsOptional, type EventCityFields } from "@/lib/event-city";
 import {
@@ -86,6 +87,14 @@ import {
 const create = CreateEventFieldsSchema.shape;
 /** The 014 EARS-24 «архивный эфир» body — the legacy half of the same form. */
 const legacyCreate = LegacyBroadcastCreateBodySchema.shape;
+
+/** Why a typed date and time cannot be read: empty, unfinished or not on the calendar. */
+function typedTimeProblem(typed: string) {
+  return (
+    dateTimeProblem(typed) ??
+    (MSK_LOCAL_DATETIME.test(typed) ? null : "required")
+  );
+}
 
 /** The parsed comma list a `specialtiesText` box maps to (the SSOT array validator). */
 function parseSpecialties(text: string): string[] {
@@ -151,7 +160,10 @@ export function eventFormSchema({
         school: z.string(),
         // The hours as typed; the zone they are read in is the city's in person
         // and МСК otherwise, so the moment itself is checked below.
-        startsAt: z.string().regex(MSK_LOCAL_DATETIME),
+        startsAt: z.string().superRefine((typed, ctx) => {
+          const reason = typedTimeProblem(typed);
+          if (reason) ctx.addIssue({ code: "custom", params: { reason } });
+        }),
         cityTyped: z.boolean(),
         settlementId: z.string(),
         venueCity: z.string().trim().max(EVENT_CITY_MAX_LENGTH),
@@ -266,11 +278,9 @@ export function eventFormSchema({
         }
         if (typed.participationFormat === "offline") {
           const length = hasStart ? typedLength(typed, stored) : null;
-          const reason = !MSK_LOCAL_DATETIME.test(values.endsAt)
-            ? "required"
-            : typeof length === "string"
-              ? length
-              : null;
+          const reason =
+            typedTimeProblem(values.endsAt) ??
+            (typeof length === "string" ? length : null);
           if (reason) {
             ctx.addIssue({
               code: "custom",

@@ -1,6 +1,8 @@
 import {
   addEventSpecialty,
   chooseEventClassification,
+  expectDateTime,
+  fillDateTime,
   publishEvent,
   retireEventFromStorefronts,
   signInAsAdmin,
@@ -30,7 +32,7 @@ async function openCreate(page: Page, title: string): Promise<void> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill("2031-04-23T10:00");
+  await fillDateTime(page.locator("#startsAt"), "2031-04-23T10:00");
   await page.locator("#durationMin").fill("90");
   await chooseEventClassification(page, {
     kindTitle: "Конгресс",
@@ -131,7 +133,7 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
     await expect(page.getByTestId("event-moscow-time")).toHaveText(
       "По Москве: 23 апреля 2031 г., 11:00",
     );
-    await page.locator("#endsAt").fill("2031-04-24T18:00");
+    await fillDateTime(page.locator("#endsAt"), "2031-04-24T18:00");
     await evidenceShot(page, "admin-city-abroad");
     await page.getByTestId("submit-event").click();
     await page.waitForURL(/\/events\/[0-9a-f-]{36}$/);
@@ -140,8 +142,8 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
     await expect(page.getByTestId("event-city-zone")).toContainText(
       "(Europe/Berlin)",
     );
-    await expect(page.locator("#startsAt")).toHaveValue("2031-04-23T10:00");
-    await expect(page.locator("#endsAt")).toHaveValue("2031-04-24T18:00");
+    await expectDateTime(page.locator("#startsAt"), "2031-04-23T10:00");
+    await expectDateTime(page.locator("#endsAt"), "2031-04-24T18:00");
     await expect(page.getByTestId("event-detail-header")).toContainText(
       "23 апреля 2031 г., 10:00 МСК−1",
     );
@@ -255,9 +257,9 @@ test.describe("007 EARS-26, EARS-28 — the city of an in-person event", () => {
       await expect(page.getByText(HINT)).toBeVisible();
       await evidenceShot(page, "admin-city-moved");
 
-      await start.fill("2031-04-23T17:00");
+      await fillDateTime(start, "2031-04-23T17:00");
       await expect(page.getByText(HINT)).toHaveCount(0);
-      await start.fill("2031-04-23T10:00");
+      await fillDateTime(start, "2031-04-23T10:00");
       await save(page);
       await expect(page.getByTestId("event-detail-header")).toContainText(
         "23 апреля 2031 г., 10:00 МСК+7",

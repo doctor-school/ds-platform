@@ -1,10 +1,18 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
-import { Alert, Button, Checkbox, Input, Label } from "@ds/design-system";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  DateTimeInput,
+  dateTimeProblem,
+  Label,
+} from "@ds/design-system";
+import { FormError } from "@ds/design-system/form";
 import type { EventAdminDetail } from "@ds/schemas";
 import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
 
@@ -17,7 +25,8 @@ import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
  * button opens an inline form with the one required input — the copy's date and
  * time, in МСК or, for an in-person source, by the clock of its city (007
  * EARS-26); the start is never carried over. On success the operator lands
- * on the new draft's page; a refusal keeps the form open with its reason.
+ * on the new draft's page; a refusal keeps the form open with its reason: of the
+ * typed time at its field, of the server above the form.
  *
  * 007 EARS-23 (#4433) — on a `cancelled` source (and only there) the form also
  * offers «Это замена отменённого мероприятия»; checked, the copy is marked as
@@ -43,6 +52,8 @@ export function EventCopyAction({
   const inPerson = source.participationFormat === "offline";
   const city = inPerson ? source.venueCity : null;
   const [error, setError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  const startRef = useRef<HTMLInputElement>(null);
   const pending = mutation.isPending;
 
   if (!open) {
@@ -54,6 +65,7 @@ export function EventCopyAction({
         data-testid="event-copy-open"
         onClick={() => {
           setError(null);
+          setStartError(null);
           setOpen(true);
         }}
       >
@@ -61,6 +73,15 @@ export function EventCopyAction({
       </Button>
     );
   }
+
+  /** Why the typed start is refused at its field, `null` for an empty or a real one. */
+  const typedRefusal = () => {
+    const problem = dateTimeProblem(startsAt);
+    if (!problem) return null;
+    return problem === "impossible"
+      ? t("events.validation.dateTimeImpossible")
+      : t("events.validation.dateTimeUnfinished");
+  };
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -74,7 +95,9 @@ export function EventCopyAction({
       },
     );
     if (!request) {
-      setError(t("events.copy.errors.required"));
+      setError(null);
+      setStartError(typedRefusal() ?? t("events.copy.errors.required"));
+      startRef.current?.focus();
       return;
     }
     setError(null);
@@ -102,15 +125,30 @@ export function EventCopyAction({
             ? t("events.copy.startsAtLocal", { city })
             : t("events.copy.startsAtMsk")}
         </Label>
-        <Input
+        <DateTimeInput
           id="eventCopyStartsAt"
-          type="datetime-local"
+          ref={startRef}
           required
+          calendarLabel={t("events.copy.startsAtCalendar")}
           value={startsAt}
-          onChange={(e) => setStartsAt(e.target.value)}
+          onChange={(typed) => {
+            setStartsAt(typed);
+            setStartError(null);
+          }}
+          onBlur={() => setStartError((shown) => typedRefusal() ?? shown)}
+          aria-invalid={startError !== null}
+          aria-describedby={`${startError ? "eventCopyStartsAtError " : ""}eventCopyHint`}
           data-testid="event-copy-starts-at"
         />
-        <p className="text-sm text-muted-foreground">{t("events.copy.hint")}</p>
+        <FormError
+          id="eventCopyStartsAtError"
+          data-testid="event-copy-starts-at-error"
+        >
+          {startError}
+        </FormError>
+        <p id="eventCopyHint" className="text-sm text-muted-foreground">
+          {t("events.copy.hint")}
+        </p>
       </div>
       {replaceable ? (
         <Checkbox
@@ -136,6 +174,7 @@ export function EventCopyAction({
           onClick={() => {
             setOpen(false);
             setError(null);
+            setStartError(null);
           }}
           data-testid="event-copy-cancel"
         >

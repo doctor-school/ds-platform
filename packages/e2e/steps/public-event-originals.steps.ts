@@ -1,3 +1,4 @@
+import { fillDateTime } from "../admin/date-time-field";
 import { openPlayerPage } from "../lib/page-ready.js";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
@@ -188,7 +189,7 @@ async function createEvent(
   const starts = new Date(Date.now() + 5 * 60_000 + 3 * 3_600_000)
     .toISOString()
     .slice(0, 16);
-  await admin.locator("#startsAt").fill(starts);
+  await fillDateTime(admin.locator("#startsAt"), starts);
   await admin.locator("#durationMin").fill("90");
   await admin
     .locator("#description")

@@ -52,6 +52,8 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   { id: "button", section: "primitives" },
   { id: "card", section: "primitives" },
   { id: "input", section: "primitives" },
+  // 007 EARS-26/27 (#5207) — a date and a time on a 24-hour clock.
+  { id: "date-time-input", section: "primitives" },
   { id: "native-select", section: "primitives" },
   { id: "input-otp", section: "primitives" },
   { id: "label", section: "primitives" },

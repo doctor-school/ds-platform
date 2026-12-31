@@ -60,6 +60,7 @@ focus-visible / disabled / loading / invalid / empty …>
 | ----------------------------------- | ------------------------- | ---------------------------------------------- | ------------------------------------------- |
 | Button / action controls            | researched                | `Button`                                       | [↓](#button--action-controls)               |
 | Field / text input                  | researched                | `Input`, `FormItem`/`FormControl`              | [↓](#field--text-input)                     |
+| Date and time                       | researched                | `DateTimeInput`                                | [↓](#date-and-time)                         |
 | Native single-select                | researched                | `NativeSelect`                                 | [↓](#native-single-select)                  |
 | Select / combobox (labeled options) | researched                | `Combobox`                                     | [↓](#select--combobox-with-labeled-options) |
 | Data table / admin list             | researched                | `Table`, `DataTable`                           | [↓](#data-table--admin-list)                |
@@ -118,6 +119,26 @@ focus-visible / disabled / loading / invalid / empty …>
 **Rendered contract.** Showcase → Primitives → Input / Field.
 
 **Decision & enforcement.** [ADR-0013 §7](../adr/0013-design-token-sot-en.md); guards `form-rhythm` (#334), `interaction-states`.
+
+## Date and time
+
+**status: researched** — feature 007 EARS-26, EARS-27 / Issue #5207.
+
+**Unit & states.** One labelled field that takes a date with a time: empty (the hint «дд.мм.гггг чч:мм»), filled, focus, impossible, unfinished, read-only and disabled, plus its calendar button at rest / hover / active / focus-visible / disabled. A field with a date and no time is another unit and is not covered here.
+
+**Best-practice principle.** The platform is Russian, so a time reads on a 24-hour clock in every browser. A native `datetime-local` cannot promise that: the browser draws it in its own language, and no attribute changes the order or the AM / PM. A date must always be typeable, also beside a picker (NN/g), so the text is the field and the calendar only helps with the day. Separators come by themselves; a correction in the middle changes its own part and never moves the others or the caret. A date that does not exist and an unfinished one are two different mistakes, so each has its own message, and the typed text stays. A paste that could be misread — AM / PM, slashes, a time zone — is left as it is and refused, never guessed.
+
+**Citations.** [NN/g — date-input form fields](https://www.nngroup.com/articles/date-input/) · [USWDS — date picker](https://designsystem.digital.gov/components/date-picker/) · [Adobe React Aria — TimeField](https://react-aria.adobe.com/TimeField).
+
+**Adopted from.** Composed from the owned `Input`. The whitelist search of 2026-12-31 (search results only: the registry hosts were closed to the session) found no fit. shadcn/ui pairs a `Popover` + `Calendar` with a native `<input type="time">`, which has the same AM / PM and brings a calendar runtime; Intent UI / JollyUI stand on React Aria, whose `TimeField` has an `hourCycle` but needs the whole `react-aria-components` runtime; for Kibo UI only a calendar of events was found.
+
+**Rendered options + owner pick.** The owner asked for the 24-hour format only; the look is the lead's under the standing decision #3487 for admin forms ([Issue #5207 comment 8249271333](https://github.com/doctor-school/ds-platform/issues/5207#issuecomment-8249271333)): one text field, the hint while it is empty, a calendar button at the right edge that opens the browser's own calendar and sets the day only. No date-picker runtime.
+
+**Token / primitive mapping.** `DateTimeInput` = `Input` + the mask `date-time-mask.ts` + the calendar button → `packages/design-system/README.md` → _Date and time_. The form's value stays `YYYY-MM-DDTHH:mm`.
+
+**Rendered contract.** Showcase → Primitives → DateTimeInput: every state in both themes.
+
+**Decision & enforcement.** [ADR-0013 §7](../adr/0013-design-token-sot-en.md); the unit tests of the mask and of the field; `apps/admin/e2e/event-date-time.spec.ts` drives the three admin fields in an English and a Russian browser.
 
 ## Native single-select
 

@@ -1,6 +1,8 @@
 import {
   createDraftEvent,
   createPublishedEvent,
+  fillDateTime,
+  readDateTime,
   retireEventFromStorefronts,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
@@ -30,7 +32,7 @@ import { evidenceShot } from "./support/evidence-shot";
  */
 const HINT = "Записавшимся придёт письмо о новом времени.";
 
-/** The stored start, shifted one week later, as a `datetime-local` value. */
+/** The stored start, shifted one week later, as a `YYYY-MM-DDTHH:mm` value. */
 function weekLater(stored: string): string {
   const [day, time] = stored.split("T");
   const next = new Date(`${day}T00:00:00Z`);
@@ -56,7 +58,7 @@ test.describe("007 EARS-19 — the reschedule hint in the live admin", () => {
     );
     try {
       const field = await startField(page);
-      const stored = await field.inputValue();
+      const stored = await readDateTime(field);
       expect(stored).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 
       // ── The stored start: no hint. ───────────────────────────────────────
@@ -66,7 +68,7 @@ test.describe("007 EARS-19 — the reschedule hint in the live admin", () => {
 
       // ── A different start: the hint under the date field. ────────────────
       const moved = weekLater(stored);
-      await field.fill(moved);
+      await fillDateTime(field, moved);
       const hint = page.getByText(HINT);
       await expect(hint).toBeVisible();
       await evidenceShot(page, "event-reschedule-hint-shown", {
@@ -76,11 +78,11 @@ test.describe("007 EARS-19 — the reschedule hint in the live admin", () => {
       });
 
       // ── Back to the stored start: the hint goes again. ───────────────────
-      await field.fill(stored);
+      await fillDateTime(field, stored);
       await expect(page.getByText(HINT)).toHaveCount(0);
 
       // ── Saved: the form shows the new start and no hint. ─────────────────
-      await field.fill(moved);
+      await fillDateTime(field, moved);
       await expect(page.getByText(HINT)).toBeVisible();
       await page.getByTestId("submit-event").click();
       await expect(page.getByTestId("edit-ok")).toBeVisible({
@@ -107,7 +109,7 @@ test.describe("007 EARS-19 — the reschedule hint in the live admin", () => {
     await createDraftEvent(page, `Перенос черновика ${Date.now()}`);
     await expect(page.getByTestId("state-draft")).toBeVisible();
     const field = await startField(page);
-    await field.fill(weekLater(await field.inputValue()));
+    await fillDateTime(field, weekLater(await readDateTime(field)));
     await expect(page.getByText(HINT)).toHaveCount(0);
   });
 });

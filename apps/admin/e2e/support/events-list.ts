@@ -1,5 +1,6 @@
 import {
   chooseEventClassification,
+  fillDateTime,
   runLifecycleAction,
 } from "@ds/e2e/admin-events";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -177,7 +178,7 @@ export async function seedListEvent(
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(seed.title);
   await page.locator("#school").fill(seed.school);
-  await page.locator("#startsAt").fill(seed.startsAtMsk);
+  await fillDateTime(page.locator("#startsAt"), seed.startsAtMsk);
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

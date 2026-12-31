@@ -81,7 +81,7 @@ export function typingZone(
   );
 }
 
-/** The stored start as the `datetime-local` value of the zone it is typed in. */
+/** The stored start as the wall-clock value (`YYYY-MM-DDTHH:mm`) of the zone it is typed in. */
 export function startFieldValue(
   event: Omit<StoredEventTime, "durationMin">,
 ): string {

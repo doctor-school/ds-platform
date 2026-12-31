@@ -6,6 +6,10 @@ import { useForm, type Control, type FieldValues } from "react-hook-form";
 import { Button } from "@ds/design-system/button";
 import { Link } from "@ds/design-system/link";
 import { Input } from "@ds/design-system/input";
+import {
+  DateTimeInput,
+  dateTimeProblem,
+} from "@ds/design-system/date-time-input";
 import { NativeSelect } from "@ds/design-system/native-select";
 import { Textarea } from "@ds/design-system/textarea";
 import { RichTextEditor } from "@ds/design-system/rich-text-editor";
@@ -508,6 +512,104 @@ const NATIVE_SELECT_ROLES = [
   "Соавтор направления",
   "Компания",
 ] as const;
+
+const DATE_TIME_STATES = [
+  ["empty", ""],
+  ["filled", "2031-04-23T18:00"],
+  ["focus", "2031-04-23T18:00"],
+  ["impossible", "31.02.2031 10:00"],
+  ["unfinished", "23.04.2031 1"],
+  ["read-only", "2031-04-23T18:00"],
+  ["disabled", "2031-04-23T18:00"],
+] as const;
+const DATE_TIME_REFUSALS = {
+  impossible: "Такой даты или такого времени не бывает.",
+  unfinished: "Укажите дату и время полностью: дд.мм.гггг чч:мм.",
+};
+
+function DateTimeFieldDemo({
+  state,
+  initial,
+}: {
+  state: (typeof DATE_TIME_STATES)[number][0];
+  initial: string;
+}) {
+  const form = useForm<{ startsAt: string }>({
+    defaultValues: { startsAt: initial },
+    mode: "onTouched",
+  });
+
+  useEffect(() => {
+    if (state === "impossible" || state === "unfinished") {
+      void form.trigger("startsAt");
+    }
+  }, [form, state]);
+
+  return (
+    <Form {...form}>
+      <form className="w-full" onSubmit={(event) => event.preventDefault()}>
+        <FormField
+          control={form.control}
+          name="startsAt"
+          rules={{
+            validate: (value) => {
+              const problem = dateTimeProblem(value);
+              return problem ? DATE_TIME_REFUSALS[problem] : true;
+            },
+          }}
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Начало</FormLabel>
+              <FormControl>
+                <DateTimeInput
+                  {...field}
+                  calendarLabel={`Выбрать день в календаре (${state})`}
+                  disabled={state === "disabled"}
+                  readOnly={state === "read-only"}
+                  className={state === "focus" ? FORCED_FOCUS : undefined}
+                />
+              </FormControl>
+              <FormMessage>Время указывается по часам города.</FormMessage>
+            </FormItem>
+          )}
+        />
+      </form>
+    </Form>
+  );
+}
+
+function DateTimeInputSection() {
+  return (
+    <PrimitiveSection
+      title="DateTimeInput"
+      exportsLine="DateTimeInput — empty · filled · focus · impossible · unfinished · read-only · disabled"
+    >
+      <p className="text-sm text-muted-foreground">
+        A date and a time on a 24-hour clock, the same in every browser
+        language. The separators come while typing; the button opens the
+        browser&apos;s own calendar, which sets the day only.
+      </p>
+      <ThemePair
+        render={() => (
+          <div className="flex w-full flex-col gap-6 text-foreground">
+            {DATE_TIME_STATES.map(([state, initial]) => (
+              <Cell key={state} label={state}>
+                <div
+                  data-showcase-force={
+                    POINTER_STATES.has(state) ? state : undefined
+                  }
+                  className="w-full"
+                >
+                  <DateTimeFieldDemo state={state} initial={initial} />
+                </div>
+              </Cell>
+            ))}
+          </div>
+        )}
+      />
+    </PrimitiveSection>
+  );
+}
 
 type NativeSelectState =
   "empty" | "filled" | "hover" | "active" | "focus" | "invalid" | "disabled";
@@ -3618,6 +3720,7 @@ export function PrimitivesView() {
       <ButtonSection />
       <LinkSection />
       <InputSection />
+      <DateTimeInputSection />
       <NativeSelectSection />
       <TextareaSection />
       <RichTextEditorSection />

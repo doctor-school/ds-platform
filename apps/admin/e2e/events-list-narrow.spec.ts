@@ -1,4 +1,8 @@
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  fillDateTime,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
 import { expect, test, type Page } from "@playwright/test";
 import { anyListedEventId, visibleEventRows } from "./support/events-list";
 
@@ -84,7 +88,7 @@ async function seedEventIfListEmpty(page: Page): Promise<void> {
   await page.goto("/events/create");
   await page.locator("#title").fill("Ведение пациентов с ХСН: разбор случаев");
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill("2026-09-17T19:00");
+  await fillDateTime(page.locator("#startsAt"), "2026-09-17T19:00");
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

@@ -221,6 +221,12 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
       : t("durationMax");
   }
 
+  // A typed date and time that names none (007 EARS-26, EARS-27).
+  if (has("startsAt") || has("endsAt")) {
+    if (issue.params?.reason === "impossible") return t("dateTimeImpossible");
+    if (issue.params?.reason === "unfinished") return t("dateTimeUnfinished");
+  }
+
   // The end of an in-person event (007 EARS-27) — empty, not later than the start,
   // over 14 days, or a time the clocks of the city skip.
   if (has("endsAt")) {
@@ -236,8 +242,7 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
     }
   }
 
-  // The start — an empty or malformed datetime (regex), or a time the clocks of
-  // the city skip (007 EARS-28).
+  // The start — empty, or a time the clocks of the city skip (007 EARS-28).
   if (has("startsAt")) {
     return issue.params?.reason === "skipped"
       ? t("startSkipped")

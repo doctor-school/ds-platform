@@ -4,6 +4,7 @@ import {
   EventFormSchema,
   type EventFormFields,
 } from "./form-schemas";
+import { translateIssue, type ZodIssueLike } from "./use-localized-resolver";
 
 /**
  * 014 EARS-24 (#1741) — the «Это архивный эфир» branch of the ONE create/edit
@@ -251,6 +252,38 @@ describe("EventFormSchema — the city of an in-person event (007 EARS-26)", () 
     const without = { ...stored, venueCity: null, venueTimeZone: null };
     expect(paths({}, eventEditFormSchema(without))).toEqual([]);
     expect(paths({}, eventEditFormSchema(stored))).toEqual(["venueCity"]);
+  });
+
+  it("007 EARS-26, EARS-27: an impossible and an unfinished date or time are refused at their field with their own text", () => {
+    const refusals = (over: Partial<EventFormFields>) => {
+      const result = EventFormSchema.safeParse(
+        fields({
+          participationFormat: "offline",
+          cityTyped: true,
+          venueCity: "Дубай",
+          venueTimeZone: "Asia/Dubai",
+          ...over,
+        }),
+      );
+      return result.success
+        ? []
+        : result.error.issues.map((issue) => [
+            String(issue.path[0]),
+            translateIssue(issue as ZodIssueLike, (key) => key),
+          ]);
+    };
+    expect(refusals({})).toEqual([]);
+    for (const field of ["startsAt", "endsAt"]) {
+      for (const [typed, message] of [
+        ["31.02.2031 10:00", "dateTimeImpossible"],
+        ["23.04.2031 25:00", "dateTimeImpossible"],
+        ["23.04.2031 1", "dateTimeUnfinished"],
+        ["23.", "dateTimeUnfinished"],
+        ["", "dateTime"],
+      ]) {
+        expect(refusals({ [field]: typed })).toEqual([[field, message]]);
+      }
+    }
   });
 
   it("007 EARS-28: a time the clocks of the city skip is refused at the start", () => {

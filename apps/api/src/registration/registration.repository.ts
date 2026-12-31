@@ -30,6 +30,7 @@ import {
   mskClosingInstantAfterLastDay,
   mskDayStartInstant,
   normaliseContactPhone,
+  PAST_BROADCAST_STATES,
   REGISTRABLE_EVENT_STATES,
 } from "@ds/schemas";
 import {
@@ -109,13 +110,25 @@ export type MyEventRow = Omit<MyEventItem, "recording" | "roomHref">;
  *   stays, marked) only while its start is in the future (`starts_at ≥ now`) —
  *   it never airs, so the air-window grace is not its own. A draft-cancelled
  *   event was never public and is in neither tab.
- * - `recordings` — every `ended` registration, with NO temporal window: the Записи
- *   tab is the doctor's whole finished history, so a two-year-old эфир is listed.
+ * - `recordings` — every registration of a finished event
+ *   ({@link PAST_BROADCAST_STATES}), with NO temporal window: the Записи tab is
+ *   the doctor's whole finished history, so a two-year-old эфир is listed.
  *
  * `hidden` satisfies NEITHER predicate — feature 004's visibility policy hides an
  * hidden event from every listing, so it is in neither tab and in neither count.
+ * A retired registration and a retired event are in neither as well (ADR-0003
+ * design §3.6 rule 3): the page of a retired event answers 404.
  */
 function tabMembership(tab: MyEventsTab, now: Date): SQL {
+  return and(
+    eq(registrations.recordStatus, "active"),
+    ACTIVE_EVENT,
+    tabEventStates(tab, now),
+  )!;
+}
+
+/** The event-side half of {@link tabMembership}: the states and window of one tab. */
+function tabEventStates(tab: MyEventsTab, now: Date): SQL {
   if (tab === "upcoming") {
     return or(
       and(
@@ -128,7 +141,7 @@ function tabMembership(tab: MyEventsTab, now: Date): SQL {
       and(LISTED_CANCELLED, gte(events.startsAt, now)),
     )!;
   }
-  return eq(events.state, "ended");
+  return inArray(events.state, [...PAST_BROADCAST_STATES]);
 }
 
 /**

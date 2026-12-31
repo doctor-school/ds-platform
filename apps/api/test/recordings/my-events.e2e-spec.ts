@@ -32,11 +32,13 @@ import { eventClassificationSql } from "../setup/event-classification.js";
 //
 //   • `upcoming` is the shipped 005 EARS-6 side, unchanged — published/live,
 //     nearest first;
-//   • `recordings` is every `ended` registration, newest first, with NO window —
-//     a doctor's Записи tab is their whole finished history;
+//   • `recordings` is every registration of a finished event (`ended` on the
+//     platform machine, `in_archive` on the legacy one), newest first, with NO
+//     window — a doctor's Записи tab is their whole finished history;
 //   • an `ended` event with nothing published is still LISTED, carrying the
 //     `preparing` recording projection (that is the badge the row renders);
-//   • a `hidden` registration is in NEITHER tab (feature 004 visibility);
+//   • a `hidden` registration is in NEITHER tab (feature 004 visibility), and
+//     neither is a retired registration or a retired event;
 //   • `counts` covers both tabs on either request, so the tab bar can label its
 //     own inactive side without a second round-trip.
 //
@@ -61,7 +63,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     const createdEmails: string[] = [];
     const createdEventIds: string[] = [];
 
-    type SeedState = "published" | "live" | "ended" | "hidden";
+    type SeedState = "published" | "live" | "ended" | "hidden" | "in_archive";
 
     function uniqueEmail(prefix: string): string {
       const email = `${prefix}-${Date.now()}-${Math.random()
@@ -76,15 +78,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       state: SeedState,
       startsAt: string,
       title: string,
-      options: { expectedBy?: string } = {},
+      options: { expectedBy?: string; origin?: "platform" | "legacy" } = {},
     ): Promise<{ id: string; slug: string }> {
       const id = randomUUID();
       const slug = `me14-${state}-${id.slice(0, 8)}`;
       await pool.query(
         `INSERT INTO events
            (id, slug, title, school, starts_at, duration_min, description,
-            specialties, program_pdf_ref, state, recording_expected_by, kind_id, audience)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, ${eventClassificationSql()})`,
+            specialties, program_pdf_ref, state, recording_expected_by, origin, kind_id, audience)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, ${eventClassificationSql()})`,
         [
           id,
           slug,
@@ -97,6 +99,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           null,
           state,
           options.expectedBy ?? null,
+          options.origin ?? (state === "in_archive" ? "legacy" : "platform"),
         ],
       );
       createdEventIds.push(id);
@@ -146,6 +149,18 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     ): Promise<void> {
       await pool.query(
         "INSERT INTO registrations (user_id, event_id) VALUES ($1,$2)",
+        [userId, eventId],
+      );
+    }
+
+    /** Retire one registration the way §3.6 stores it: the row stays, off every read. */
+    async function retireRegistration(
+      userId: string,
+      eventId: string,
+    ): Promise<void> {
+      await pool.query(
+        `UPDATE registrations SET record_status = 'retired', deleted_at = now()
+          WHERE user_id = $1 AND event_id = $2`,
         [userId, eventId],
       );
     }
@@ -328,6 +343,108 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         headers: { ...device, cookie: `${SESSION_COOKIE_NAME}=${cookie}` },
       });
       expect(res.statusCode).toBe(400);
+    });
+
+    it("014 EARS-9.8: an archived legacy event is listed in Записи among the ended ones, newest first, with its recording state, and counted", async () => {
+      const recent = await seedEvent("ended", iso(-2 * DAY), "Недавний эфир");
+      const archived = await seedEvent(
+        "in_archive",
+        iso(-400 * DAY),
+        "Старый эфир",
+      );
+      const middle = await seedEvent("ended", iso(-90 * DAY), "Весенний эфир");
+      const oldest = await seedEvent(
+        "in_archive",
+        iso(-1500 * DAY),
+        "Самый старый эфир",
+      );
+      const hiddenLegacy = await seedEvent(
+        "hidden",
+        iso(-500 * DAY),
+        "Скрытый старый эфир",
+        { origin: "legacy" },
+      );
+      for (const ev of [archived, oldest, hiddenLegacy])
+        await seedPublishedRecording(ev.id, "edited");
+
+      const email = uniqueEmail("doc");
+      const cookie = await doctorSession(email);
+      const userId = await userIdOf(email);
+      for (const ev of [oldest, middle, hiddenLegacy, recent, archived])
+        await seedRegistration(userId, ev.id);
+
+      const recordings = await myEvents(cookie, "recordings");
+      expect(
+        recordings.data.map((e) => [e.eventId, e.state, e.recording?.state]),
+      ).toEqual([
+        [recent.id, "ended", "preparing"],
+        [middle.id, "ended", "preparing"],
+        [archived.id, "in_archive", "montage"],
+        [oldest.id, "in_archive", "montage"],
+      ]);
+      expect(recordings.counts).toEqual({ upcoming: 0, recordings: 4 });
+
+      const upcoming = await myEvents(cookie, "upcoming");
+      expect(upcoming.data).toEqual([]);
+      expect(upcoming.counts).toEqual({ upcoming: 0, recordings: 4 });
+    });
+
+    it("014 EARS-9.9: a retired registration is in neither tab and in neither count, upcoming or past", async () => {
+      const soon = await seedEvent("published", iso(1 * DAY), "Завтра");
+      const soonRetired = await seedEvent(
+        "published",
+        iso(2 * DAY),
+        "Послезавтра",
+      );
+      const past = await seedEvent("ended", iso(-2 * DAY), "Прошёл");
+      const pastRetired = await seedEvent("ended", iso(-3 * DAY), "Снят");
+      const archivedRetired = await seedEvent(
+        "in_archive",
+        iso(-900 * DAY),
+        "Старый, снят",
+      );
+
+      const email = uniqueEmail("doc");
+      const cookie = await doctorSession(email);
+      const userId = await userIdOf(email);
+      for (const ev of [soon, soonRetired, past, pastRetired, archivedRetired])
+        await seedRegistration(userId, ev.id);
+      for (const ev of [soonRetired, pastRetired, archivedRetired])
+        await retireRegistration(userId, ev.id);
+
+      const upcoming = await myEvents(cookie, "upcoming");
+      const recordings = await myEvents(cookie, "recordings");
+      expect(upcoming.data.map((e) => e.eventId)).toEqual([soon.id]);
+      expect(recordings.data.map((e) => e.eventId)).toEqual([past.id]);
+      expect(upcoming.counts).toEqual({ upcoming: 1, recordings: 1 });
+      expect(recordings.counts).toEqual({ upcoming: 1, recordings: 1 });
+    });
+
+    it("014 EARS-9.10: a retired event is in neither tab and in neither count", async () => {
+      const soonRetired = await seedEvent("published", iso(1 * DAY), "Завтра");
+      const pastRetired = await seedEvent("ended", iso(-2 * DAY), "Прошёл");
+      const archivedRetired = await seedEvent(
+        "in_archive",
+        iso(-900 * DAY),
+        "Старый",
+      );
+
+      const email = uniqueEmail("doc");
+      const cookie = await doctorSession(email);
+      const userId = await userIdOf(email);
+      for (const ev of [soonRetired, pastRetired, archivedRetired]) {
+        await seedRegistration(userId, ev.id);
+        await pool.query(
+          "UPDATE events SET record_status = 'retired', deleted_at = now() WHERE id = $1",
+          [ev.id],
+        );
+      }
+
+      for (const tab of ["upcoming", "recordings"]) {
+        const result = await myEvents(cookie, tab);
+        expect(result.data).toEqual([]);
+        expect(result.counts).toEqual({ upcoming: 0, recordings: 0 });
+      }
     });
 
     it("014 EARS-9 / EARS-10: each tab returns only the caller's own registrations", async () => {

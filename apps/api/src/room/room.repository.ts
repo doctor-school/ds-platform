@@ -29,6 +29,8 @@ export interface EventForRoom {
    */
   liveAt: Date | null;
   streamConfig: StreamConfig | null;
+  /** 006 EARS-25 — the version of `streamConfig`, `0` where there is none. */
+  streamVersion: number;
   /** 006 EARS-19 — «Показывать зрителям число участников» (default `false`). */
   showPresenceCount: boolean;
 }
@@ -79,6 +81,7 @@ export class RoomRepository {
         showPresenceCount: events.showPresenceCount,
         provider: streamConfig.provider,
         embedRef: streamConfig.embedRef,
+        streamVersion: streamConfig.version,
       })
       .from(events)
       .leftJoin(
@@ -100,6 +103,7 @@ export class RoomRepository {
         row.provider !== null && row.embedRef !== null
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
+      streamVersion: row.streamVersion ?? 0,
     };
   }
 

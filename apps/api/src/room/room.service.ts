@@ -203,6 +203,7 @@ export class RoomService {
       // event hides it from this caller (EARS-19).
       presenceCount: presenceVisibleTo(event, staff) ? presenceCount : null,
       stream: this.roomStream(event),
+      streamVersion: event.streamVersion,
       chat: userId ? this.chat.credential(userId, event.id, staff) : null,
     };
   }
@@ -320,6 +321,7 @@ export class RoomService {
       beatAt: beatAt.toISOString(),
       presenceCount: presenceVisibleTo(event, staff) ? presenceCount : null,
       pollVersion,
+      streamVersion: event.streamVersion,
     };
   }
 

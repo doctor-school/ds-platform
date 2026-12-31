@@ -80,6 +80,7 @@ describe("006 EARS-2 embed provider resolution — explicit enum, never URL-snif
       heartbeatIntervalSeconds: 60,
       liveAt: "2026-07-17T16:03:00.000Z",
       presenceCount: 1,
+      streamVersion: 1,
       stream: {
         provider: "youtube",
         embedRef: "dQw4w9WgXcQ",
@@ -95,6 +96,7 @@ describe("006 EARS-2 embed provider resolution — explicit enum, never URL-snif
       liveAt: null,
       presenceCount: 0,
       stream: null,
+      streamVersion: 0,
       chat: null,
     });
     expect(unavailable.success).toBe(true);
@@ -106,6 +108,7 @@ describe("006 EARS-2 embed provider resolution — explicit enum, never URL-snif
       liveAt: null,
       presenceCount: 0,
       stream: { provider: "vimeo", embedRef: "x", viewerToken: null },
+      streamVersion: 1,
       chat: null,
     });
     expect(badProvider.success).toBe(false);

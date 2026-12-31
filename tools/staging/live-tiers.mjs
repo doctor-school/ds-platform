@@ -169,6 +169,8 @@ export const LIVE_TIERS = Object.freeze([
       "e2e/stage-feed-post-visibility.spec.ts",
       // 052 V-10 (#5026, #5027): what the poll scenarios below do not describe.
       "e2e/stage-room-poll.spec.ts",
+      // 006 EARS-25 (#5236): staff change the stream of a live event (S7).
+      "e2e/stage-stream-change.spec.ts",
       // 024 V-20 (#4517): staff compose and publish an interactive series (S6).
       "e2e/learning-series.spec.ts",
     ],

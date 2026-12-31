@@ -50,6 +50,7 @@ import { OBJECT_STORAGE, type ObjectStorage } from "../storage/index.js";
 import { RecordingsProjectionService } from "../recordings/recordings.projection.js";
 import { PresencePublisher } from "../room/presence-publisher.service.js";
 import { AttendanceFactsProducer } from "../room/attendance-facts.producer.js";
+import { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
 import { EventPollsService } from "../event-polls/event-polls.service.js";
 import { SpeakerProjectionService } from "../taxonomy/speaker-projection.service.js";
 import {
@@ -473,7 +474,7 @@ function assertEditable(event: Event): void {
 }
 
 /**
- * 007 EARS-3 — refuse a stream config outside the pre-air window. The wrong
+ * 007 EARS-3, EARS-32 — refuse a stream config the state does not take. The wrong
  * machine is named first (014 EARS-27): on a `legacy` эфир the command does not
  * exist at all.
  */
@@ -633,6 +634,9 @@ export class EventsService {
     // 007 EARS-26 (#2547): the settlement an event is held in, by the book.
     @Inject(SettlementsRepository)
     private readonly settlements: SettlementsRepository,
+    // 006 EARS-25 (#5236) — a change of the stream tells the open rooms.
+    @Inject(CentrifugoChatGateway)
+    private readonly channel: CentrifugoChatGateway,
   ) {}
 
   /**
@@ -1175,11 +1179,12 @@ export class EventsService {
    * recorded for it). The write is an idempotent upsert (one config per event),
    * so correcting a wrong reference while `published` replaces the single row
    * with **no state reversal** (US-3). Configuring is refused
-   * ({@link StreamNotConfigurableError}) outside the pre-air window (design §2,
-   * `isStreamConfigurable`); the 006 room later instantiates the
+   * ({@link StreamNotConfigurableError}) where `isStreamConfigurable` says no; the
+   * 006 room instantiates the
    * player from exactly this persisted config, switching on `provider` — never
    * inferring it from the URL string. The write applies only to
-   * `expectedVersion` (its `If-Match`, EARS-25).
+   * `expectedVersion` (its `If-Match`, EARS-25). On a `live` event the open rooms
+   * are told after the commit (EARS-32, 006 EARS-25).
    *
    * @returns the updated `EventAdminDetail`, or `null` when the id does not exist.
    */
@@ -1205,7 +1210,28 @@ export class EventsService {
         expectedVersion,
         assertStreamConfigurable,
       );
-    return updated ? this.toDetail(updated) : null;
+    if (!updated) return null;
+    if (updated.event.state === "live")
+      void this.tellRoomOfStream(id, updated.streamVersion);
+    return this.toDetail(updated);
+  }
+
+  /**
+   * 006 EARS-25 — a hint, not the truth: the next beat of a room carries the
+   * version too, so a failure is logged and nothing else.
+   */
+  private async tellRoomOfStream(
+    eventId: string,
+    streamVersion: number,
+  ): Promise<void> {
+    if (!this.channel.enabled) return;
+    try {
+      await this.channel.publishStreamChanged(eventId, streamVersion);
+    } catch (err) {
+      this.logger.warn(
+        `stream version ${streamVersion} not sent to the room of event ${eventId}: ${String(err)}`,
+      );
+    }
   }
 
   /**

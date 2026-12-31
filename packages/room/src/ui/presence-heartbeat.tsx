@@ -53,6 +53,7 @@ export function PresenceHeartbeat({
   api,
   intervalSeconds,
   onRoomClosed,
+  onStreamVersion,
   probeRef,
 }: {
   /** The room's ONE browser transport — `createBrowserRoomApi({ slug })`. */
@@ -65,6 +66,8 @@ export function PresenceHeartbeat({
    * ended phase; the component itself still renders nothing.
    */
   onRoomClosed?: (() => void) | undefined;
+  /** 006 EARS-25 — the stream version of each accepted beat. Stable. */
+  onStreamVersion?: ((version: number) => void) | undefined;
   /**
    * 006 EARS-7 (#1974) — the loop publishes a status probe here so the room can
    * re-probe its status out of cadence (on a player failure) through the SAME
@@ -111,6 +114,7 @@ export function PresenceHeartbeat({
           if (ack.success) {
             setPresenceCount(ack.data.presenceCount);
             versionHeard(ack.data.pollVersion);
+            onStreamVersion?.(ack.data.streamVersion);
           } else reportBeatFailure("ack payload failed the schema contract");
           return false;
         })
@@ -181,7 +185,14 @@ export function PresenceHeartbeat({
       stop();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [api, intervalSeconds, setPresenceCount, versionHeard, probeRef]);
+  }, [
+    api,
+    intervalSeconds,
+    setPresenceCount,
+    versionHeard,
+    onStreamVersion,
+    probeRef,
+  ]);
 
   return null;
 }

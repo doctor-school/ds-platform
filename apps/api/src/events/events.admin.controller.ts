@@ -558,9 +558,9 @@ export class EventsAdminController {
    * `rutube | youtube` plus an embed reference. The provider enum is validated by
    * the `ZodValidationPipe` before this handler runs, so an unknown provider is a
    * 400 and no config is recorded for it (EARS-3). The write is an idempotent
-   * upsert — one config per event — so a wrong reference is correctable while
-   * `published` with no state reversal (US-3). Configuring outside the pre-air
-   * window (design §2) is a 409. Reach: 007 EARS-8 + 049 EARS-7. The 006 room
+   * upsert — one config per event — so a wrong reference is correctable
+   * with no state reversal (US-3). The states that take a stream: 007 EARS-32;
+   * any other is a 409. Reach: 007 EARS-8 + 049 EARS-7. The 006 room
    * later instantiates the player from exactly this config, never sniffing the
    * URL. `PUT` because the resource is the single stream-config sub-resource of
    * the event (create-or-replace). The write carries the event's `If-Match`

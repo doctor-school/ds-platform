@@ -6,6 +6,7 @@ import type {
   RoomPollResultsMessage,
   RoomPollStateMessage,
   RoomPresenceCountMessage,
+  RoomStreamChangedMessage,
 } from "@ds/schemas";
 import type { ApiEnv } from "../config/env.schema.js";
 import { ROOM_CHAT_CONFIG } from "./room-channel.tokens.js";
@@ -291,8 +292,25 @@ export class CentrifugoChatGateway {
   }
 
   /**
+   * 006 EARS-25 — the room has a newer stream. Without history and with the same
+   * failure contract as {@link publishPollState}.
+   */
+  async publishStreamChanged(
+    eventId: string,
+    streamVersion: number,
+  ): Promise<void> {
+    const message: RoomStreamChangedMessage = {
+      type: "stream-changed",
+      streamVersion,
+    };
+    await this.publishToChannel(this.channelForEvent(eventId), message, {
+      skipHistory: true,
+    });
+  }
+
+  /**
    * The single Centrifugo HTTP-API publish primitive the chat fan-out, the
-   * presence-count and the poll messages ride — one server-only `X-API-Key` POST, one error-mapping
+   * presence-count, the stream and the poll messages ride — one server-only `X-API-Key` POST, one error-mapping
    * contract (a transport failure or a Centrifugo error body both raise
    * {@link ChatUnavailableError}, never a phantom success).
    */
@@ -302,7 +320,8 @@ export class CentrifugoChatGateway {
       | RoomChatMessage
       | RoomPresenceCountMessage
       | RoomPollStateMessage
-      | RoomPollResultsMessage,
+      | RoomPollResultsMessage
+      | RoomStreamChangedMessage,
     options: { skipHistory?: boolean; timeoutMs?: number } = {},
   ): Promise<void> {
     const config = this.config;

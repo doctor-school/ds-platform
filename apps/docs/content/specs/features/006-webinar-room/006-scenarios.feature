@@ -591,21 +591,21 @@ Feature: Webinar room — a registered doctor watches live, chats in real time, 
     When the room receives that report
     Then it removes the player and shows the waiting state
 
-  @EARS-25 @rule @happy
+  @EARS-25 @rule @happy @proof:api @proof:unit @proof:app-e2e
   Scenario: A stream changed during the broadcast reaches everyone in the room
     Given a registered doctor watching a live event
     When an operator changes the stream of the event to another provider
     Then the doctor's room shows the player of the new provider without a page reload
     And the message sent to the room carried only the new stream version
 
-  @EARS-25 @rule @edge
+  @EARS-25 @rule @edge @proof:api @proof:unit @proof:app-e2e
   Scenario: A room that missed the message catches up with its next heartbeat
     Given a doctor in a live room whose realtime channel is unavailable
     When an operator changes the stream of the event
     Then the doctor's next accepted heartbeat carries the new stream version
     And the room then shows the new player without a page reload
 
-  @EARS-25 @rule @failure
+  @EARS-25 @rule @failure @proof:api
   Scenario: A failed message does not undo the operator's change
     Given a live event and a realtime channel that refuses publications
     When an operator changes the stream of the event

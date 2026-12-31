@@ -324,9 +324,11 @@ embed reference is the **provider-scoped stream id — never a URL to be sniffed
 unknown provider. The write is an **idempotent upsert** — one `stream_config` row
 per event (`event_id` PK) — so a wrong reference is **correctable while
 `published`** by replacing the single row, **with no state reversal** (US-3).
-Configuring outside the pre-air window (`draft` / `published` only, design §2 —
-`isStreamConfigurable` in `@ds/schemas`) is a **409** (`StreamNotConfigurableError`); the
-config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
+Configuring is allowed in `draft`, `published` and `live` (`isStreamConfigurable` in
+`@ds/schemas`, 007 EARS-32) and a **409** (`StreamNotConfigurableError`) elsewhere. Every
+applied save raises `stream_config.version` in its own transaction; on a `live` event the
+service then publishes `stream-changed` to the room (`../room-channel/README.md`,
+006 EARS-25). A failed publication is logged and changes nothing else. Reach: 007 EARS-8
 
 - 049 EARS-7; it owes **no** `audit_ledger` row (that obligation attaches to the
   lifecycle transitions, EARS-4/5/6). The config is surfaced on `EventAdminDetail`
@@ -416,7 +418,7 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   filled to exactly 12 `MonthlyEventCount` rows). Projects rows to the `@ds/schemas` read models,
   including `validTransitions` from the shared closed transition map.
   `configureStream()` (007 EARS-3: the closed-provider-enum stream config — validates
-  the pre-air window, then upserts the single `stream_config` row via
+  the states `isStreamConfigurable` allows, then upserts the single `stream_config` row via
   `upsertStreamConfig`, so a correction while `published` replaces it with no
   state reversal),
 - **`InvalidTransitionError`** (`events.service.ts`) — the guard's HTTP-agnostic
@@ -425,8 +427,8 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
   called on a `hidden` event, outside the pre-hide edit window
   (`isEventEditable`); the controller maps it to a 409 state conflict.
 - **`StreamNotConfigurableError`** (`events.service.ts`) — EARS-3: `ConfigureStream`
-  called outside the `draft`/`published` pre-air window; the controller maps it to
-  a 409 state conflict. `isStreamConfigurable` is the closed window.
+  called in a state that takes no stream (`isStreamConfigurable`); the controller maps it to
+  a 409 state conflict.
 - **`EventsRepository`** (`events.repository.ts`) — the transactional insert
   (event + speakers land together or not at all), `updateEvent()` (the
   transactional field-patch + optional wholesale speaker-list replacement behind
@@ -455,7 +457,7 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
 | `GET /v1/admin/events?q=&page=&pageSize=`      | `platform_admin`, `broadcast_director`                  | Paged `EventAdminList`; strict query (EARS-14): `q` over title/slug/school, `sort`+`dir`, `state`, `startsFrom`/`startsTo` (the days the list shows); no `sort` = title ASC                     |
 | `GET /v1/admin/events/time-zones`              | `platform_admin`, `broadcast_director`                  | `EventTimeZones` (007 EARS-26: the zones a typed city may take, each with the Russian name of its place)                                                                                        |
 | `GET /v1/admin/events/:id`                     | `platform_admin`, `broadcast_director`                  | `EventAdminDetail`                                                                                                                                                                              |
-| `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director`                  | `ConfigureStream` (EARS-3 `{ provider ∈ rutube\|youtube, embedRef }`; upsert; 409 past pre-air window)                                                                                          |
+| `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director`                  | `ConfigureStream` (EARS-3 `{ provider ∈ rutube\|youtube, embedRef }`; upsert; 409 outside `draft`, `published`, `live`)                                                                         |
 | `POST /v1/admin/events/:id/publish`            | `platform_admin`, `broadcast_director`                  | `PublishEvent` (EARS-4 `draft → published`; refused ≠ `draft`; +1 audit row)                                                                                                                    |
 | `POST /v1/admin/events/:id/open`               | `platform_admin`, `broadcast_director`                  | `OpenRoom` (EARS-5 `published → live`; refused ≠ `published`; +1 `event.went_live` audit row)                                                                                                   |
 | `POST /v1/admin/events/:id/close`              | `platform_admin`, `broadcast_director`                  | `CloseRoom` (EARS-5 `live → ended`; refused ≠ `live`; +1 `event.ended` audit row)                                                                                                               |

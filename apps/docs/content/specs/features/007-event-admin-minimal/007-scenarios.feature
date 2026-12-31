@@ -792,13 +792,13 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator confirms
     Then the stream is the other provider and the Kinescope broadcast stays ready
 
-  @EARS-32 @rule @edge
+  @EARS-32 @rule @edge @proof:app-e2e
   Scenario: A cancelled confirmation changes nothing
     Given an operator who is asked to confirm a stream change on a live event
     When the operator cancels
     Then no command is sent and the typed values stay in the form
 
-  @EARS-32 @EARS-25 @rule @failure
+  @EARS-32 @EARS-25 @rule @failure @proof:api @proof:app-e2e
   Scenario: A form opened before the broadcast does not change a live room
     Given an operator who opened the stream card while the event was published
     When the room is opened and the operator then saves the form

@@ -8,6 +8,7 @@ import {
   EVENT_ADMIN_LIST_SORT_KEYS,
   EVENT_LIFECYCLE_STATES,
   EVENT_ORIGINS,
+  isStreamConfigurable,
   EventAdminListQuerySchema,
   EventSpecialtyLinksInputSchema,
   isPubliclyReachable,
@@ -351,6 +352,17 @@ describe("007 events schema", () => {
       }
       expect(canTransition("hidden", "in_archive", "platform")).toBe(false);
       expect(canTransition("live", "ended", "legacy")).toBe(false);
+    });
+  });
+
+  describe("isStreamConfigurable (007 EARS-32 — the one rule of the 409 and of the form)", () => {
+    it("007 EARS-32: a platform event takes a stream in draft, published and live, a legacy one never", () => {
+      const allowed = (origin: "platform" | "legacy") =>
+        EVENT_LIFECYCLE_STATES.filter((state) =>
+          isStreamConfigurable(state, origin),
+        );
+      expect(allowed("platform")).toEqual(["draft", "published", "live"]);
+      expect(allowed("legacy")).toEqual([]);
     });
   });
 

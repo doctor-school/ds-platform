@@ -149,7 +149,6 @@
 006 | A confirmed failure covers the frame with a truthful status, not a black frame
 006 | A doctor cannot read another doctor's room data or the roster
 006 | A doctor whose beats stop ages out after the two-cadence freshness window
-006 | A failed message does not undo the operator's change | #4987
 006 | A long wait is never graded as a failure | #4987
 006 | A player failure does not interrupt presence capture
 006 | A player is created again only with a fresh token | #4987
@@ -159,13 +158,11 @@
 006 | A recording is never shown in a live room | #4987
 006 | A registered doctor enters a live room and sees the player and chat
 006 | A registered doctor watches a Kinescope broadcast from before the signal until after a break | #4987
-006 | A room that missed the message catches up with its next heartbeat | #4987
 006 | A room that was closed shows the end card, not the waiting state | #4987
 006 | A short loss of signal changes nothing in the room | #4987
 006 | A staff account sees the count whatever the setting
 006 | A start blocked by the browser is not a failure | #4987
 006 | A still-visible foreground tab keeps beating when the person physically walks away
-006 | A stream changed during the broadcast reaches everyone in the room | #4987
 006 | A structurally silent cdnvideo stream is never graded and the room shows nothing of its own
 006 | A valid token stops working when the broadcast is no longer on | #4987
 006 | A viewer sees no participant count while the event's setting is off
@@ -213,7 +210,6 @@
 007 | A broadcast is created only while the stream can be set | #4987
 007 | A caller who may not edit the event cannot change the option
 007 | A caller who may not edit the event cannot change the option [2]
-007 | A cancelled confirmation changes nothing | #4987
 007 | A cancelled event takes no edit, no stream change, no room and no registration | #4412
 007 | A city abroad is typed and its zone is chosen from the list | #5207
 007 | A copied event has no broadcast | #4987
@@ -224,7 +220,6 @@
 007 | A creation never found after the close ends as failed | #4987
 007 | A creation without an answer is looked up before it is repeated | #4987
 007 | A draft cancelled before it was announced stays non-public and sends no letter | #4412
-007 | A form opened before the broadcast does not change a live room | #4987
 007 | A late confirmation does not replace the stream chosen meanwhile | #4987
 007 | A legacy broadcast is born hidden and enters the shown archive by an explicit command
 007 | A legacy эфир is copied into a platform draft | #4412

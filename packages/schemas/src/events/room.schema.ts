@@ -137,6 +137,8 @@ export const RoomConfigSchema = z.object({
    */
   presenceCount: z.number().int().nonnegative().nullable(),
   stream: RoomStreamSchema.nullable(),
+  /** 006 EARS-25 — the version of `stream`; `0` while the event never had one. */
+  streamVersion: z.number().int().nonnegative(),
   chat: RoomChatCredentialSchema.nullable(),
 });
 export type RoomConfig = z.infer<typeof RoomConfigSchema>;
@@ -237,6 +239,18 @@ export type RoomPresenceCountMessage = z.infer<
 >;
 
 /**
+ * `stream-changed` on the room channel, sent without history (006 EARS-25). It
+ * carries the version alone: a token belongs to one read of the room.
+ */
+export const RoomStreamChangedMessageSchema = z.object({
+  type: z.literal("stream-changed"),
+  streamVersion: z.number().int().nonnegative(),
+});
+export type RoomStreamChangedMessage = z.infer<
+  typeof RoomStreamChangedMessageSchema
+>;
+
+/**
  * `PresenceHeartbeatAck` — the acknowledgement of one accepted presence beat
  * (EARS-4; design §5, §7). Returned by `POST /v1/events/:idOrSlug/heartbeat`
  * **only** to a caller the same server-side gate admits (authenticated ∧
@@ -276,6 +290,8 @@ export const PresenceHeartbeatAckSchema = z.object({
    * read: a beat never fails because of a poll.
    */
   pollVersion: z.number().int().nonnegative().nullable(),
+  /** 006 EARS-25 — a room whose stream is older reads its config again. */
+  streamVersion: z.number().int().nonnegative(),
 });
 export type PresenceHeartbeatAck = z.infer<typeof PresenceHeartbeatAckSchema>;
 

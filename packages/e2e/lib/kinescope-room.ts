@@ -33,6 +33,7 @@ const FRESH_GRANT = {
     embedRef: "double-kinescope-event",
     viewerToken: { value: "fresh-viewer-token", expiresInSec: 43_200 },
   },
+  streamVersion: 0,
   chat: null,
 };
 
@@ -153,6 +154,7 @@ export class KinescopeRoom {
               beatAt: "2026-12-30T16:00:00.000Z",
               presenceCount: 128,
               pollVersion: 0,
+              streamVersion: 0,
             },
           }),
     );

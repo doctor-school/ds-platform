@@ -60,6 +60,7 @@ const PROPS: Omit<RoomClientProps, "displayName"> = {
     liveAt: null,
     presenceCount: 0,
     stream: null,
+    streamVersion: 0,
     chat: null,
   },
   context: { school: "Школа", title: "Эфир", speakers: "А. Иванов" },

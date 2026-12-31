@@ -291,6 +291,7 @@ export class LiveRoom {
               beatAt: new Date().toISOString(),
               presenceCount: 128,
               pollVersion: this.version,
+              streamVersion: 0,
             },
           }),
     );

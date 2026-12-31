@@ -472,13 +472,15 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
 
     await publishEvent(page);
     await runLifecycleAction(page, "action-open");
-    // The broadcast is on air: its data is still edited, the stream is not.
+    // The broadcast is on air: its data and its stream are still edited (EARS-32).
+    await expect(page.getByTestId("stream-form")).toBeVisible();
+    await expect(page.getByTestId("event-form")).toBeVisible();
+    await runLifecycleAction(page, "action-close");
     await expect(page.getByTestId("stream-form")).toHaveCount(0);
     await expect(page.getByTestId("stream-read-only")).toContainText(
       STREAM_REF,
     );
     await expect(page.getByTestId("event-form")).toBeVisible();
-    await runLifecycleAction(page, "action-close");
     await runLifecycleAction(page, "action-hide");
     await expect(page.getByTestId("state-hidden")).toBeVisible();
 
@@ -508,16 +510,14 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
   async function movedElsewhere(
     page: Page,
     id: string,
-    to: "live" | "hidden",
+    to: "ended" | "hidden",
   ): Promise<void> {
     const other = await page.context().newPage();
     await openEvent(other, id);
     await publishEvent(other);
     await runLifecycleAction(other, "action-open");
-    if (to === "hidden") {
-      await runLifecycleAction(other, "action-close");
-      await runLifecycleAction(other, "action-hide");
-    }
+    await runLifecycleAction(other, "action-close");
+    if (to === "hidden") await runLifecycleAction(other, "action-hide");
     await expect(other.getByTestId(`state-${to}`)).toBeVisible();
     await other.close();
   }
@@ -563,7 +563,7 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
     await expect(date).toHaveCount(0);
   });
 
-  test("007 EARS-25: a stream config under edit survives the re-read that finds the event live, and says why it cannot be saved", async ({
+  test("007 EARS-25: a stream config under edit survives the re-read that finds the event ended, and says why it cannot be saved", async ({
     page,
   }) => {
     await signInAsAdmin(page);
@@ -574,17 +574,19 @@ test.describe("007 EARS-25 — a state that allows no edit", () => {
     await openEvent(page, id);
     await page.getByTestId("provider").selectOption("youtube");
     await page.getByTestId("embed-ref").fill(STREAM_REF);
-    await movedElsewhere(page, id, "live");
+    await movedElsewhere(page, id, "ended");
 
     // The refused command makes the page re-read the event.
     await runLifecycleAction(page, "action-publish");
-    await expect(page.getByTestId("state-live")).toBeVisible();
+    await expect(page.getByTestId("state-ended")).toBeVisible();
     await expect(page.getByTestId("embed-ref")).toHaveValue(STREAM_REF);
-    await expect(page.getByTestId("stream-closed")).toContainText("«В эфире»");
+    await expect(page.getByTestId("stream-closed")).toContainText(
+      "«Завершено»",
+    );
     await evidenceShot(page, "closed-before-press", { desktopWidth: 1280 });
 
     await page.getByTestId("save-stream").click();
-    await expect(page.getByTestId("stream-error")).toContainText("«В эфире»");
+    await expect(page.getByTestId("stream-error")).toContainText("«Завершено»");
     await expect(page.getByTestId("embed-ref")).toHaveValue(STREAM_REF);
     expect((await stored(page, id)).streamConfig).toBeNull();
     await page.getByTestId("stream-reload").click();

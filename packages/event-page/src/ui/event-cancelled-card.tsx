@@ -27,7 +27,7 @@ export function EventCancelledCard({
   timeLabel: ReactNode;
   /** The sub-line's date — the same island. */
   dateLabel: ReactNode;
-  /** The sentence's start, «28 августа в 19:00 МСК» — the same island. */
+  /** The sentence's start, «28 августа 2026 в 19:00 МСК» — the same island. */
   startLabel: ReactNode;
   /** The replacement's start — the island over the replacement's own moment. */
   replacementStartLabel: ReactNode;

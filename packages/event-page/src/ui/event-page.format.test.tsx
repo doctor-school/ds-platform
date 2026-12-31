@@ -186,16 +186,6 @@ async function renderPage(
 const byTestId = (root: HTMLElement, id: string) =>
   root.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-// A date of 2026 is one of the current year whatever year the suite runs in
-// (#5214): only the clock is fixed, the timers stay real.
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ["Date"],
-    now: new Date("2026-08-23T09:00:00.000Z"),
-  });
-});
-afterEach(() => vi.useRealTimers());
-
 beforeEach(() => {
   vi.clearAllMocks();
   fetchEventPlayback.mockResolvedValue(null);
@@ -486,7 +476,7 @@ describe.each(Object.entries(HOSTS))(
       }
     });
 
-    it("020 EARS-2: a broadcast of another year states its year in the hero and on the ticket (#5214)", async () => {
+    it("020 EARS-2: a broadcast states its year in the hero and on the ticket (#5214)", async () => {
       const root = await renderPage(
         config,
         { ...BASE, state: "ended", startsAt: "2024-09-11T18:00:00.000Z" },

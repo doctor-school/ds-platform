@@ -10,7 +10,6 @@ import {
   eventPageDateLine,
   eventPageKicker,
   eventPageKickerParts,
-  eventPageShowsYear,
   eventPageTimeParts,
   eventProgrammeContent,
   eventSignupCardProps,
@@ -82,12 +81,6 @@ const VIEW: EventPageView = {
   links: { speakerPages: [] },
 };
 
-/**
- * The moment every render below happens at: a date of 2026 is one of the
- * CURRENT year whatever year the suite runs in (#5214).
- */
-const NOW = new Date("2026-08-23T09:00:00.000Z");
-
 /** The two viewers the sign-up footnote distinguishes (#3307). */
 const GUEST: EventSignupViewer = { signedIn: false };
 const SIGNED_IN: EventSignupViewer = { signedIn: true };
@@ -102,26 +95,25 @@ const REGISTER_CTA: ParticipationCta = {
 
 describe("020 EARS-1 — shared event-page view projection", () => {
   it("020 EARS-1: the server's hero date line (no viewer zone yet) carries date, МСК time and duration in one string", () => {
-    expect(eventPageDateLine(VIEW, NOW)).toBe(
-      "28 августа, 19:00 (МСК) · 90 минут",
+    expect(eventPageDateLine(VIEW)).toBe(
+      "28 августа 2026, 19:00 (МСК) · 90 минут",
     );
   });
 
   it("020 EARS-2: an online event's hero time reads in the viewer's zone with its label; an in-person event without a city stays МСК (gate row 30, Amendment 2026-10-02)", () => {
     const zone = "Asia/Yekaterinburg";
-    expect(eventPageDateLine(VIEW, NOW, undefined, zone)).toBe(
-      "28 августа, 21:00 (МСК+2) · 90 минут",
+    expect(eventPageDateLine(VIEW, undefined, zone)).toBe(
+      "28 августа 2026, 21:00 (МСК+2) · 90 минут",
     );
     expect(
-      eventPageDateLine({ ...VIEW, format: "hybrid" }, NOW, undefined, zone),
-    ).toBe("28 августа, 21:00 (МСК+2) · 90 минут");
+      eventPageDateLine({ ...VIEW, format: "hybrid" }, undefined, zone),
+    ).toBe("28 августа 2026, 21:00 (МСК+2) · 90 минут");
     expect(
-      eventPageDateLine({ ...VIEW, format: "offline" }, NOW, undefined, zone),
-    ).toBe("28 августа, 19:00 (МСК) · 90 минут");
-    expect(eventPageTimeParts(VIEW, NOW, zone)).toEqual({
+      eventPageDateLine({ ...VIEW, format: "offline" }, undefined, zone),
+    ).toBe("28 августа 2026, 19:00 (МСК) · 90 минут");
+    expect(eventPageTimeParts(VIEW, zone)).toEqual({
       time: "21:00",
-      date: "28 августа",
-      dateWithYear: "28 августа 2026",
+      date: "28 августа 2026",
       weekday: "пятница",
       zoneLabel: "МСК+2",
     });
@@ -144,7 +136,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
       false,
     );
     const rows =
-      eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, NOW).conditions ?? [];
+      eventSignupCardProps(VIEW, REGISTER_CTA, GUEST).conditions ?? [];
     expect(rows.some((row) => row.label === "НМО")).toBe(false);
     expect(rows[0]).toEqual({
       label: "Формат",
@@ -163,10 +155,10 @@ describe("020 EARS-1 — shared event-page view projection", () => {
   });
 
   it("020 EARS-1: the sign-up card renders the server CTA verbatim and never re-resolves it", () => {
-    const props = eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, NOW);
+    const props = eventSignupCardProps(VIEW, REGISTER_CTA, GUEST);
     expect(props.cta).toBe(REGISTER_CTA);
     expect(props.timeLabel).toBe("19:00");
-    expect(props.dateLabel).toBe("28 августа");
+    expect(props.dateLabel).toBe("28 августа 2026");
     expect(props.weekdayLabel).toBe("пятница · МСК");
   });
 
@@ -178,20 +170,17 @@ describe("020 EARS-1 — shared event-page view projection", () => {
       reason: "Офлайн-места закончились",
       presenceCount: null,
     };
-    expect(eventSignupCardProps(VIEW, soldOut, GUEST, NOW).cta).toEqual(
-      soldOut,
-    );
+    expect(eventSignupCardProps(VIEW, soldOut, GUEST).cta).toEqual(soldOut);
   });
 
   it("020 EARS-5: a guest on the register state reads the return footnote under «Участвовать» (#3307)", () => {
     // event-page.dc.html `ctaGuest` — the guest is the one viewer the footnote
     // speaks to: the press sends them through 021 and back to this page.
-    expect(eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, NOW).note).toBe(
+    expect(eventSignupCardProps(VIEW, REGISTER_CTA, GUEST).note).toBe(
       EVENT_PAGE_COPY.signupNote,
     );
     expect(
-      eventSignupCardProps({ ...VIEW, pulCost: 50 }, REGISTER_CTA, GUEST, NOW)
-        .note,
+      eventSignupCardProps({ ...VIEW, pulCost: 50 }, REGISTER_CTA, GUEST).note,
     ).toBe(EVENT_PAGE_COPY.signupNote);
   });
 
@@ -200,20 +189,12 @@ describe("020 EARS-1 — shared event-page view projection", () => {
     // guest's «вернём вас на эту страницу» would be untrue. The cost is the
     // event's real `pulCost`, never the canvas's sample 50.
     expect(
-      eventSignupCardProps(
-        { ...VIEW, pulCost: 250 },
-        REGISTER_CTA,
-        SIGNED_IN,
-        NOW,
-      ).note,
+      eventSignupCardProps({ ...VIEW, pulCost: 250 }, REGISTER_CTA, SIGNED_IN)
+        .note,
     ).toBe("Спишем 250 Pul при записи.");
     expect(
-      eventSignupCardProps(
-        { ...VIEW, pulCost: 50 },
-        REGISTER_CTA,
-        SIGNED_IN,
-        NOW,
-      ).note,
+      eventSignupCardProps({ ...VIEW, pulCost: 50 }, REGISTER_CTA, SIGNED_IN)
+        .note,
     ).toBe("Спишем 50 Pul при записи.");
   });
 
@@ -224,19 +205,14 @@ describe("020 EARS-1 — shared event-page view projection", () => {
       { ...VIEW, pulCost: 0 },
       REGISTER_CTA,
       SIGNED_IN,
-      NOW,
     );
     expect(card.note).toBeUndefined();
   });
 
   it("020 EARS-5: no pre-start reminder or e-mail promise is made to a signed-in doctor (#3307, wave 2 #2040)", () => {
     const note =
-      eventSignupCardProps(
-        { ...VIEW, pulCost: 50 },
-        REGISTER_CTA,
-        SIGNED_IN,
-        NOW,
-      ).note ?? "";
+      eventSignupCardProps({ ...VIEW, pulCost: 50 }, REGISTER_CTA, SIGNED_IN)
+        .note ?? "";
     expect(note).not.toMatch(/напомн|почт|ссылк/iu);
   });
 
@@ -274,7 +250,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
       // A footnote about registering would contradict the words above it.
       for (const viewer of [GUEST, SIGNED_IN]) {
         expect(
-          eventSignupCardProps({ ...VIEW, pulCost: 50 }, cta, viewer, NOW).note,
+          eventSignupCardProps({ ...VIEW, pulCost: 50 }, cta, viewer).note,
         ).toBeUndefined();
       }
     }
@@ -303,9 +279,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
     // комната эфира»), not just the one-word format the hero kicker carries. A
     // zero Pul cost states nothing (#2534): the interface makes no statement
     // about money, so there is no «Участие» row at all.
-    expect(
-      eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, NOW).conditions,
-    ).toEqual([
+    expect(eventSignupCardProps(VIEW, REGISTER_CTA, GUEST).conditions).toEqual([
       { label: "Формат", value: "Онлайн · комната эфира" },
       { label: "Длительность", value: "90 минут" },
     ]);
@@ -315,7 +289,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
     // Pul are attention points, never roubles, and a cost is a neutral fact
     // rather than good news.
     const rows =
-      eventSignupCardProps({ ...VIEW, pulCost: 250 }, REGISTER_CTA, GUEST, NOW)
+      eventSignupCardProps({ ...VIEW, pulCost: 250 }, REGISTER_CTA, GUEST)
         .conditions ?? [];
     expect(rows[0]).toEqual({ label: "Участие", value: "250 Pul" });
     expect(
@@ -327,7 +301,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
 
   it("020 EARS-4.5: the НМО row is the LAST condition, right after Длительность", () => {
     expect(
-      eventSignupCardProps({ ...VIEW, nmo: true }, REGISTER_CTA, GUEST, NOW)
+      eventSignupCardProps({ ...VIEW, nmo: true }, REGISTER_CTA, GUEST)
         .conditions,
     ).toEqual([
       { label: "Формат", value: "Онлайн · комната эфира" },
@@ -340,9 +314,9 @@ describe("020 EARS-1 — shared event-page view projection", () => {
     // Canvas:181-198 is the closed set. A row the canvas does not carry would
     // be a new product statement made in a mapper.
     const labels = (view: EventPageView) =>
-      (
-        eventSignupCardProps(view, REGISTER_CTA, GUEST, NOW).conditions ?? []
-      ).map((row) => row.label);
+      (eventSignupCardProps(view, REGISTER_CTA, GUEST).conditions ?? []).map(
+        (row) => row.label,
+      );
     expect(labels(VIEW)).toEqual(["Формат", "Длительность"]);
     expect(labels({ ...VIEW, nmo: true, pulCost: 250 })).toEqual([
       "Участие",
@@ -354,7 +328,7 @@ describe("020 EARS-1 — shared event-page view projection", () => {
 
   it("020 EARS-12: a zero Pul cost renders no participation-cost row (#2534)", () => {
     const rows =
-      eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, NOW).conditions ?? [];
+      eventSignupCardProps(VIEW, REGISTER_CTA, GUEST).conditions ?? [];
     expect(rows.map((row) => row.label)).not.toContain(
       EVENT_PAGE_COPY.conditionPrice,
     );
@@ -362,34 +336,48 @@ describe("020 EARS-1 — shared event-page view projection", () => {
 
   it("020 EARS-1: an offline event's format row names the format without a room (#1779)", () => {
     const rows =
-      eventSignupCardProps(
-        { ...VIEW, format: "offline" },
-        REGISTER_CTA,
-        GUEST,
-        NOW,
-      ).conditions ?? [];
+      eventSignupCardProps({ ...VIEW, format: "offline" }, REGISTER_CTA, GUEST)
+        .conditions ?? [];
     expect(rows[0]).toEqual({ label: "Формат", value: "Очно" });
   });
 
   it("020 EARS-1: the plate countdown is calendar days in МСК, RU-pluralised (#1779)", () => {
     // Canvas:171 «Скоро · через 5 дней». 2026-08-23 МСК → 2026-08-28 МСК = 5.
-    expect(eventLifecycleCountdown(VIEW, NOW)).toBe("через 5 дней");
+    const now = new Date("2026-08-23T09:00:00.000Z");
+    expect(eventLifecycleCountdown(VIEW, EVENT_PAGE_COPY, now)).toBe(
+      "через 5 дней",
+    );
     expect(
-      eventLifecycleCountdown(VIEW, new Date("2026-08-27T09:00:00.000Z")),
+      eventLifecycleCountdown(
+        VIEW,
+        EVENT_PAGE_COPY,
+        new Date("2026-08-27T09:00:00.000Z"),
+      ),
     ).toBe("через 1 день");
     expect(
-      eventLifecycleCountdown(VIEW, new Date("2026-08-26T09:00:00.000Z")),
+      eventLifecycleCountdown(
+        VIEW,
+        EVENT_PAGE_COPY,
+        new Date("2026-08-26T09:00:00.000Z"),
+      ),
     ).toBe("через 2 дня");
   });
 
   it("020 EARS-1: a countdown is offered only where it cannot contradict the plate word (#1779)", () => {
+    const now = new Date("2026-08-23T09:00:00.000Z");
     // Today, and anything already started, has no days left to name.
     expect(
-      eventLifecycleCountdown(VIEW, new Date("2026-08-28T09:00:00.000Z")),
+      eventLifecycleCountdown(
+        VIEW,
+        EVENT_PAGE_COPY,
+        new Date("2026-08-28T09:00:00.000Z"),
+      ),
     ).toBeNull();
     // «В эфире» / «Эфир завершён» / «Скрыто» are present-tense or terminal.
     for (const state of ["live", "ended", "hidden"] as const) {
-      expect(eventLifecycleCountdown({ ...VIEW, state }, NOW)).toBeNull();
+      expect(
+        eventLifecycleCountdown({ ...VIEW, state }, EVENT_PAGE_COPY, now),
+      ).toBeNull();
     }
   });
 
@@ -441,14 +429,8 @@ describe("020 EARS-1 — shared event-page view projection", () => {
 
   it("020 EARS-18: a host copy override changes words, never the mapping shape", () => {
     const doctorCopy = { ...EVENT_PAGE_COPY, minutes: "мин" };
-    const shared = eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, NOW);
-    const doctor = eventSignupCardProps(
-      VIEW,
-      REGISTER_CTA,
-      GUEST,
-      NOW,
-      doctorCopy,
-    );
+    const shared = eventSignupCardProps(VIEW, REGISTER_CTA, GUEST);
+    const doctor = eventSignupCardProps(VIEW, REGISTER_CTA, GUEST, doctorCopy);
     expect(doctor.conditions?.map((row) => row.label)).toEqual(
       shared.conditions?.map((row) => row.label),
     );
@@ -691,7 +673,7 @@ describe("020 wave-3 PR 3.3 — format, seats, social proof, viewers", () => {
     });
     expect(eventAiredMeta({ ...VIEW, state: "published" })).toBeNull();
     expect(eventAiredMeta({ ...VIEW, state: "live" })).toBeNull();
-    expect(eventPageTimeParts(VIEW, NOW).dateWithYear).toBe("28 августа 2026");
+    expect(eventPageTimeParts(VIEW).date).toBe("28 августа 2026");
   });
 
   it("020 EARS-19: the ended sign-up card carries no participation-cost row — never «Бесплатно для врача»", () => {
@@ -707,7 +689,6 @@ describe("020 wave-3 PR 3.3 — format, seats, social proof, viewers", () => {
         { ...VIEW, state: "ended", pulCost },
         UNAVAILABLE,
         GUEST,
-        NOW,
       );
       expect(card.conditions?.map((row) => row.label)).not.toContain(
         EVENT_PAGE_COPY.conditionPrice,
@@ -731,16 +712,16 @@ describe("an in-person event in the time of its city (004 EARS-12, #2547)", () =
   it.each(["Europe/Moscow", "Asia/Vladivostok", "America/New_York"])(
     "004 EARS-12: the hero line is the same for a viewer in %s",
     (zone) => {
-      expect(eventPageDateLine(inVladivostok, NOW, undefined, zone)).toBe(
-        "28 августа, 10:00 (МСК+7) · 90 минут",
+      expect(eventPageDateLine(inVladivostok, undefined, zone)).toBe(
+        "28 августа 2026, 10:00 (МСК+7) · 90 минут",
       );
     },
   );
 
   it("004 EARS-12: a past event keeps the time of its city", () => {
     const past: EventPageView = { ...inVladivostok, state: "ended" };
-    expect(eventPageDateLine(past, NOW)).toBe(
-      "28 августа, 10:00 (МСК+7) · 90 минут",
+    expect(eventPageDateLine(past)).toBe(
+      "28 августа 2026, 10:00 (МСК+7) · 90 минут",
     );
   });
 
@@ -758,64 +739,30 @@ describe("an in-person event in the time of its city (004 EARS-12, #2547)", () =
     const night = { ...inVladivostok, startsAt: "2026-08-27T15:00:00.000Z" };
     // Now it is 23:00 on 27 August in Владивосток.
     const now = new Date("2026-08-27T13:00:00.000Z");
-    expect(eventLifecycleCountdown(night, now)).toBe("через 1 день");
+    expect(eventLifecycleCountdown(night, undefined, now)).toBe("через 1 день");
     expect(
-      eventLifecycleCountdown({ ...night, format: "online" }, now),
+      eventLifecycleCountdown({ ...night, format: "online" }, undefined, now),
     ).toBeNull();
   });
 });
 
-/**
- * #5214 — a date of another year than the current one states its year, on every
- * surface of the page that prints a date. Both years are those of the zone the
- * date is SHOWN in (004 EARS-12).
- */
-describe("020 EARS-2 — the year of a date that is not of the current year (#5214)", () => {
-  // 21:00 МСК on 11 September 2024.
-  const old: EventPageView = { ...VIEW, startsAt: "2024-09-11T18:00:00.000Z" };
-  const NEW_YEAR = "2026-12-31T21:30:00.000Z"; // 00:30 МСК on 1 January 2027.
-
-  it("020 EARS-2: an earlier year stands in the hero line and on the ticket", () => {
-    expect(eventPageDateLine(old, NOW)).toBe(
-      "11 сентября 2024, 21:00 (МСК) · 90 минут",
-    );
-    const card = eventSignupCardProps(old, REGISTER_CTA, GUEST, NOW);
-    expect(card.dateLabel).toBe("11 сентября 2024");
-    expect(card.weekdayLabel).toBe("среда · МСК");
-  });
-
-  it("020 EARS-2: a later year is stated too, and a date of the current year is not", () => {
-    const next = { ...VIEW, startsAt: "2027-01-15T16:00:00.000Z" };
-    expect(eventPageTimeParts(next, NOW).date).toBe("15 января 2027");
-    const inJanuary = new Date("2027-01-02T09:00:00.000Z");
-    expect(eventPageTimeParts(next, inJanuary).date).toBe("15 января");
-    expect(eventPageTimeParts(VIEW, inJanuary).date).toBe("28 августа 2026");
-  });
-
-  it("004 EARS-12: over New Year the event's year is that of the date the viewer reads", () => {
-    const view = { ...VIEW, startsAt: NEW_YEAR };
-    const december = new Date("2026-12-20T09:00:00.000Z");
-    expect(eventPageTimeParts(view, december).date).toBe("1 января 2027");
-    expect(eventPageTimeParts(view, december, "Europe/Kaliningrad").date).toBe(
-      "31 декабря",
-    );
-  });
-
-  it("004 EARS-12: over New Year the current year is that of the zone the date is shown in", () => {
-    // 00:30 МСК of 2027 is still 2026 in Калининград.
-    const now = new Date(NEW_YEAR);
-    expect(eventPageShowsYear(VIEW, now)).toBe(true);
-    expect(eventPageShowsYear(VIEW, now, "Europe/Kaliningrad")).toBe(false);
-    // An in-person event counts in its city, whoever reads it.
-    const inVladivostok: EventPageView = {
-      ...VIEW,
-      format: "offline",
-      venueCity: "Владивосток",
-      venueTimeZone: "Asia/Vladivostok",
-    };
-    const evening = new Date("2026-12-31T15:00:00.000Z");
-    expect(eventPageShowsYear(inVladivostok, evening)).toBe(true);
-    expect(eventPageShowsYear(VIEW, evening)).toBe(false);
+describe("020 EARS-2 — every date of the page states its year (#5214)", () => {
+  it.each([
+    // 21:00 МСК on 11 September 2024.
+    ["2024-09-11T18:00:00.000Z", undefined, "11 сентября 2024"],
+    // 00:30 on 1 January 2027 in Moscow, still 2026 in Калининград: the year is
+    // that of the date SHOWN (004 EARS-12).
+    ["2026-12-31T21:30:00.000Z", undefined, "1 января 2027"],
+    ["2026-12-31T21:30:00.000Z", "Europe/Kaliningrad", "31 декабря 2026"],
+  ])("020 EARS-2: %s for a viewer in %s reads «%s»", (startsAt, zone, date) => {
+    const view: EventPageView = { ...VIEW, startsAt };
+    expect(eventPageTimeParts(view, zone).date).toBe(date);
+    expect(eventPageDateLine(view, undefined, zone)).toContain(`${date}, `);
+    if (!zone) {
+      expect(eventSignupCardProps(view, REGISTER_CTA, GUEST).dateLabel).toBe(
+        date,
+      );
+    }
   });
 });
 
@@ -843,7 +790,7 @@ describe("014 EARS-26 — an archived event has the rows of an ended one (#5214)
       });
       expect(eventSocialProof(view)).toBeNull();
       expect(
-        eventSignupCardProps(view, UNAVAILABLE, GUEST, NOW).conditions?.map(
+        eventSignupCardProps(view, UNAVAILABLE, GUEST).conditions?.map(
           (row) => row.label,
         ),
       ).toEqual(["Формат", "Длительность"]);

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventPageView, ParticipationCta } from "@ds/schemas";
 
 import type { EventPageHostConfig } from "../host-config";
@@ -135,16 +135,6 @@ const renderPage = async (config: EventPageHostConfig) =>
       searchParams: Promise.resolve({}),
     }),
   );
-
-// A date of 2026 is one of the current year whatever year the suite runs in
-// (#5214): only the clock is fixed, the timers stay real.
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ["Date"],
-    now: new Date("2026-08-23T09:00:00.000Z"),
-  });
-});
-afterEach(() => vi.useRealTimers());
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -291,7 +281,7 @@ describe.each(Object.entries(HOSTS))(
 
     it("020 EARS-2: the server renders the hero time in МСК on both hosts (gate row 30, D9, Amendment 2026-10-02)", async () => {
       const html = await renderPage(config);
-      expect(html).toContain("28 августа, 19:00 (МСК) · 90 минут");
+      expect(html).toContain("28 августа 2026, 19:00 (МСК) · 90 минут");
     });
   },
 );
@@ -340,16 +330,15 @@ describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-forma
   it("EARS-2: an online event's hero time reads in the viewer's zone with its label; an in-person event without a city stays МСК (gate row 30, D9)", () => {
     viewerZone.current = "Asia/Yekaterinburg";
     const { rerender } = render(
-      <ViewerZoneTime moment={ENDED} part="dateLine" now={new Date()} />,
+      <ViewerZoneTime moment={ENDED} part="dateLine" />,
     );
     expect(
-      screen.getByText("28 августа, 21:00 (МСК+2) · 90 минут"),
+      screen.getByText("28 августа 2026, 21:00 (МСК+2) · 90 минут"),
     ).toBeInTheDocument();
     rerender(
       <ViewerZoneTime
         moment={{ ...ENDED, format: "hybrid" }}
         part="weekdayLabel"
-        now={new Date()}
       />,
     );
     expect(screen.getByText("пятница · МСК+2")).toBeInTheDocument();
@@ -357,11 +346,10 @@ describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-forma
       <ViewerZoneTime
         moment={{ ...ENDED, format: "offline" }}
         part="dateLine"
-        now={new Date()}
       />,
     );
     expect(
-      screen.getByText("28 августа, 19:00 (МСК) · 90 минут"),
+      screen.getByText("28 августа 2026, 19:00 (МСК) · 90 минут"),
     ).toBeInTheDocument();
   });
 });

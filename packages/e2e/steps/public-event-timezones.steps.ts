@@ -92,7 +92,7 @@ function expected(event: PublicEvent, zone: string) {
 }
 
 async function assertPageTime(page: Page, event: PublicEvent, zone: string) {
-  // The page states the year of another year's date; the feed card never does.
+  // The page states the year (020 EARS-2); the feed card does not.
   const value = {
     ...expected(event, zone),
     date: expectedEventPageDate(new Date(event.startsAt), zone),

@@ -296,7 +296,6 @@ export {
   eventPageDateLine,
   eventPageKicker,
   eventPageKickerParts,
-  eventPageShowsYear,
   eventPageTimeParts,
   eventProgrammeContent,
   eventSignupCardProps,

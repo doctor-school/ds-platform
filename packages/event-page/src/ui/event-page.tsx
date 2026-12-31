@@ -256,9 +256,6 @@ export async function EventPage({
     venueTimeZone: event.venueTimeZone,
     durationMin: event.durationMin,
   };
-  // The page's one read of the clock: the countdown and the year of every date
-  // (020 EARS-2, #5214) are taken from it on the server and in the island alike.
-  const now = new Date();
   const socialProof = cancelled ? null : eventSocialProof(event);
   const viewersMeta = eventViewersMeta(event);
   const airedMeta = eventAiredMeta(event);
@@ -273,7 +270,7 @@ export async function EventPage({
           {airedMeta.label}
         </dt>
         <dd className="mt-1 text-base font-bold text-foreground">
-          <ViewerZoneTime moment={moment} part="dateWithYear" now={now} />
+          <ViewerZoneTime moment={moment} part="date" />
         </dd>
       </div>
       {viewersMeta ? (
@@ -292,7 +289,7 @@ export async function EventPage({
   const lifecyclePlate = eventLifecyclePlate(event);
   /* Canvas:171 «Скоро · через 5 дней» — the lifecycle word is the page's copy,
      the countdown is the shared mapper's fact about `startsAt` (#1779). */
-  const countdown = eventLifecycleCountdown(event, now);
+  const countdown = eventLifecycleCountdown(event);
 
   return (
     <>
@@ -328,9 +325,7 @@ export async function EventPage({
             }
             kicker={<EventPageKicker {...eventPageKickerParts(event)} />}
             title={event.title}
-            dateLine={
-              <ViewerZoneTime moment={moment} part="dateLine" now={now} />
-            }
+            dateLine={<ViewerZoneTime moment={moment} part="dateLine" />}
             chips={eventPageChips(event)}
             statusPlate={
               /* 004 EARS-4 swap: live → the «В эфире» tag; every other state
@@ -366,21 +361,14 @@ export async function EventPage({
           cancelled ? (
             <EventCancelledCard
               notice={cancelled}
-              timeLabel={
-                <ViewerZoneTime moment={moment} part="time" now={now} />
-              }
-              dateLabel={
-                <ViewerZoneTime moment={moment} part="date" now={now} />
-              }
-              startLabel={
-                <ViewerZoneTime moment={moment} part="dateAtTime" now={now} />
-              }
+              timeLabel={<ViewerZoneTime moment={moment} part="time" />}
+              dateLabel={<ViewerZoneTime moment={moment} part="date" />}
+              startLabel={<ViewerZoneTime moment={moment} part="dateAtTime" />}
               replacementStartLabel={
                 cancelled.replacement ? (
                   <ViewerZoneTime
                     moment={cancelled.replacement.moment}
                     part="fullStart"
-                    now={now}
                   />
                 ) : null
               }
@@ -388,20 +376,13 @@ export async function EventPage({
             />
           ) : cta ? (
             <EventSignupCard
-              {...eventSignupCardProps(
-                event,
-                cta,
-                { signedIn: isAuthenticated },
-                now,
-              )}
-              timeLabel={
-                <ViewerZoneTime moment={moment} part="time" now={now} />
-              }
-              dateLabel={
-                <ViewerZoneTime moment={moment} part="date" now={now} />
-              }
+              {...eventSignupCardProps(event, cta, {
+                signedIn: isAuthenticated,
+              })}
+              timeLabel={<ViewerZoneTime moment={moment} part="time" />}
+              dateLabel={<ViewerZoneTime moment={moment} part="date" />}
               weekdayLabel={
-                <ViewerZoneTime moment={moment} part="weekdayLabel" now={now} />
+                <ViewerZoneTime moment={moment} part="weekdayLabel" />
               }
               control={oneTap}
               // 020 EARS-3 (gate row 36) — the card's social-proof slot: the

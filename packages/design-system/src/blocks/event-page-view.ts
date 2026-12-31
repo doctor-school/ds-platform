@@ -7,7 +7,6 @@ import {
 import type {
   EventPageView,
   EventParticipationFormat,
-  EventTime,
   ParticipationCta,
   PublicEventPageSpeaker,
 } from "@ds/schemas";
@@ -220,53 +219,12 @@ export type EventPageMoment = Pick<
 export interface EventPageTimeParts {
   /** «19:00» */
   time: string;
-  /** «28 августа»; «11 сентября 2024» when {@link eventPageShowsYear} says so. */
+  /** «28 августа 2026» — every date of the page states its year (020 EARS-2, #5214). */
   date: string;
-  /** «28 августа 2026» in every year — the ended meta row's date (canvas «Эфир прошёл»). */
-  dateWithYear: string;
   /** «пятница» */
   weekday: string;
   /** «МСК», «МСК+2» — the zone the time is stated in (004 EARS-12). */
   zoneLabel: string;
-}
-
-/** An instant in the zone this event's time is shown in for `viewerZone`. */
-function shownTime(
-  view: EventPageMoment,
-  instant: string | Date,
-  viewerZone: string,
-): EventTime {
-  return formatEventTime({
-    startsAt: instant,
-    participationFormat: view.format,
-    venueTimeZone: view.venueTimeZone,
-    viewerZone,
-  });
-}
-
-/** «28 августа 2026» — ICU appends «г.» to a ru-RU date with a year; the canvas states none. */
-function withoutYearMark(dateWithYear: string): string {
-  return dateWithYear.replace(/\s*г\.$/u, "");
-}
-
-/**
- * 020 EARS-2 (#5214) — the ONE choice «does this event's date state its year»:
- * yes when the year of the date SHOWN is not the current one, earlier or later.
- * Both years are read in the zone the date is shown in (004 EARS-12), so a viewer
- * whose zone moves the date over New Year reads the right one.
- *
- * `now` is a parameter, here and in every function below that prints a date: the
- * server reads the clock once per request and hands the same moment to the
- * client island, so the server render and the hydration pass agree.
- */
-export function eventPageShowsYear(
-  view: EventPageMoment,
-  now: Date,
-  viewerZone: string = MOSCOW_TIME_ZONE,
-): boolean {
-  const yearOf = (instant: string | Date) =>
-    shownTime(view, instant, viewerZone).groupDay.slice(0, 4);
-  return yearOf(view.startsAt) !== yearOf(now);
 }
 
 /**
@@ -279,33 +237,34 @@ export function eventPageShowsYear(
  */
 export function eventPageTimeParts(
   view: EventPageMoment,
-  now: Date,
   viewerZone: string = MOSCOW_TIME_ZONE,
 ): EventPageTimeParts {
-  const shown = shownTime(view, view.startsAt, viewerZone);
-  const dateWithYear = withoutYearMark(shown.dateWithYear);
+  const { time, dateWithYear, weekday, zoneLabel } = formatEventTime({
+    startsAt: view.startsAt,
+    participationFormat: view.format,
+    venueTimeZone: view.venueTimeZone,
+    viewerZone,
+  });
   return {
-    time: shown.time,
-    date: eventPageShowsYear(view, now, viewerZone) ? dateWithYear : shown.date,
-    dateWithYear,
-    weekday: shown.weekday,
-    zoneLabel: shown.zoneLabel,
+    time,
+    // ICU appends «г.» to a ru-RU date with a year; the canvas states none.
+    date: dateWithYear.replace(/\s*г\.$/u, ""),
+    weekday,
+    zoneLabel,
   };
 }
 
 /**
- * The hero date line — «28 августа, 19:00 (МСК) · 90 минут», or «11 сентября
- * 2024, 21:00 (МСК) · 90 минут» for another year. One string, so the
+ * The hero date line — «28 августа 2026, 19:00 (МСК) · 90 минут». One string, so the
  * two hosts cannot disagree about the order of date, time, timezone and
  * duration for the same event (EARS-1: date + time + zone label + duration).
  */
 export function eventPageDateLine(
   view: EventPageMoment & Pick<EventPageView, "durationMin">,
-  now: Date,
   copy: EventPageCopy = EVENT_PAGE_COPY,
   viewerZone: string = MOSCOW_TIME_ZONE,
 ): string {
-  const { date, time, zoneLabel } = eventPageTimeParts(view, now, viewerZone);
+  const { date, time, zoneLabel } = eventPageTimeParts(view, viewerZone);
   return `${date}, ${time} (${zoneLabel}) · ${view.durationMin} ${copy.minutes}`;
 }
 
@@ -449,12 +408,14 @@ const RU_PLURAL = new Intl.PluralRules("ru-RU");
  * remaining milliseconds — «через 1 день» must mean «завтра» to a reader, and
  * an event 20 hours away tomorrow morning would otherwise round to «через 0».
  *
- * `now` is the page's one read of the clock ({@link eventPageShowsYear}).
+ * `now` is a parameter so the callers that must be deterministic (the tests,
+ * and any future static render) are not reading a wall clock through a back
+ * door.
  */
 export function eventLifecycleCountdown(
   view: EventPageView,
-  now: Date,
   copy: EventPageCopy = EVENT_PAGE_COPY,
+  now: Date = new Date(),
 ): string | null {
   if (view.state !== "published") return null;
   const days = shownCalendarDaysUntil(view, now);
@@ -473,7 +434,14 @@ export function eventLifecycleCountdown(
 function shownCalendarDaysUntil(view: EventPageMoment, now: Date): number {
   const utcMidnight = (instant: string | Date) =>
     Date.parse(
-      `${shownTime(view, instant, MOSCOW_TIME_ZONE).groupDay}T00:00:00Z`,
+      `${
+        formatEventTime({
+          startsAt: instant,
+          participationFormat: view.format,
+          venueTimeZone: view.venueTimeZone,
+          viewerZone: MOSCOW_TIME_ZONE,
+        }).groupDay
+      }T00:00:00Z`,
     );
   return Math.round(
     (utcMidnight(view.startsAt) - utcMidnight(now)) / 86_400_000,
@@ -501,10 +469,9 @@ export function eventSignupCardProps(
   view: EventPageView,
   cta: ParticipationCta,
   viewer: EventSignupViewer,
-  now: Date,
   copy: EventPageCopy = EVENT_PAGE_COPY,
 ): EventSignupCardProps {
-  const { time, date, weekday, zoneLabel } = eventPageTimeParts(view, now);
+  const { time, date, weekday, zoneLabel } = eventPageTimeParts(view);
   // Canvas:181-198 order — Участие · Формат · Длительность · НМО. «Участие»
   // leads when it is present: a NON-zero Pul cost reads «N Pul» in the default
   // tone — a neutral fact, not good news. A zero cost states nothing (020
@@ -766,9 +733,7 @@ export function eventAiredMeta(
   if (!isPast(view)) return null;
   return {
     label: copy.airedLabel,
-    value: withoutYearMark(
-      shownTime(view, view.startsAt, MOSCOW_TIME_ZONE).dateWithYear,
-    ),
+    value: eventPageTimeParts(view).date,
   };
 }
 

@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EventPageView } from "@ds/schemas";
 
@@ -106,16 +106,6 @@ async function mount(config: EventPageHostConfig, view: EventPageView) {
   );
 }
 
-// A date of 2026 is one of the current year whatever year the suite runs in
-// (#5214): only the clock is fixed, the timers stay real.
-beforeEach(() => {
-  vi.useFakeTimers({
-    toFake: ["Date"],
-    now: new Date("2026-08-23T09:00:00.000Z"),
-  });
-});
-afterEach(() => vi.useRealTimers());
-
 beforeEach(() => {
   vi.clearAllMocks();
   viewerZone.current = "Europe/Moscow";
@@ -129,7 +119,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     const card = screen.getByTestId("event-cancelled-card");
     expect(card).toHaveTextContent("Событие отменено");
     expect(card).toHaveTextContent(
-      "Оно не состоится 28 августа в 19:00 МСК. Всем, кто записался, мы отправили письмо.",
+      "Оно не состоится 28 августа 2026 в 19:00 МСК. Всем, кто записался, мы отправили письмо.",
     );
     expect(within(card).getByTestId("event-cancelled-text")).toHaveTextContent(
       "Сообщение организаторов" +
@@ -169,7 +159,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     expect(link).toHaveAttribute("href", "/webinars/prp-2026-10");
     expect(link).toHaveTextContent("Перенесено");
     expect(link).toHaveTextContent("PRP при гонартрозе — новая дата");
-    expect(link).toHaveTextContent("2 октября, пятница, 19:00 МСК");
+    expect(link).toHaveTextContent("2 октября 2026, пятница, 19:00 МСК");
 
     cleanup();
     await mount(DOCTOR, CANCELLED);
@@ -221,7 +211,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
       for (const host of [ACADEMY, DOCTOR]) {
         await mount(host, lateView(format, format));
         expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
-          "29 августа, 02:00 (МСК+4)",
+          "29 августа 2026, 02:00 (МСК+4)",
         );
         const card = screen.getByTestId("event-cancelled-card");
         expect(
@@ -229,13 +219,13 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
         ).toHaveTextContent(/^02:00$/u);
         expect(
           within(card).getByTestId("event-cancelled-scheduled-desktop"),
-        ).toHaveTextContent(/^было назначено на 29 августа$/u);
+        ).toHaveTextContent(/^было назначено на 29 августа 2026$/u);
         expect(card).toHaveTextContent(
-          "Оно не состоится 29 августа в 02:00 МСК+4. Всем, кто записался, мы отправили письмо.",
+          "Оно не состоится 29 августа 2026 в 02:00 МСК+4. Всем, кто записался, мы отправили письмо.",
         );
         expect(
           within(card).getByTestId("event-cancelled-replacement"),
-        ).toHaveTextContent("3 октября, суббота, 02:00 МСК+4");
+        ).toHaveTextContent("3 октября 2026, суббота, 02:00 МСК+4");
         expect(document.body.textContent).not.toMatch(/МСК(?!\+4)/u);
         cleanup();
       }
@@ -246,16 +236,18 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     viewerZone.current = "Asia/Krasnoyarsk";
     await mount(ACADEMY, lateView("offline", "offline"));
     expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
-      "28 августа, 22:00 (МСК)",
+      "28 августа 2026, 22:00 (МСК)",
     );
     const card = screen.getByTestId("event-cancelled-card");
     expect(
       within(card).getByTestId("event-cancelled-time-value"),
     ).toHaveTextContent(/^22:00$/u);
-    expect(card).toHaveTextContent("Оно не состоится 28 августа в 22:00 МСК.");
+    expect(card).toHaveTextContent(
+      "Оно не состоится 28 августа 2026 в 22:00 МСК.",
+    );
     expect(
       within(card).getByTestId("event-cancelled-replacement"),
-    ).toHaveTextContent("2 октября, пятница, 22:00 МСК");
+    ).toHaveTextContent("2 октября 2026, пятница, 22:00 МСК");
     expect(document.body.textContent).not.toMatch(/МСК[+−]/u);
   });
 
@@ -263,15 +255,15 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     viewerZone.current = "Asia/Krasnoyarsk";
     await mount(ACADEMY, lateView("online", "offline"));
     expect(screen.getByTestId("event-cancelled-card")).toHaveTextContent(
-      "Оно не состоится 29 августа в 02:00 МСК+4.",
+      "Оно не состоится 29 августа 2026 в 02:00 МСК+4.",
     );
     expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
-      "2 октября, пятница, 22:00 МСК",
+      "2 октября 2026, пятница, 22:00 МСК",
     );
     cleanup();
     await mount(ACADEMY, lateView("offline", "online"));
     expect(screen.getByTestId("event-cancelled-replacement")).toHaveTextContent(
-      "3 октября, суббота, 02:00 МСК+4",
+      "3 октября 2026, суббота, 02:00 МСК+4",
     );
   });
 
@@ -280,10 +272,10 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     const plate = screen.getByTestId("event-cancelled-time");
     expect(
       within(plate).getByTestId("event-cancelled-scheduled-desktop"),
-    ).toHaveTextContent(/^было назначено на 28 августа$/u);
+    ).toHaveTextContent(/^было назначено на 28 августа 2026$/u);
     expect(
       within(plate).getByTestId("event-cancelled-scheduled-mobile"),
-    ).toHaveTextContent(/^было на 28 августа$/u);
+    ).toHaveTextContent(/^было на 28 августа 2026$/u);
   });
 
   it("EARS-30: the hero marks the event «Отменено» with no countdown", async () => {
@@ -292,35 +284,5 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     expect(screen.getByTestId("event-page-hero")).not.toHaveTextContent(
       /через \d/u,
     );
-  });
-
-  it("020 EARS-2: a cancelled event of another year states the year of every date — the hero, the plate, the sentence and the replacement start (#5214)", async () => {
-    await mount(DOCTOR, {
-      ...CANCELLED,
-      startsAt: "2025-08-28T16:00:00.000Z",
-      cancellation: {
-        publicText: null,
-        replacement: {
-          ...CANCELLED.cancellation!.replacement!,
-          startsAt: "2027-02-05T16:00:00.000Z",
-        },
-      },
-    });
-    expect(screen.getByTestId("event-page-hero")).toHaveTextContent(
-      "28 августа 2025, 19:00 (МСК)",
-    );
-    const card = screen.getByTestId("event-cancelled-card");
-    expect(
-      within(card).getByTestId("event-cancelled-scheduled-desktop"),
-    ).toHaveTextContent(/^было назначено на 28 августа 2025$/u);
-    expect(
-      within(card).getByTestId("event-cancelled-scheduled-mobile"),
-    ).toHaveTextContent(/^было на 28 августа 2025$/u);
-    expect(card).toHaveTextContent(
-      "Оно не состоится 28 августа 2025 в 19:00 МСК.",
-    );
-    expect(
-      within(card).getByTestId("event-cancelled-replacement"),
-    ).toHaveTextContent("5 февраля 2027, пятница, 19:00 МСК");
   });
 });

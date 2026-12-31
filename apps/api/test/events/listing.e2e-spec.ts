@@ -249,6 +249,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
           "kind",
           "format",
           "signUpCount",
+          // 007 EARS-26 (#2547) — the city and its zone: publish-safe facts.
+          "venueCity",
+          "venueTimeZone",
         ].sort(),
       );
       // Operator/commercial, storage-internal, and heavier public-page fields

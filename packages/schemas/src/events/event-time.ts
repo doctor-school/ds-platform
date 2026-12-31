@@ -6,8 +6,9 @@ import type { EventParticipationFormat } from "./participation.schema.js";
  * formatter»).
  *
  * The read model stores one canonical UTC instant. An `online` or `hybrid`
- * event is presented in the viewer's IANA zone; an `offline` event in
- * `Europe/Moscow` for every viewer. The zone label is always explicit and counts
+ * event is presented in the viewer's IANA zone; an `offline` event in the zone of
+ * its city (`events.venue_time_zone`), the same for every viewer, or in
+ * `Europe/Moscow` when it stores none. The zone label is always explicit and counts
  * from Moscow time at the start of the event: «МСК», «МСК+7», «МСК−1»,
  * «МСК+2:30». Grouping keys (`groupDay`, `groupMonth`) are the day and month of the
  * time SHOWN, so a mixed list groups each event under the day its card reads.
@@ -20,18 +21,44 @@ import type { EventParticipationFormat } from "./participation.schema.js";
 
 export const MOSCOW_TIME_ZONE = "Europe/Moscow";
 
-export interface EventTimeInput {
+/**
+ * What picks the zone an event reads in. Named together so that no reader can
+ * pass the format and forget the city: `venueTimeZone: null` says «the event
+ * stores no city».
+ */
+export interface EventZoneFacts {
+  participationFormat: EventParticipationFormat;
+  /** The IANA zone the event itself stores (007 EARS-26); only `offline` reads it. */
+  venueTimeZone: string | null;
+}
+
+/**
+ * Omitted together by a caller that presents a bare instant and not an event's
+ * start (a queue date of the admin, a team-channel message).
+ */
+interface NoEventZoneFacts {
+  participationFormat?: undefined;
+  venueTimeZone?: undefined;
+}
+
+export type EventTimeInput = {
   /** The canonical instant — an ISO string from the read model or a `Date`. */
   startsAt: string | Date;
   /**
-   * The event's participation format. `offline` pins the presentation to
-   * `Europe/Moscow` whatever `viewerZone` says. Omitted by the callers that
-   * present every event in the zone they pass by rule (the admin, emails and
-   * SMS — all `Europe/Moscow`), where the format cannot change the zone.
+   * The zone of the viewer (`useViewerZone()` on a storefront), or Moscow in the
+   * admin, letters and SMS. An `offline` event ignores it.
    */
-  participationFormat?: EventParticipationFormat;
-  /** The viewer's IANA zone (`useViewerZone()` on a storefront). */
   viewerZone: string;
+} & (EventZoneFacts | NoEventZoneFacts);
+
+/** The zone an event's time is shown in — the table of 004 EARS-12. */
+export function shownTimeZoneOf(
+  event: EventZoneFacts | NoEventZoneFacts,
+  viewerZone: string,
+): string {
+  return event.participationFormat === "offline"
+    ? (event.venueTimeZone ?? MOSCOW_TIME_ZONE)
+    : viewerZone;
 }
 
 export interface EventTime {
@@ -117,7 +144,7 @@ function formatsFor(timeZone: string): ZoneFormats {
 }
 
 /** The offset from UTC at `instant`, in minutes («GMT+05:30» → 330, «GMT» → 0). */
-function offsetMinutesOf(timeZone: string, instant: Date): number {
+export function timeZoneOffsetMinutes(timeZone: string, instant: Date): number {
   const name = formatsFor(timeZone)
     .offset.formatToParts(instant)
     .find((part) => part.type === "timeZoneName")?.value;
@@ -132,10 +159,10 @@ function offsetMinutesOf(timeZone: string, instant: Date): number {
  * «МСК−1» (U+2212), «МСК+2:30». Moscow's own offset is read at that instant too,
  * because it was not always +3 (004-design §6.2).
  */
-function zoneLabelOf(timeZone: string, instant: Date): string {
+export function zoneLabelOf(timeZone: string, instant: Date): string {
   const difference =
-    offsetMinutesOf(timeZone, instant) -
-    offsetMinutesOf(MOSCOW_TIME_ZONE, instant);
+    timeZoneOffsetMinutes(timeZone, instant) -
+    timeZoneOffsetMinutes(MOSCOW_TIME_ZONE, instant);
   if (difference === 0) return "МСК";
   const sign = difference > 0 ? "+" : "\u2212";
   const hours = Math.floor(Math.abs(difference) / 60);
@@ -145,10 +172,7 @@ function zoneLabelOf(timeZone: string, instant: Date): string {
 }
 
 export function formatEventTime(input: EventTimeInput): EventTime {
-  const timeZone =
-    input.participationFormat === "offline"
-      ? MOSCOW_TIME_ZONE
-      : input.viewerZone;
+  const timeZone = shownTimeZoneOf(input, input.viewerZone);
   const instant =
     input.startsAt instanceof Date ? input.startsAt : new Date(input.startsAt);
   const f = formatsFor(timeZone);
@@ -166,4 +190,50 @@ export function formatEventTime(input: EventTimeInput): EventTime {
     groupDay,
     groupMonth: groupDay.slice(0, 7),
   };
+}
+
+/** The fields that decide the order of two events inside one shown day. */
+export type EventDayOrderFacts = EventZoneFacts & {
+  id: string;
+  startsAt: string;
+  /** The event's lifecycle state; `live` comes first. */
+  state: string;
+};
+
+type EventComparator = (a: EventDayOrderFacts, b: EventDayOrderFacts) => number;
+
+/**
+ * 004 EARS-12 «Order inside a day» — for the events of ONE day: live events
+ * first, then the others by the time they SHOW, equal times by the instant and
+ * then by the id. The SQL twin is `apps/api/src/events/event-shown-time.ts`.
+ */
+export function compareEventsInDay(viewerZone: string): EventComparator {
+  return (a, b) =>
+    Number(b.state === "live") - Number(a.state === "live") ||
+    compareText(shownOf(a, viewerZone).time, shownOf(b, viewerZone).time) ||
+    Date.parse(a.startsAt) - Date.parse(b.startsAt) ||
+    compareText(a.id, b.id);
+}
+
+/** The order of a list over many days: the shown days in calendar order, each by {@link compareEventsInDay}. */
+export function compareEventsAsShown(viewerZone: string): EventComparator {
+  const inDay = compareEventsInDay(viewerZone);
+  return (a, b) =>
+    compareText(
+      shownOf(a, viewerZone).groupDay,
+      shownOf(b, viewerZone).groupDay,
+    ) || inDay(a, b);
+}
+
+function shownOf(event: EventDayOrderFacts, viewerZone: string): EventTime {
+  return formatEventTime({
+    startsAt: event.startsAt,
+    participationFormat: event.participationFormat,
+    venueTimeZone: event.venueTimeZone,
+    viewerZone,
+  });
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

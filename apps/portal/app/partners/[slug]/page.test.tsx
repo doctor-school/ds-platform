@@ -87,6 +87,8 @@ const event = {
   state: "ended",
   kind: { id: uuid(8), slug: "efir", title: "Эфир" },
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   signUpCount: null,
   recording: {
     state: "preparing",

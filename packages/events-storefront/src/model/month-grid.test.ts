@@ -34,6 +34,8 @@ const entry = (
   startsAt,
   state,
   participationFormat: "online",
+  venueCity: null,
+  venueTimeZone: null,
 });
 
 // D10 — the api's today (МСК) for the reference month, as the feed read carries it.
@@ -205,7 +207,7 @@ describe("EARS-19: capDayEntries — 3-pill cap, live-first", () => {
       entry("01", "2026-07-22T15:00:00.000Z"),
       entry("02", "2026-07-22T17:00:00.000Z"),
     ];
-    const { visible, overflow } = capDayEntries(entries);
+    const { visible, overflow } = capDayEntries(entries, "Europe/Moscow");
     expect(visible).toEqual(entries);
     expect(overflow).toBe(0);
   });
@@ -218,7 +220,7 @@ describe("EARS-19: capDayEntries — 3-pill cap, live-first", () => {
       entry("04", "2026-07-22T18:00:00.000Z"),
       entry("05", "2026-07-22T19:00:00.000Z"),
     ];
-    const { visible, overflow } = capDayEntries(entries);
+    const { visible, overflow } = capDayEntries(entries, "Europe/Moscow");
     expect(visible).toHaveLength(3);
     expect(overflow).toBe(2);
   });
@@ -230,7 +232,7 @@ describe("EARS-19: capDayEntries — 3-pill cap, live-first", () => {
       entry("03", "2026-07-22T17:00:00.000Z"),
       entry("04", "2026-07-22T18:00:00.000Z", "live"),
     ];
-    const { visible, overflow } = capDayEntries(entries);
+    const { visible, overflow } = capDayEntries(entries, "Europe/Moscow");
     expect(visible.map((e) => e.slug)).toEqual([
       "event-04",
       "event-01",

@@ -1,6 +1,7 @@
 import { landOnPlayerPage, waitForPlayerPageReady } from "@ds/e2e/page-ready";
 import { expect, type Page, type Response } from "@playwright/test";
 import { reachFeedCard } from "@ds/e2e/feed-card";
+import { shownZoneOf } from "@ds/e2e/month-pills";
 import { expectedZoneLabel, wholeZoneLabel } from "@ds/e2e/zone-label";
 import { Given, Then, When } from "../support/fixtures";
 
@@ -10,7 +11,7 @@ import { Given, Then, When } from "../support/fixtures";
  * link → reads the page → opens the listing → clicks a card → back, across the
  * upcoming / live / ended / hidden lifecycle states, driven on the live dev
  * stand. The whole journey rides a non-Moscow timezone (playwright.config `bdd`
- * project, America/New_York) to exercise 004 EARS-12 as amended 2026-10-02.
+ * project, America/New_York) to exercise 004 EARS-12 as amended 2026-12-29.
  *
  * 004 is the PUBLIC read side — every step here is a genuine GUEST (cookies cleared,
  * no session), unlike the 005 registration journey. Fixture events are the shared
@@ -254,6 +255,26 @@ Then(
 
 // ── Server and hydrated event time (004 EARS-12) ────────────────────────────
 
+/** The browser zone of the `bdd` project (playwright.config). */
+const VIEWER_ZONE = "America/New_York";
+
+type EventZoneRead = {
+  startsAt: string;
+  format: string;
+  venueTimeZone: string | null;
+};
+
+/** 004 EARS-12: the zone of the city in person (МСК without one), the viewer's otherwise. */
+function shownZone(event: EventZoneRead, viewerZone: string): string {
+  return shownZoneOf(
+    {
+      participationFormat: event.format,
+      venueTimeZone: event.venueTimeZone,
+    },
+    viewerZone,
+  );
+}
+
 async function expectEventTime(page: Page) {
   const response = documents.get(page);
   if (!response) throw new Error("Missing direct-link response");
@@ -261,10 +282,9 @@ async function expectEventTime(page: Page) {
     `/v1/public/events/${encodeURIComponent(SEED.upcoming)}`,
   );
   expect(read.status()).toBe(200);
-  const event = (await read.json()) as { startsAt: string; format: string };
+  const event = (await read.json()) as EventZoneRead;
   expect(["online", "hybrid", "offline"]).toContain(event.format);
   const instant = new Date(event.startsAt);
-  const moscow = "Europe/Moscow";
   const time = (timeZone: string) => {
     const clock = new Intl.DateTimeFormat("ru-RU", {
       timeZone,
@@ -282,21 +302,23 @@ async function expectEventTime(page: Page) {
         .querySelector('[data-testid="event-page-hero"]')?.textContent,
     await response.text(),
   );
-  expect(hero).toContain(time(moscow));
+  // The server knows no viewer: it renders the city's time in person, МСК otherwise.
+  expect(hero).toContain(time(shownZone(event, "Europe/Moscow")));
   await waitForPlayerPageReady(page);
-  const zone = event.format === "offline" ? moscow : "America/New_York";
-  await expect(page.getByTestId("event-page-hero")).toContainText(time(zone));
+  await expect(page.getByTestId("event-page-hero")).toContainText(
+    time(shownZone(event, VIEWER_ZONE)),
+  );
 }
 
 Then(
-  "every time on the page is labeled МСК with no drift to the viewer timezone",
+  "every time on the page reads in the zone the format and the city of the event set",
   async ({ page }) => {
     await expectEventTime(page);
   },
 );
 
 Then(
-  "every online or hybrid card time reads in the viewer's zone and every offline card time in МСК",
+  "every online or hybrid card time reads in the viewer's zone and every in-person card time in the zone of its city",
   async ({ page }) => {
     const cards = page
       .getByTestId("events-feed")
@@ -308,16 +330,26 @@ Then(
       const format = (
         (await card.locator("[data-event-format-label]").textContent()) ?? ""
       ).trim();
-      const plate = card.locator("[data-time-plate]");
-      if (format === "Очно") {
-        // An offline event is attended at the venue: its time stays Moscow time.
-        await expect(plate).toContainText(wholeZoneLabel("МСК"));
-      } else {
-        // Online and hybrid re-format to the viewer's zone after hydration.
-        expect(["Онлайн", "Очно и онлайн"]).toContain(format);
-        await expect(plate).toContainText(VIEWER_ZONE_LABEL);
-        await expect(plate).not.toContainText(wholeZoneLabel("МСК"));
-      }
+      const href = await card
+        .locator('a[href^="/webinars/"]')
+        .first()
+        .getAttribute("href");
+      const slug = /^\/webinars\/([^/?#]+)/u.exec(href ?? "")?.[1];
+      const read = await page.request.get(`/v1/public/events/${slug}`);
+      expect(read.status()).toBe(200);
+      const event = (await read.json()) as EventZoneRead;
+      expect(["Очно", "Онлайн", "Очно и онлайн"]).toContain(format);
+      expect(format === "Очно").toBe(event.format === "offline");
+      // By the rule, whatever stands on the first screen: an event of another
+      // city carries the label of that city.
+      await expect(card.locator("[data-time-plate]")).toContainText(
+        wholeZoneLabel(
+          expectedZoneLabel(
+            new Date(event.startsAt),
+            shownZone(event, VIEWER_ZONE),
+          ),
+        ),
+      );
     }
   },
 );

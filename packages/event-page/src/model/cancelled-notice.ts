@@ -64,6 +64,7 @@ export function cancelledNotice(
           moment: {
             startsAt: replacement.startsAt,
             format: replacement.format,
+            venueTimeZone: replacement.venueTimeZone,
           },
         }
       : null,

@@ -267,7 +267,7 @@ export class SmtpMailer implements Mailer {
       input,
       congressConfirmationMessage({
         eventTitle: input.eventTitle,
-        eventDate: formatCongressEventDate(input.eventStartsAt),
+        eventDate: formatCongressEventDate(input.eventStart),
         eventVenue: input.eventVenue,
       }),
       "congress-confirmation.v1",
@@ -319,8 +319,8 @@ export class SmtpMailer implements Mailer {
       input,
       eventRescheduledMessage({
         eventTitle: input.eventTitle,
-        previousStartsAt: input.previousStartsAt,
-        startsAt: input.startsAt,
+        previousStart: input.previousStart,
+        start: input.start,
         eventUrl: input.eventUrl,
       }),
       "event-rescheduled.v1",
@@ -334,7 +334,7 @@ export class SmtpMailer implements Mailer {
       input,
       eventCancelledMessage({
         eventTitle: input.eventTitle,
-        startsAt: input.startsAt,
+        start: input.start,
         publicText: input.publicText,
         eventUrl: input.eventUrl,
       }),

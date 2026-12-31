@@ -1,4 +1,8 @@
-import { LEARNING_LESSON_EVENT_REFUSALS as EVENT_REFUSED } from "@ds/schemas";
+import {
+  formatEventTime,
+  LEARNING_LESSON_EVENT_REFUSALS as EVENT_REFUSED,
+  MOSCOW_TIME_ZONE,
+} from "@ds/schemas";
 import type {
   LearningLessonEventAction,
   LearningLessonEventAdmin,
@@ -601,10 +605,28 @@ const EVENT_HIDDEN_REASON: Record<LearningLessonEventHiddenReason, string> = {
   "experts-only": "событие только для экспертов",
 };
 
-type EventNamed = Pick<LearningLessonEventAdmin["event"], "title" | "startsAt">;
+/**
+ * The start of an event as the admin shows it (004 EARS-12): in person in the
+ * time of its city, otherwise in МСК, always with the label.
+ */
+type EventStart = Pick<
+  LearningLessonEventAdmin["event"],
+  "startsAt" | "format" | "venueTimeZone"
+>;
+function eventStart({ startsAt, format, venueTimeZone }: EventStart): string {
+  const { dateWithYear, time, zoneLabel } = formatEventTime({
+    startsAt,
+    participationFormat: format,
+    venueTimeZone,
+    viewerZone: MOSCOW_TIME_ZONE,
+  });
+  return `${dateWithYear.replace(/\s*г\.$/u, "")}, ${time} ${zoneLabel}`;
+}
+
+type EventNamed = EventStart & { title: string };
 /** Two events of one lesson may share a title: the date tells them apart. */
-const eventNamed = ({ title, startsAt }: EventNamed): string =>
-  `«${title}», ${moscowDateTime(startsAt)} МСК`;
+const eventNamed = (event: EventNamed): string =>
+  `«${event.title}», ${eventStart(event)}`;
 
 const MALFORMED_EMAIL = "Проверьте адрес почты.";
 
@@ -627,8 +649,8 @@ export const LESSON_EVENT_COPY = {
     "Обязательные события урока начнут действовать после его публикации. Врачи, которые к этому времени завершили курс, сохранят завершение.",
   none: "В уроке пока нет событий.",
   line: (no: number, title: string) => `${no} · ${title}`,
-  facts: (startsAt: string, kind: string, format: string) =>
-    `${moscowDateTime(startsAt)} МСК · ${kind} · ${format}`,
+  facts: (event: EventStart, kind: string, format: string) =>
+    `${eventStart(event)} · ${kind} · ${format}`,
   participation: {
     optional: "Участие по желанию",
     required: "Участие обязательно",
@@ -787,8 +809,8 @@ export const STRUCTURE_COPY = {
   // 023 EARS-1 / EARS-27 — the module's club (a 020 event)
   moduleClub: "Клуб модуля",
   moduleClubNone: "Клуб не выбран",
-  moduleClubEvent: (title: string, startsAt: string) =>
-    `${title} · ${moscowDateTime(startsAt)} МСК`,
+  moduleClubEvent: (event: EventNamed) =>
+    `${event.title} · ${eventStart(event)}`,
   moduleClubRemoved: "Событие клуба удалено — выберите другое",
   pickClub: "Выберите событие",
   saveClub: "Сохранить клуб",

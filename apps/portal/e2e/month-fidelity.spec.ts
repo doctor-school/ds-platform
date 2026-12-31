@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type PillEntry, shownDayOf } from "@ds/e2e/month-pills";
 
 /**
  * 004 EARS-19 — the month-calendar view fidelity pin (`/webinars?view=month`,
@@ -197,31 +198,30 @@ test.describe("004 EARS-19 month-calendar view fidelity", () => {
         "11px",
       );
 
-      // Pill title clamp — canvas `clamp2` (#1052 verdict #2): the pill's
-      // inner text span computes `-webkit-line-clamp: 2` + `overflow: hidden`.
-      const pillSpan = pill.locator("span.line-clamp-2");
-      expect(
-        await pillSpan.evaluate((el) => {
-          const cs = getComputedStyle(el);
-          return { clamp: cs.webkitLineClamp, overflow: cs.overflow };
-        }),
-      ).toEqual({ clamp: "2", overflow: "hidden" });
-
-      // …and no pill text span renders taller than two lines (2 × line-height
-      // + 1px tolerance) — the clamp actually bites, not just declares.
-      const tallSpans = await grid.evaluate((root) => {
-        const bad: string[] = [];
-        for (const s of root.querySelectorAll(
-          "a[href^='/webinars/'] span.line-clamp-2",
-        )) {
-          const lh = parseFloat(getComputedStyle(s).lineHeight);
-          if (s.getBoundingClientRect().height > 2 * lh + 1) {
-            bad.push(s.textContent ?? "");
-          }
-        }
-        return bad;
-      });
-      expect(tallSpans).toEqual([]);
+      // Pill clamp — canvas `clamp2` (#1052 verdict #2): two lines, one more for
+      // a zone label and one more for the word «Отменено» (004 EARS-24).
+      const clamps = await grid.evaluate((root) =>
+        [...root.querySelectorAll("a[href^='/webinars/']")]
+          .map((a) => {
+            const text = a.querySelector<HTMLElement>("[class*='line-clamp']");
+            if (!text) return { pill: a.textContent, ok: false };
+            const cs = getComputedStyle(text);
+            const lines = Number(cs.webkitLineClamp);
+            return {
+              pill: a.textContent,
+              ok:
+                lines >= 2 &&
+                lines <= 4 &&
+                cs.overflow === "hidden" &&
+                // The clamp actually bites, not just declares (1px tolerance).
+                text.getBoundingClientRect().height <=
+                  lines * parseFloat(cs.lineHeight) + 1,
+            };
+          })
+          .filter((entry) => !/^\s*\+\d+\s*ещё/u.test(entry.pill ?? "")),
+      );
+      expect(clamps.length).toBeGreaterThan(0);
+      expect(clamps.filter((entry) => !entry.ok)).toEqual([]);
 
       // Cell scale — canvas line 233: min-height 118px.
       expect(
@@ -354,12 +354,10 @@ test.describe("004 EARS-19 month-calendar view fidelity", () => {
         await page.request.get(`/v1/public/events?month=${monthKey}`, {
           headers: { accept: "application/json" },
         })
-      ).json()) as { startsAt: string }[];
+      ).json()) as PillEntry[];
       const perDay = new Map<string, number>();
       for (const entry of entries) {
-        const day = new Date(entry.startsAt).toLocaleDateString("en-CA", {
-          timeZone: "Europe/Moscow",
-        });
+        const day = shownDayOf(entry);
         perDay.set(day, (perDay.get(day) ?? 0) + 1);
       }
       const dense = [...perDay].find(([, n]) => n >= 4);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { addEventSpecialty } from "@ds/e2e/admin-events";
+import { addEventSpecialty, typeEventCity } from "@ds/e2e/admin-events";
 import { expect, type Page } from "@playwright/test";
 
 import { chooseProjectStage } from "../support/event-classification";
@@ -89,7 +89,7 @@ async function createEvent(
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
   await page
-    .locator("#startsAtMsk")
+    .locator("#startsAt")
     .fill(
       new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
         .toISOString()
@@ -178,6 +178,7 @@ When(
     await page
       .getByTestId("event-participation-format")
       .selectOption("offline");
+    await typeEventCity(page);
     await page.getByTestId("submit-event").click();
     await expect(page.getByTestId("edit-ok")).toBeVisible();
     await page.reload();

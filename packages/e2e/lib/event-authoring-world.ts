@@ -70,7 +70,7 @@ export class EventAuthoringWorld extends EventCountWorld {
         .toISOString()
         .slice(0, 10) + "T19:00";
     this.pendingMsk = msk;
-    await this.page.locator("#startsAtMsk").fill(msk);
+    await this.page.locator("#startsAt").fill(msk);
     this.eventId = await this.saveNewEvent("canonical draft");
   }
   async configure(provider: string, ref: string) {

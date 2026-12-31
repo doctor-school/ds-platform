@@ -15,7 +15,7 @@ import { MyEventsList } from "./my-events-list";
  * 004 EARS-12 as amended 2026-10-02 — «Мои события» is a viewer-zone surface
  * (wave-2 entry gate row 26). The server render and the first client render
  * agree on МСК, so hydration never mismatches and nothing shifts; after mount an
- * online row re-formats to the viewer zone, an offline row stays МСК.
+ * online row re-formats to the viewer zone, an in-person row without a city stays МСК.
  */
 afterEach(() => {
   cleanup();
@@ -40,6 +40,8 @@ const row = (over: Partial<MyEventItem>): MyEventItem => ({
   state: "published",
   recording: null,
   participationFormat: "online",
+  venueCity: null,
+  venueTimeZone: null,
   roomHref: null,
   ...over,
 });
@@ -68,7 +70,7 @@ describe("004 EARS-12 «Мои события» times (gate row 26)", () => {
     expect(html).not.toMatch(/МСК[+−]/u);
   });
 
-  it("004 EARS-12: an online row re-formats to the viewer zone after hydration; an offline row stays МСК", () => {
+  it("004 EARS-12: an online row re-formats to the viewer zone after hydration; an in-person row without a city stays МСК", () => {
     resolveZoneAs("Asia/Novosibirsk");
     const { container } = render(createElement(MyEventsList, PROPS));
     // Both rows share the instant: 23:00 can only be the online row in the

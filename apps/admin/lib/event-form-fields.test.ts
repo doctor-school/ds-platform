@@ -46,7 +46,7 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
     expect(fields.title).toBe("Кардиология сегодня");
     expect(fields.school).toBe("Кардиология");
     // 07:00Z is 10:00 МСК (UTC+3), rendered as the raw `datetime-local` value.
-    expect(fields.startsAtMsk).toBe("2026-09-10T10:00");
+    expect(fields.startsAt).toBe("2026-09-10T10:00");
     expect(fields.durationMin).toBe(90);
     expect(fields.description).toBe("Описание");
     // 044 EARS-13 (#2517) — «Место проведения».
@@ -74,7 +74,11 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
     expect(fields).toEqual({
       title: "",
       school: "",
-      startsAtMsk: "",
+      startsAt: "",
+      cityTyped: false,
+      settlementId: "",
+      venueCity: "",
+      venueTimeZone: "",
       durationMin: 60,
       description: "",
       venue: "",

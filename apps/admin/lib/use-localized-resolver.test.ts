@@ -61,7 +61,11 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
     const keys = keysFor(EventFormSchema, {
       title: "",
       school: "",
-      startsAtMsk: "",
+      startsAt: "",
+      cityTyped: false,
+      settlementId: "",
+      venueCity: "",
+      venueTimeZone: "",
       durationMin: Number.NaN,
       description: "",
       specialtiesText: "",
@@ -70,7 +74,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
     expect(keys.length).toBeGreaterThan(0);
     expect(keys).not.toContain("fallback");
     expect(keys).toContain("required"); // title / school
-    expect(keys).toContain("dateTime"); // startsAtMsk
+    expect(keys).toContain("dateTime"); // startsAt
     expect(keys).toContain("duration"); // durationMin
   });
 
@@ -79,7 +83,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       keysFor(EventFormSchema, {
         title: "ok",
         school: "ok",
-        startsAtMsk: "2026-07-17T19:00",
+        startsAt: "2026-07-17T19:00",
         durationMin: 5000,
         description: "",
         speakers: [],
@@ -92,7 +96,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       keysFor(EventFormSchema, {
         title: "x".repeat(301),
         school: "ok",
-        startsAtMsk: "2026-07-17T19:00",
+        startsAt: "2026-07-17T19:00",
         durationMin: 60,
         description: "",
         speakers: [],
@@ -107,7 +111,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       keysFor(EventFormSchema, {
         title: "ok",
         school: "ok",
-        startsAtMsk: "2026-07-17T19:00",
+        startsAt: "2026-07-17T19:00",
         durationMin: 60,
         description: "",
         speakers: [],
@@ -122,7 +126,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
       keysFor(EventFormSchema, {
         title: "ok",
         school: "ok",
-        startsAtMsk: "2026-07-17T19:00",
+        startsAt: "2026-07-17T19:00",
         durationMin: 60,
         description: "",
         speakers: [],

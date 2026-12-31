@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { SettlementsRepository } from "../addresses/settlements.repository.js";
 import type { EventRegistrantNotices } from "./event-registrant-notices.js";
 import type { EventPollsService } from "../event-polls/event-polls.service.js";
 import { Logger } from "@nestjs/common";
@@ -56,6 +57,10 @@ function baseEvent(): Event {
     description: "",
     specialties: ["cardiology"],
     venue: null,
+    // 007 EARS-26 (#2547) — an online event stores no city.
+    settlementId: null,
+    venueCity: null,
+    venueTimeZone: null,
     state: "published",
     // 020 (#1764) — attendance mode + remaining offline seats. The fixture is a
     // plain online webinar with no seat limit, the shipped corpus's shape.
@@ -238,6 +243,9 @@ function service(
       closeAtEventEnd: () => Promise.resolve(() => {}),
       copyToEvent: () => Promise.resolve(),
     } as unknown as EventPollsService,
+    {
+      findForEvent: () => Promise.resolve(null),
+    } as unknown as SettlementsRepository,
   );
 }
 

@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { settlements, SETTLEMENT_TITLE_MAX } from "./addresses.js";
 import { eventAudience, eventParticipationFormat } from "./event-vocabulary.js";
 import { recordStatus } from "./lifecycle.js";
 // A lazy `references(() => eventKinds.id)` only: taxonomy.ts imports this file
@@ -121,6 +122,21 @@ export const events = pgTable(
      * and refuses a congress sign-up whose event has none (#2517).
      */
     venue: text("venue"),
+    /**
+     * 007 EARS-26 (#2547) — the city of an in-person or hybrid event. The event
+     * stores its OWN name and zone: every surface reads these two, so a later
+     * correction of the reference book, or a region that changes its zone, never
+     * moves an event that has passed, and a city abroad needs no settlement.
+     * `settlement_id` beside them only names the place. That an online event
+     * holds none of the three is the write command's rule. An in-person event
+     * without a city shows МСК.
+     */
+    settlementId: uuid("settlement_id").references(() => settlements.id, {
+      onDelete: "restrict",
+    }),
+    venueCity: text("venue_city"),
+    /** The IANA zone the event's time is typed, shown and counted in. */
+    venueTimeZone: text("venue_time_zone"),
     state: eventLifecycleState("state").notNull().default("draft"),
     /**
      * 014 EARS-23 (#1741) — the immutable lifecycle discriminator
@@ -304,6 +320,20 @@ export const events = pgTable(
     check(
       "events_replacement_not_self",
       sql`${t.replacementEventId} <> ${t.id}`,
+    ),
+    // 007 EARS-26 (#2547) — a city always comes with its zone, and a link to a
+    // settlement never stands without the city it names.
+    check(
+      "events_venue_city_with_zone",
+      sql`(${t.venueCity} IS NULL) = (${t.venueTimeZone} IS NULL)`,
+    ),
+    check(
+      "events_settlement_with_city",
+      sql`${t.settlementId} IS NULL OR ${t.venueCity} IS NOT NULL`,
+    ),
+    check(
+      "events_venue_city_nonempty",
+      sql`length(btrim(${t.venueCity})) > 0 AND length(${t.venueCity}) <= ${sql.raw(String(SETTLEMENT_TITLE_MAX))}`,
     ),
     index("events_active_starts_at_idx")
       .on(t.startsAt)

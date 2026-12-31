@@ -35,7 +35,7 @@ import { adminOrigin, test, type AdminWorld } from "../support/fixtures";
  */
 const { Given, When, Then } = createBdd(test);
 
-const DATE = "Дата и время (МСК)";
+const DATE = "Дата и время";
 const TITLE = "Название";
 const PERIOD = { from: "2027-01-01", to: "2027-03-31" } as const;
 const PERIOD_CHIP = "Убрать фильтр: Дата проведения: 01.01.2027 – 31.03.2027";
@@ -151,9 +151,7 @@ Given(
     const id = journey(world).ids[first!.key]!;
     const read = await page.request.get(`/v1/public/events/${id}`);
     expect(read.status(), `GET /v1/public/events/${id}`).toBe(200);
-    expect(((await read.json()) as { state: string }).state).toBe(
-      "published",
-    );
+    expect(((await read.json()) as { state: string }).state).toBe("published");
   },
 );
 
@@ -194,11 +192,13 @@ When("the operator sorts the list by title", async ({ page }) => {
 Then(
   "the events are listed by title from А to Я and the sort is in the address",
   async ({ page, world }) => {
-    await expect.poll(() => query(page)).toEqual([
-      ["q", journey(world).marker],
-      ["sort", "title"],
-      ["dir", "asc"],
-    ]);
+    await expect
+      .poll(() => query(page))
+      .toEqual([
+        ["q", journey(world).marker],
+        ["sort", "title"],
+        ["dir", "asc"],
+      ]);
     await expectRows(page, world, ["htn", "back", "migraine", "dm", "af"]);
     await expect(
       page.getByRole("columnheader", { name: TITLE }),
@@ -219,14 +219,16 @@ Then(
   "only those events are listed and each filter is shown as a removable chip",
   async ({ page, world }) => {
     const { marker } = journey(world);
-    await expect.poll(() => query(page)).toEqual([
-      ["q", marker],
-      ["state", "published"],
-      ["startsFrom", PERIOD.from],
-      ["startsTo", PERIOD.to],
-      ["sort", "title"],
-      ["dir", "asc"],
-    ]);
+    await expect
+      .poll(() => query(page))
+      .toEqual([
+        ["q", marker],
+        ["state", "published"],
+        ["startsFrom", PERIOD.from],
+        ["startsTo", PERIOD.to],
+        ["sort", "title"],
+        ["dir", "asc"],
+      ]);
     await expectRows(page, world, ["htn", "dm"]);
     await expect(chips(page)).toHaveCount(3);
     await expect(
@@ -257,9 +259,7 @@ Then("the same sorted and filtered view is shown", async ({ page, world }) => {
   await expect(filters(page).getByTestId("events-status")).toHaveValue(
     "published",
   );
-  await expect(page.getByTestId("events-period-from")).toHaveValue(
-    PERIOD.from,
-  );
+  await expect(page.getByTestId("events-period-from")).toHaveValue(PERIOD.from);
   await expect(page.getByTestId("events-period-to")).toHaveValue(PERIOD.to);
   await expect(chips(page)).toHaveCount(3);
   await expect(page.getByRole("columnheader", { name: TITLE })).toHaveAttribute(
@@ -282,13 +282,15 @@ Then(
     const to = page.getByTestId("events-period-to");
     await expect(to).toHaveValue(INVERTED_TO);
     await expect(to).toHaveAttribute("aria-invalid", "true");
-    await expect.poll(() => query(page)).toEqual([
-      ["q", journey(world).marker],
-      ["state", "published"],
-      ["startsFrom", PERIOD.from],
-      ["sort", "title"],
-      ["dir", "asc"],
-    ]);
+    await expect
+      .poll(() => query(page))
+      .toEqual([
+        ["q", journey(world).marker],
+        ["state", "published"],
+        ["startsFrom", PERIOD.from],
+        ["sort", "title"],
+        ["dir", "asc"],
+      ]);
     await expectRows(page, world, ["htn", "dm"]);
   },
 );
@@ -303,10 +305,12 @@ When(
 Then(
   "no filter chip remains and the list keeps only its sort",
   async ({ page }) => {
-    await expect.poll(() => query(page)).toEqual([
-      ["sort", "title"],
-      ["dir", "asc"],
-    ]);
+    await expect
+      .poll(() => query(page))
+      .toEqual([
+        ["sort", "title"],
+        ["dir", "asc"],
+      ]);
     await expect(chips(page)).toHaveCount(0);
     await expect(filters(page).getByRole("searchbox")).toHaveValue("");
     await expect(filters(page).getByTestId("events-status")).toHaveValue("");

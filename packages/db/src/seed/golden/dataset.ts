@@ -82,6 +82,7 @@ import {
   buildGoldenRoomViewers,
   type GoldenEventPollsVolume,
 } from "./event-polls-volume.js";
+import { buildGoldenCityEvents } from "./city-events.js";
 import { buildGoldenExpertPage } from "./expert-page.js";
 import { buildGoldenPartnerPage } from "./partner-page.js";
 import { buildGoldenPartnersCatalogue } from "./partners-catalogue.js";
@@ -635,6 +636,7 @@ export function buildGoldenDataset(
       venue: "Москва, тестовая площадка (эталон)",
     },
     ...expertPage.events,
+    ...buildGoldenCityEvents(now, created),
     ...buildGoldenLessonOnlyEvents(now, created),
     ...volume.events,
   ];
@@ -978,6 +980,10 @@ export function buildGoldenDataset(
     [golden.lessonEvents.attended.id, "cardiology"],
     [golden.lessonEvents.replaced.id, "cardiology"],
     [golden.lessonEvents.replacement.id, "cardiology"],
+    [golden.cityEvents.experts.east.id, "cardiology"],
+    [golden.cityEvents.experts.west.id, "cardiology"],
+    [golden.cityEvents.experts.abroad.id, "cardiology"],
+    [golden.cityEvents.doctors.east.id, "cardiology"],
   ];
   const eventDirections: NewEventDirection[] = [
     ...namedEventDirections.map(([eventId, slug], index) => ({

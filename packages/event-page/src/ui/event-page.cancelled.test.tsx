@@ -67,6 +67,8 @@ const CANCELLED: EventPageView = {
   description: "Разбор клинических случаев.",
   speakers: [],
   specialties: [],
+  venueCity: null,
+  venueTimeZone: null,
   state: "cancelled",
   recording: {
     state: "preparing",
@@ -87,6 +89,7 @@ const CANCELLED: EventPageView = {
       title: "PRP при гонартрозе — новая дата",
       startsAt: "2026-10-02T16:00:00.000Z",
       format: "online",
+      venueTimeZone: null,
     },
   },
   links: { speakerPages: [] },
@@ -196,6 +199,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
         title: "PRP при гонартрозе — новая дата",
         startsAt: LATE_REPLACEMENT,
         format: replacementFormat,
+        venueTimeZone: null,
       },
     },
   });
@@ -228,7 +232,7 @@ describe("020 EARS-30 EventPage — the cancelled state", () => {
     },
   );
 
-  it("EARS-30: a cancelled offline event states every time in МСК for every viewer (#4560)", async () => {
+  it("EARS-30: a cancelled in-person event without a city states every time in МСК for every viewer (#4560)", async () => {
     viewerZone.current = "Asia/Krasnoyarsk";
     await mount(ACADEMY, lateView("offline", "offline"));
     expect(screen.getByTestId("event-page-hero")).toHaveTextContent(

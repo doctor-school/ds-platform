@@ -15,7 +15,7 @@ import {
   CONGRESS_SIGN_UP_ENV,
   type CongressSignUpEnvReader,
 } from "../congress/congress-signup.tokens.js";
-import { eventMoscowDays } from "./event-days.js";
+import { eventCalendarDays } from "./event-days.js";
 import {
   type EventHeader,
   RegistrationRepository,
@@ -72,7 +72,7 @@ export class CongressAttendanceService {
   private daysOf(event: EventHeader): readonly string[] {
     const env = this.readEnv();
     if (env.CONGRESS_SIGNUP_EVENT_ID?.toLowerCase() !== event.id) {
-      return eventMoscowDays(event.startsAt, event.durationMin);
+      return eventCalendarDays(event);
     }
     const resolved = resolveCongressEventDays(env.CONGRESS_SIGNUP_EVENT_DAYS);
     if (!resolved.ok) {

@@ -26,6 +26,8 @@ describe("public event listing contract (wave-2 gate §4.2)", () => {
     state: "published",
     kind: { id: "k1", slug: "vebinar", title: "Вебинар" },
     format: "online",
+    venueCity: null,
+    venueTimeZone: null,
     signUpCount: 3,
     ...over,
   });
@@ -164,7 +166,10 @@ describe("public event listing contract (wave-2 gate §4.2)", () => {
     expect(parsed.data.horizon?.today).toBe("2026-10-08");
     const { today: _today, ...noToday } = parsed.data.horizon!;
     expect(
-      PublicEventListingPageSchema.safeParse({ ...parsed.data, horizon: noToday }).success,
+      PublicEventListingPageSchema.safeParse({
+        ...parsed.data,
+        horizon: noToday,
+      }).success,
     ).toBe(false);
   });
 

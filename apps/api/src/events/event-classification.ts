@@ -2,6 +2,7 @@ import type { EventKind } from "@ds/db";
 import type {
   EventParticipationFormat,
   EventSpecialtyRefusal,
+  EventTimeRefusal,
 } from "@ds/schemas";
 
 // 012 EARS-26 (#2509) — the one rule every admin event write seam applies to
@@ -14,7 +15,14 @@ export type EventClassificationField =
   | "kindId"
   | "participationFormat"
   | "specialties"
-  | "specialtyLinks";
+  | "specialtyLinks"
+  // 007 EARS-26, EARS-28 (`event-city.ts`).
+  | "settlementId"
+  | "venueCity"
+  | "venueTimeZone"
+  | "startsAt"
+  | "startsAtMsk"
+  | "startsAtLocal";
 
 /**
  * A deterministic refusal of an event write's classification. The admin
@@ -25,8 +33,8 @@ export class EventClassificationError extends Error {
   constructor(
     readonly field: EventClassificationField,
     message: string,
-    /** What was wrong with a specialty choice, so the form names it. */
-    readonly reason?: EventSpecialtyRefusal,
+    /** What was wrong with a specialty, a city or a start, so the form names it. */
+    readonly reason?: EventSpecialtyRefusal | EventTimeRefusal,
   ) {
     super(message);
     this.name = "EventClassificationError";
@@ -41,7 +49,10 @@ export class EventClassificationError extends Error {
  * format its kind disallows.
  */
 export function assertEventClassification(
-  kind: Pick<EventKind, "status" | "deletedAt" | "allowedFormats" | "title"> | null,
+  kind: Pick<
+    EventKind,
+    "status" | "deletedAt" | "allowedFormats" | "title"
+  > | null,
   format: EventParticipationFormat,
 ): void {
   if (!kind) {
@@ -70,7 +81,7 @@ export function classificationProblem(err: EventClassificationError): {
     code: "custom";
     path: string[];
     message: string;
-    params?: { reason: EventSpecialtyRefusal };
+    params?: { reason: EventSpecialtyRefusal | EventTimeRefusal };
   }>;
 } {
   return {

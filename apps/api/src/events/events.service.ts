@@ -9,10 +9,11 @@ import {
   type ConfigureStreamRequest,
   type CopyEventRequest,
   type CreateEventRequest,
-  CreateEventRequestSchema,
+  CreateEventFieldsSchema,
   doctorEventsFeedDayOf,
   type EventAdminCancellation,
   type EventAdminDetail,
+  type EventParticipationFormat,
   type EventAdminListItem,
   type EventAdminListQuery,
   type EventLifecycleState,
@@ -65,6 +66,16 @@ import {
   type ProgramPdfUpload,
   type Tx,
 } from "./events.repository.js";
+import { SettlementsRepository } from "../addresses/settlements.repository.js";
+import {
+  type CityInput,
+  editedStart,
+  resolveEventCity,
+  startInput,
+  type StoredCity,
+  typedStart,
+  typingZoneOf,
+} from "./event-city.js";
 import { EventClassificationError } from "./event-classification.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
@@ -352,8 +363,15 @@ export class EventNotCancelledError extends Error {
   }
 }
 
-/** The `CreateEvent` payload rules a copy re-runs — all but the МСК start, which the copy takes as an instant. */
-const COPY_VALIDATION = CreateEventRequestSchema.omit({ startsAtMsk: true });
+/** The `CreateEvent` payload rules a copy re-runs — all but the start, which the copy takes itself, and the city, which it carries as stored. */
+const COPY_VALIDATION = CreateEventFieldsSchema.omit({
+  startsAtMsk: true,
+  startsAtLocal: true,
+  // The copy carries what the source stores, not a new choice (007 EARS-26).
+  settlementId: true,
+  venueCity: true,
+  venueTimeZone: true,
+});
 
 /**
  * A writer a transition command enlists in its OWN transaction — 014 EARS-18's
@@ -612,6 +630,9 @@ export class EventsService {
     // 052 EARS-1, EARS-4 — the polls end with the event and are copied with it.
     @Inject(EventPollsService)
     private readonly polls: EventPollsService,
+    // 007 EARS-26 (#2547): the settlement an event is held in, by the book.
+    @Inject(SettlementsRepository)
+    private readonly settlements: SettlementsRepository,
   ) {}
 
   /**
@@ -654,8 +675,9 @@ export class EventsService {
   }
 
   /**
-   * EARS-1 — create an event in `draft` with the full field set. The МСК
-   * wall-clock is folded into ONE canonical UTC instant; the program PDF (when
+   * EARS-1 — create an event in `draft` with the full field set. The typed
+   * wall-clock — in the zone of the city in person, МСК otherwise (EARS-26) — is
+   * folded into ONE canonical UTC instant; the program PDF (when
    * present) is uploaded to object storage and becomes the event's first
    * programme file. Speakers are NOT part of this payload: since 012 EARS-24 the
    * only speaker source is the `event_experts` link table, curated through the
@@ -666,6 +688,14 @@ export class EventsService {
     pdf?: UploadedPdf,
   ): Promise<EventAdminDetail> {
     const slug = eventSlug(input.title);
+    const { participationFormat } = input;
+    const city = await this.cityOf(input, participationFormat, null);
+    const start = startInput(input, participationFormat);
+    const startsAt = typedStart(
+      start.value!,
+      typingZoneOf({ ...city, participationFormat }),
+      start.field,
+    );
 
     const programPdf = pdf ? await this.storeProgramPdf(slug, pdf) : undefined;
 
@@ -674,7 +704,8 @@ export class EventsService {
         slug,
         title: input.title,
         school: input.school,
-        startsAt: mskLocalToInstant(input.startsAtMsk),
+        startsAt,
+        ...city,
         durationMin: input.durationMin,
         description: input.description,
         specialties: input.specialties,
@@ -744,6 +775,20 @@ export class EventsService {
       assertVersion(e, expectedSourceVersion);
     }
 
+    // 007 EARS-22 as amended — in person the start is typed in the source's city.
+    const inPerson = e.participationFormat === "offline";
+    if (inPerson !== (input.startsAtLocal !== undefined)) {
+      throw new EventClassificationError(
+        inPerson ? "startsAtLocal" : "startsAt",
+        "the start of a copy follows the format of its source",
+        "format",
+      );
+    }
+    const startsAt =
+      input.startsAtLocal === undefined
+        ? new Date(input.startsAt!)
+        : typedStart(input.startsAtLocal, typingZoneOf(e), "startsAtLocal");
+
     const parsed = COPY_VALIDATION.safeParse({
       title: e.title,
       school: e.school,
@@ -781,7 +826,10 @@ export class EventsService {
           slug,
           title: fields.title,
           school: fields.school,
-          startsAt: new Date(input.startsAt),
+          startsAt,
+          settlementId: e.settlementId,
+          venueCity: e.venueCity,
+          venueTimeZone: e.venueTimeZone,
           durationMin: fields.durationMin,
           description: fields.description,
           specialties: fields.specialties,
@@ -923,8 +971,8 @@ export class EventsService {
    * {@link EventNotEditableError} (`isEventEditable`) — the aggregate
    * is untouched and no PDF is replaced. Only the fields present in `input` are
    * overwritten (an omitted key leaves that field; `venue: null` explicitly
-   * clears it). The МСК re-entry is re-folded into one canonical instant, the
-   * single SSOT conversion ({@link mskLocalToInstant}).
+   * clears it). The start is typed in the zone of the city in person and in МСК
+   * otherwise, and a new zone keeps the typed hours ({@link editedStart}).
    *
    * **GC-on-supersede (#627).** The transaction that swaps the file enqueues the
    * retained cleanup job of the superseded object, so the object goes after the
@@ -972,6 +1020,9 @@ export class EventsService {
         | "description"
         | "specialties"
         | "venue"
+        | "settlementId"
+        | "venueCity"
+        | "venueTimeZone"
         | "recordingExpectedBy"
         | "kindId"
         | "participationFormat"
@@ -980,6 +1031,18 @@ export class EventsService {
         | "showPresenceCount"
       >
     > = {};
+    // 007 EARS-26, EARS-28 — the city this edit leaves, and the start with it.
+    // The write is a compare-and-set on the version read here, so what these
+    // rules compared is what the write replaces.
+    const participationFormat =
+      input.participationFormat ?? current.event.participationFormat;
+    const city = await this.cityOf(input, participationFormat, current.event);
+    Object.assign(patch, city);
+    const startsAt = editedStart(input, current.event, {
+      participationFormat,
+      venueTimeZone: city.venueTimeZone,
+    });
+    if (startsAt !== undefined) patch.startsAt = startsAt;
     // 012 EARS-26 / EARS-29 — the repository re-checks the EFFECTIVE pair.
     if (input.kindId !== undefined) patch.kindId = input.kindId;
     if (input.participationFormat !== undefined)
@@ -993,8 +1056,6 @@ export class EventsService {
       patch.showPresenceCount = input.showPresenceCount;
     if (input.title !== undefined) patch.title = input.title;
     if (input.school !== undefined) patch.school = input.school;
-    if (input.startsAtMsk !== undefined)
-      patch.startsAt = mskLocalToInstant(input.startsAtMsk);
     if (input.durationMin !== undefined) patch.durationMin = input.durationMin;
     if (input.description !== undefined) patch.description = input.description;
     if (input.specialties !== undefined) patch.specialties = input.specialties;
@@ -1669,6 +1730,8 @@ export class EventsService {
             id: replacement.id,
             title: replacement.title,
             startsAt: replacement.startsAt.toISOString(),
+            participationFormat: replacement.participationFormat,
+            venueTimeZone: replacement.venueTimeZone,
             state: replacement.state as EventLifecycleState,
           }
         : null,
@@ -1755,6 +1818,7 @@ export class EventsService {
               title: replacement.title,
               startsAt: replacement.startsAt.toISOString(),
               format: replacement.participationFormat,
+              venueTimeZone: replacement.venueTimeZone,
             }
           : null,
     };
@@ -1806,8 +1870,8 @@ export class EventsService {
       const today = doctorEventsFeedDayOf(now);
       // The listing predicate, every facet applied — what the default
       // «Прошедшие» screen counts (LD-2) and «what lies beyond» is asked of.
-      const listStartsIn = (range: EventHorizonReach) =>
-        this.repo.listListingStartsIn(query.timeframe, now, range, facets);
+      const listShownIn = (range: EventHorizonReach) =>
+        this.repo.listListingShownIn(query.timeframe, now, range, facets);
       const requested = await resolveEventHorizonFromData(
         {
           tense: query.timeframe,
@@ -1816,7 +1880,7 @@ export class EventsService {
           count: query.count,
         },
         today,
-        listStartsIn,
+        listShownIn,
       );
       const window = eventHorizonWindow(requested, query.timeframe, today);
       // Read from the moving edge, so the cap keeps the batch just asked for.
@@ -1842,7 +1906,7 @@ export class EventsService {
       const bounded = boundEventHorizonRows(
         requested,
         query.timeframe,
-        read.map((row) => ({ row, startsAt: row.event.startsAt })),
+        read.map((row) => ({ row, shownAt: row.shownAt })),
       );
       // «Будущие» counts exactly (019 LD-2): the latest events of the
       // extent's last day past its `count` wait for the next step.
@@ -1854,7 +1918,7 @@ export class EventsService {
       const beyond = await resolveEventHorizonBeyond(
         bounded.horizon,
         query.timeframe,
-        listStartsIn,
+        listShownIn,
         { count: rows.length, heldBack: requested.heldBack },
         today,
       );
@@ -2042,8 +2106,8 @@ export class EventsService {
    * 004 EARS-15 — the month-range read. Returns the thin
    * {@link MonthBroadcastEntry} projection for every publish-visible
    * (`published`/`live`/`ended`) event, plus the event cancelled from `published`
-   * (004 EARS-21), whose start instant falls in the requested
-   * МСК month, ordered nearest air date first — the month's already-past `ended`
+   * (004 EARS-21), whose shown date falls in the requested
+   * month, in the order of the shown days — the month's already-past `ended`
    * events INCLUDED by design (§3). The МСК month boundaries are the single SSOT
    * {@link mskMonthRange} half-open `[start, end)` range; the caller (controller)
    * has already validated the `YYYY-MM` shape (a malformed month is a 400 before
@@ -2085,6 +2149,7 @@ export class EventsService {
       school: e.school,
       startsAt: e.startsAt.toISOString(),
       participationFormat: e.participationFormat,
+      ...venueOf(e),
       // The repo filters to published/live/ended and the event cancelled from
       // `published` (EARS-21), so the residual is the month entry subset
       // (draft/hidden have no month projection — EARS-15).
@@ -2118,6 +2183,7 @@ export class EventsService {
       // Wave-2 gate D3 — the event's own kind and attendance mode.
       kind: { id: kind.id, slug: kind.slug, title: kind.title },
       format: e.participationFormat,
+      ...venueOf(e),
       signUpCount,
     };
   }
@@ -2163,6 +2229,7 @@ export class EventsService {
       // both storefront hosts — `seatsLeft: null` means «no seat limit», which
       // is a different answer from `0` («мест нет»).
       format: e.participationFormat,
+      ...venueOf(e),
       seatsLeft: e.seatsLeft,
       // 020 EARS-3 (#1767): a fact of the event, so one answer for a guest and
       // a signed-in reader on both hosts — the 019 card's own count, split.
@@ -2219,6 +2286,8 @@ export class EventsService {
       specialties: e.specialties,
       specialtyLinks: a.specialtyLinks,
       venue: e.venue,
+      ...venueOf(e),
+      settlement: await this.settlementOf(e),
       programPdfRef: a.programPdf?.storageKey ?? null,
       programPdfUrl: a.programPdf
         ? await this.storage.urlFor(a.programPdf.storageKey)
@@ -2246,6 +2315,47 @@ export class EventsService {
     };
   }
 
+  /**
+   * 007 EARS-26 — the city a create or an edit leaves the event with. A zone
+   * newer than the database's own zone data would fail every read that groups
+   * by the shown day, so a new one is asked of the database first.
+   */
+  private async cityOf(
+    input: CityInput,
+    format: EventParticipationFormat,
+    stored: Event | null,
+  ): Promise<StoredCity> {
+    const city = await resolveEventCity({
+      city: input,
+      format,
+      stored,
+      findSettlement: (id) => this.settlements.findForEvent(id),
+    });
+    const zone = city.venueTimeZone;
+    if (
+      zone !== null &&
+      zone !== stored?.venueTimeZone &&
+      !(await this.repo.knowsTimeZone(zone))
+    ) {
+      throw new EventClassificationError(
+        "venueTimeZone",
+        "the database does not know this zone",
+        "unknown",
+      );
+    }
+    return city;
+  }
+
+  /** 007 EARS-26 — the settlement the event was given, for the form; `null` without one. */
+  private async settlementOf(
+    e: Event,
+  ): Promise<EventAdminDetail["settlement"]> {
+    const found = e.settlementId
+      ? await this.settlements.findForEvent(e.settlementId)
+      : null;
+    return found && { id: found.id, region: found.region, zones: found.zones };
+  }
+
   private toListItem(
     e: Event,
     hasPublishedRecording: boolean,
@@ -2262,6 +2372,7 @@ export class EventsService {
       state: e.state as EventLifecycleState,
       origin: e.origin,
       validTransitions: offeredTransitions(e, hasPublishedRecording),
+      ...venueOf(e),
     };
   }
 
@@ -2278,6 +2389,11 @@ export class EventsService {
       await this.recordingsProjection.resolveRecordingProjection(e.id);
     return projection.state !== "preparing";
   }
+}
+
+/** 007 EARS-26 — the event's own city and zone, as every projection carries them. */
+function venueOf(e: Event): Pick<Event, "venueCity" | "venueTimeZone"> {
+  return { venueCity: e.venueCity, venueTimeZone: e.venueTimeZone };
 }
 
 /**

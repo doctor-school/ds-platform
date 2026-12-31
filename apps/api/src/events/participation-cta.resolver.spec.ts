@@ -89,7 +89,9 @@ describe("resolveParticipationCta (020 EARS-1)", () => {
     expect(cta.action).toBe("switch-to-online");
     expect(cta.label).toBe("Участвовать онлайн");
     expect(cta.href).toBe("/register?returnTo=%2Fwebinars%2Fkardio-2026");
-    expect(cta.reason).toBe("Очные места закончились — участвовать можно онлайн");
+    expect(cta.reason).toBe(
+      "Очные места закончились — участвовать можно онлайн",
+    );
   });
 
   it("020 EARS-1.5: a pure offline event whose seats are exhausted says so in words with no target and no waiting list", () => {
@@ -101,7 +103,9 @@ describe("resolveParticipationCta (020 EARS-1)", () => {
     expect(cta.action).toBe("sold-out");
     expect(cta.label).toBe("Мест нет");
     expect(cta.href).toBeNull();
-    expect(cta.reason).toBe("Очные места закончились, лист ожидания не ведётся");
+    expect(cta.reason).toBe(
+      "Очные места закончились, лист ожидания не ведётся",
+    );
   });
 
   it("020 EARS-1.6: a finished event offers no participation affordance at all", () => {
@@ -175,7 +179,9 @@ describe("resolveParticipationCta (020 EARS-1)", () => {
     ];
 
     const actions = cases.map(
-      (f) => ParticipationCtaSchema.parse(resolveParticipationCta(f, ACADEMY)).action,
+      (f) =>
+        ParticipationCtaSchema.parse(resolveParticipationCta(f, ACADEMY))
+          .action,
     );
 
     expect(actions).toEqual([

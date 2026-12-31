@@ -1,4 +1,10 @@
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -262,6 +268,93 @@ describe("<Combobox>", () => {
       expect(screen.getByText("Ничего не найдено")).toBeInTheDocument(),
     );
     expect(screen.getByText("Найдено 0 из 20")).toBeInTheDocument();
+    await dismiss();
+  });
+
+  it("finds an option by its search words, which it never shows", async () => {
+    render(
+      <Combobox
+        options={[
+          {
+            value: "Europe/Berlin",
+            label: "Германия, МСК−1",
+            keywords: ["Берлин", "Мюнхен"],
+          },
+          { value: "Europe/Minsk", label: "Беларусь, МСК" },
+        ]}
+        onValueChange={vi.fn()}
+        placeholder="Выберите часовой пояс"
+        searchLabel="Найти часовой пояс"
+        emptyLabel="Ничего не найдено"
+        countLabel={(shown, total) => `Найдено ${shown} из ${total}`}
+        showSearch
+      />,
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    const query = await screen.findByLabelText("Найти часовой пояс");
+    await userEvent.type(query, "мюнх");
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("option").map((option) => option.textContent),
+      ).toEqual(["Германия, МСК−1"]),
+    );
+    expect(screen.getByText("Найдено 1 из 2")).toBeInTheDocument();
+    await userEvent.clear(query);
+    await userEvent.type(query, "беларусь");
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("option").map((option) => option.textContent),
+      ).toEqual(["Беларусь, МСК"]),
+    );
+    await dismiss();
+  });
+
+  it("matches a search word from its start and puts a word typed in full first", async () => {
+    render(
+      <Combobox
+        options={[
+          { value: "msk", label: "Москва", keywords: ["Костромская область"] },
+          {
+            value: "azores",
+            label: "Азорские о-ва",
+            keywords: ["Португалия"],
+          },
+          { value: "omsk", label: "Омск", keywords: ["Омская область"] },
+          {
+            value: "lisbon",
+            label: "Португалия",
+            keywords: ["Лиссабон", "Порту"],
+          },
+          { value: "spb", label: "Европа", keywords: ["Санкт-Петербург"] },
+        ]}
+        onValueChange={vi.fn()}
+        placeholder="Выберите часовой пояс"
+        searchLabel="Найти часовой пояс"
+        emptyLabel="Ничего не найдено"
+        showSearch
+      />,
+    );
+    await userEvent.click(screen.getByRole("combobox"));
+    const query = await screen.findByLabelText("Найти часовой пояс");
+    for (const [typed, labels] of [
+      ["омск", ["Омск"]],
+      ["порту", ["Португалия", "Азорские о-ва"]],
+      ["петербург", ["Европа"]],
+      [" Омск ", ["Омск"]],
+      ["  ", ["Москва", "Азорские о-ва", "Омск", "Португалия", "Европа"]],
+    ] as const) {
+      // Replaced at once, as a paste does: no option of the last query stays.
+      fireEvent.change(query, { target: { value: typed } });
+      await waitFor(() =>
+        expect(
+          screen.getAllByRole("option").map((option) => option.textContent),
+        ).toEqual(labels),
+      );
+      expect(screen.getAllByRole("option")[0]).toHaveAttribute(
+        "data-selected",
+        "true",
+      );
+    }
     await dismiss();
   });
 

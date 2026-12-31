@@ -28,7 +28,7 @@ import { Link } from "../primitives/link";
 /** One event pill in a day cell — links to the event page (`/webinars/:slug`, EARS-8). */
 export interface MonthGridPill {
   href: string;
-  /** МСК start time, e.g. `19:00`. */
+  /** Start time with its zone, e.g. `19:00 МСК`; an in-person event's has no zone. */
   time: string;
   /** Event title. */
   title: string;
@@ -36,6 +36,8 @@ export interface MonthGridPill {
   live?: boolean;
   /** Whether the event has ended; keeps its title and link in a muted pill. */
   past?: boolean;
+  /** The event was cancelled: `title` opens with that word, so the pill shows one line more. */
+  cancelled?: boolean;
   /**
    * 019 EARS-2 (Amendment 2026-12-17) — the participation format: an outline
    * pin before the time in person, a filled pin hybrid, no icon online.
@@ -119,29 +121,21 @@ function LiveDot() {
   );
 }
 
-const NBSP = "\u00a0";
+/** An in-person pill gives the time alone; any other one adds the zone label. */
+function hasZone(time: string): boolean {
+  return time.includes(" ");
+}
 
 /**
- * The pill's visible run, `time · title`. A pin or the live dot narrows line 1
- * of the narrowest pill (the grid's `min-w`), so a plain «·» can open line 2 by
- * itself and push a long first word of the title to the clamped line 3. A
- * no-break space ties «·» to that word: the pair opens line 2 and `break-words`
- * splits it there. Where the zone can wrap too («МСК±N» beside a pin or the
- * dot, «МСК» beside both), it is tied to the title as well. The label itself
- * never breaks: neither «+» nor the minus sign U+2212 opens a line break, as a
- * hyphen would. With neither pin nor dot, or with the dot and «МСК» alone, the
- * run is plain text. Not covered: a half-hour zone («МСК+2:30») can fill line 2
- * by itself, and a wide «МСК±NN» can leave a planned online pill's plain «·»
- * alone there.
+ * The most lines the pill shows: two, one more for a zone label and one more for
+ * the word «Отменено» before the title. How much of the run a line holds differs
+ * between browsers, so the title is given a line for each part that may stand
+ * before it instead of being fitted beside them, and the run needs no ties. A
+ * shorter run takes fewer.
  */
-function pillRun({ time, title, live, format, formatLabel }: MonthGridPill) {
-  const pin = format && formatLabel && format !== "online";
-  const [, zone = ""] = time.split(" ");
-  const longZone = zone.length > "МСК".length;
-  if (!pin && !(live && longZone)) {
-    return `${time} · ${title}`;
-  }
-  return `${time}${live || longZone ? NBSP : " "}·${NBSP}${title}`;
+function pillLines({ time, cancelled }: MonthGridPill): string {
+  if (hasZone(time)) return cancelled ? "line-clamp-4" : "line-clamp-3";
+  return cancelled ? "line-clamp-3" : "line-clamp-2";
 }
 
 function LegendSwatch({ className }: { className?: string }) {
@@ -242,10 +236,10 @@ const MonthCalendarGrid = React.forwardRef<
                         )}
                       >
                         {/* Canvas `clamp2`: the pill's whole inline run clamps at
-                          two lines inside an inner span (the `<a>` keeps its
+                          two to four lines ({@link pillLines}) inside an inner span (the `<a>` keeps its
                           padding/bg); the live dot + sr-only label stay IN the
                           run so wrapped text flows around the glyph. */}
-                        <span className="line-clamp-2 break-words">
+                        <span className={cn(pillLines(pill), "break-words")}>
                           {/* The hidden words come first: the spaces that part
                             them for a screen reader then stand at the line's
                             start, where they collapse and widen no gap. */}
@@ -266,7 +260,7 @@ const MonthCalendarGrid = React.forwardRef<
                               className="mr-1"
                             />
                           ) : null}
-                          {pillRun(pill)}
+                          {`${pill.time} · ${pill.title}`}
                         </span>
                       </a>
                     ))}

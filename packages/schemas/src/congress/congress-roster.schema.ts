@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { EventVenueTimeZoneSchema } from "../events/event-venue.schema.js";
+import { EventParticipationFormatSchema } from "../events/participation.schema.js";
 import {
   CongressDayAttendanceSchema,
   CongressDaySchema,
@@ -288,6 +290,9 @@ export const CongressRosterEventSchema = z.object({
   slug: z.string(),
   title: z.string(),
   startsAt: z.iso.datetime(),
+  /** With `venueTimeZone`, the zone the start is shown in (004 EARS-12). */
+  format: EventParticipationFormatSchema,
+  venueTimeZone: EventVenueTimeZoneSchema,
 });
 export type CongressRosterEvent = z.infer<typeof CongressRosterEventSchema>;
 

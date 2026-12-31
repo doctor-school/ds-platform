@@ -154,7 +154,7 @@ export async function proveDraftProjections(world: EventAuthoringWorld) {
     .toISOString()
     .slice(0, 16);
   world.pendingMsk = controlMsk;
-  await world.page.locator("#startsAtMsk").fill(controlMsk);
+  await world.page.locator("#startsAt").fill(controlMsk);
   await world.page.getByTestId("event-audience").selectOption("doctors");
   await addEventSpecialty(world.page, specialty.name);
   const control = await world.saveNewEvent("doctor live control");
@@ -166,7 +166,7 @@ export async function proveDraftProjections(world: EventAuthoringWorld) {
   await openEventLive(world.page);
   await world.fillCreateForm("doctor draft companion");
   world.pendingMsk = msk;
-  await world.page.locator("#startsAtMsk").fill(msk);
+  await world.page.locator("#startsAt").fill(msk);
   await world.page.getByTestId("event-audience").selectOption("doctors");
   await addEventSpecialty(world.page, specialty.name);
   const doctorDraft = await world.saveNewEvent("doctor draft companion");

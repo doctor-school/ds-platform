@@ -558,7 +558,7 @@ export class EventCountWorld {
     countOperation("count editor: school");
     await this.page.locator("#school").fill("Кардиология");
     countOperation("count editor: starts-at");
-    await this.page.locator("#startsAtMsk").fill(msk);
+    await this.page.locator("#startsAt").fill(msk);
     countOperation("count editor: duration");
     await this.page.locator("#durationMin").fill("90");
     countOperation("count editor: pdf");

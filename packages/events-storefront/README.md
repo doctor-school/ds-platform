@@ -14,8 +14,8 @@ registration read the event page composes, and the completion-on-return decision
 rule that resumes a carried intent once a session exists.
 
 Since #2028 PR 2.1 (wave-2 entry gate §2.1, epic #2020) it also owns the
-storefront's pure model units and public reads: the МСК projections of the one
-event-time formatter, the month grid and its paging, the lifecycle → canvas
+storefront's pure model units and public reads: the projections of the one
+event-time formatter (the city's time in person, the viewer's zone otherwise), the month grid and its paging, the lifecycle → canvas
 status vocabulary, the recording signal / plaque / player card, the one
 past-card playability rule, the one event-count plural rule (`PluralNoun`), the
 public listing / month / event-page / participation reads, and the «Мои события»

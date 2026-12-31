@@ -77,7 +77,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     await page.locator("#title").fill(`Эфир режиссёра ${Date.now()}`);
     await page.locator("#school").fill("Кардиология");
     // Inside the air window, so the room can be opened right away.
-    await page.locator("#startsAtMsk").fill(mskInput(5 * 60 * 1000));
+    await page.locator("#startsAt").fill(mskInput(5 * 60 * 1000));
     await page.locator("#durationMin").fill("90");
     await page.locator("#venue").fill("Москва, тестовая площадка");
     await page.getByTestId("program-pdf").setInputFiles({

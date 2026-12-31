@@ -217,7 +217,7 @@ export type {
   FacetOption,
   PickedChip,
 } from "./facet-fields";
-export { Combobox } from "./combobox";
+export { Combobox, comboboxMatches } from "./combobox";
 export type { ComboboxProps, ComboboxOption } from "./combobox";
 export {
   FormSection,

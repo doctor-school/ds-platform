@@ -44,7 +44,7 @@ import {
   queueCardRequest,
   settlePendingCards,
 } from "@/lib/participant-card";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import { congressSubmissionsUrl } from "@/providers/data-provider";
 
@@ -380,7 +380,10 @@ export default function CongressSubmissionsPage() {
               registry
                 ? t("listDescription", {
                     title: registry.event.title,
-                    date: formatMskDateTime(registry.event.startsAt),
+                    date: formatAdminEventTime({
+                      ...registry.event,
+                      participationFormat: registry.event.format,
+                    }),
                   })
                 : t("loadingDescription")
             }

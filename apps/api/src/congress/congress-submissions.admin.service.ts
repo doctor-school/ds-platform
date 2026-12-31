@@ -197,6 +197,8 @@ export class CongressSubmissionsAdminService {
         slug: event.slug,
         title: event.title,
         startsAt: event.startsAt.toISOString(),
+        format: event.format,
+        venueTimeZone: event.venueTimeZone,
       },
       rows: rows.map((r, i) => ({
         id: r.id,
@@ -293,6 +295,8 @@ export class CongressSubmissionsAdminService {
         slug: event.slug,
         title: event.title,
         startsAt: event.startsAt.toISOString(),
+        format: event.format,
+        venueTimeZone: event.venueTimeZone,
       },
       kind: row.kind,
       status: row.status as Exclude<CongressSubmissionStatus, "draft">,
@@ -445,6 +449,8 @@ export class CongressSubmissionsAdminService {
         slug: events.slug,
         title: events.title,
         startsAt: events.startsAt,
+        format: events.participationFormat,
+        venueTimeZone: events.venueTimeZone,
       })
       .from(events)
       .where(

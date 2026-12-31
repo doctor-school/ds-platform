@@ -52,8 +52,9 @@ The webinar event module. It hosts two surfaces over one aggregate:
   month-range read (`GET /v1/public/events?month=YYYY-MM` →
   `MonthBroadcastEntry[]`, 004 EARS-15: every `published`/`live`/`ended` event,
   plus the event cancelled from `published` on its day (004 EARS-21),
-  whose start instant falls in the requested month — МСК month boundaries via the
-  `mskMonthRange` SSOT helper — **including the month's already-past events**),
+  whose start, as it is shown, falls in the requested month — МСК month boundaries via the
+  `mskMonthRange` SSOT helper over `event-shown-time.ts` (004 EARS-12): the calendar of the
+  city in person, МСК otherwise — **including the month's already-past events**),
   and the per-month counts for the month picker
   (`GET /v1/public/events/month-counts?year=YYYY` → `MonthlyEventCount[12]`,
   004 EARS-16: 12 rows incl. zero months, counting the month read's events —
@@ -201,7 +202,9 @@ default** so an omitted key leaves the stored value and `venue: null`
 explicitly clears it) plus an **optional** `programPdf` file (a PDF-only
 replacement carries no field edits, so an absent payload is an empty patch, not a
 400). A present `speakers` list replaces the stored ordered list wholesale; the
-МСК re-entry is re-folded into one canonical instant (`mskLocalToInstant`). A new
+re-entered start is re-folded into one canonical instant by `event-city.ts` (007 EARS-26, EARS-28):
+`startsAtLocal` by the clock of the city in person, `startsAtMsk` otherwise; another zone
+keeps the hours and moves the instant. A new
 program PDF lands under a **fresh, event-scoped key** — the replacement never
 overwrites the superseded object in place, so the aggregate simply points at the
 new key. An edit to an **`hidden`** event is refused with a **409**
@@ -284,7 +287,7 @@ letter's recipients (the active registrations, after the state write locked the
 row) and `updateStateWithAudit` returns them as `cancelledRegistrants`; after the
 commit `namedTransition` hands them with the committed row to
 `EventRegistrantNotices.cancelled`, under the EARS-20 delivery rules (title, the
-start that will not take place in МСК, the public text when given, the cancelled
+start that will not take place, in the time of the city or in МСК, the public text when given, the cancelled
 page by audience; never the category). A cancelled `draft` claims and sends
 nothing; a replayed `Idempotency-Key` replays the stored response and a second
 cancel is refused 409, so neither sends again. The admin controls (EARS-18) and
@@ -348,14 +351,15 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
 - **`EventsModule`** (`events.module.ts`) — registers the controllers +
   service + repository. Depends on the `@Global` `DatabaseModule` (`DRIZZLE_DB`)
   and `StorageModule` (`OBJECT_STORAGE`).
-- **`EventsService`** (`events.service.ts`) — `create()` (007 EARS-1: folds the
-  МСК wall-clock into one canonical instant via `mskLocalToInstant`, uploads the
+- **`EventsService`** (`events.service.ts`) — `create()` (007 EARS-1: resolves the
+  city and folds the wall clock of its zone, or of МСК, into one canonical instant — `event-city.ts` —,
+  uploads the
   program PDF to object storage, inserts the `draft` aggregate + ordered speaker
   rows; the slug is the title through the canonical `slugifyTaxonomyTitle`
   — Cyrillic transliterated — plus a random 8-hex suffix, `event-…` when the
   title has nothing sluggable, set once and never re-slugged on edit),
   `update()` (007 EARS-2: the pre-hide field edit — refuses an
-  `hidden` event with `EventNotEditableError`, folds a МСК re-entry into one
+  `hidden` event with `EventNotEditableError`, folds a re-entered start into one
   instant, replaces the ordered speaker list when present, and puts a
   replacement program PDF in the place of the event's first programme file,
   with a cleanup job for the superseded object (GC-on-supersede, #627) —
@@ -448,7 +452,8 @@ config is meaningless once the broadcast is live/ended/hidden. Reach: 007 EARS-8
 | ---------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /v1/admin/events`                        | `platform_admin`, `broadcast_director`                  | `CreateEvent` (multipart: `payload` JSON + optional `programPdf` file)                                                                                                                          |
 | `PATCH /v1/admin/events/:id`                   | `platform_admin`, `broadcast_director`                  | `UpdateEvent` (EARS-2 pre-hide edit; multipart: optional `payload` JSON + optional `programPdf`; replace supersedes ref; 409 if `hidden`)                                                       |
-| `GET /v1/admin/events?q=&page=&pageSize=`      | `platform_admin`, `broadcast_director`                  | Paged `EventAdminList`; strict query (EARS-14): `q` over title/slug/school, `sort`+`dir`, `state`, `startsFrom`/`startsTo` (МСК days); no `sort` = title ASC                                    |
+| `GET /v1/admin/events?q=&page=&pageSize=`      | `platform_admin`, `broadcast_director`                  | Paged `EventAdminList`; strict query (EARS-14): `q` over title/slug/school, `sort`+`dir`, `state`, `startsFrom`/`startsTo` (the days the list shows); no `sort` = title ASC                     |
+| `GET /v1/admin/events/time-zones`              | `platform_admin`, `broadcast_director`                  | `EventTimeZones` (007 EARS-26: the zones a typed city may take, each with the Russian name of its place)                                                                                        |
 | `GET /v1/admin/events/:id`                     | `platform_admin`, `broadcast_director`                  | `EventAdminDetail`                                                                                                                                                                              |
 | `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director`                  | `ConfigureStream` (EARS-3 `{ provider ∈ rutube\|youtube, embedRef }`; upsert; 409 past pre-air window)                                                                                          |
 | `POST /v1/admin/events/:id/publish`            | `platform_admin`, `broadcast_director`                  | `PublishEvent` (EARS-4 `draft → published`; refused ≠ `draft`; +1 audit row)                                                                                                                    |

@@ -371,7 +371,7 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     }
   });
 
-  it("019 EARS-2: where a pin or the live dot narrows line 1, the title is bonded to what opens line 2, and the other pills keep their plain text", () => {
+  it("004 EARS-24: the run is plain text, whatever stands before the time", () => {
     const pill = (
       href: string,
       time: string,
@@ -416,23 +416,16 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
         .map((node) => node.textContent)
         .join("")
         .trim();
-    // «\u00a0» is the bond.
-    expect(visibleText("/msk")).toBe(
-      "19:00 МСК ·\u00a0Нейрохирургия позвоночника",
-    );
-    // A zone that itself wraps to line 2 is bonded to the title as well.
+    expect(visibleText("/msk")).toBe("19:00 МСК · Нейрохирургия позвоночника");
     expect(visibleText("/east")).toBe(
-      "23:00 МСК+4\u00a0·\u00a0Нейрохирургия позвоночника",
+      "23:00 МСК+4 · Нейрохирургия позвоночника",
     );
-    expect(visibleText("/live")).toBe(
-      "19:00 МСК\u00a0·\u00a0Нейрохирургия позвоночника",
-    );
+    expect(visibleText("/live")).toBe("19:00 МСК · Нейрохирургия позвоночника");
     expect(visibleText("/online")).toBe(
       "23:00 МСК+4 · Нейрохирургия позвоночника",
     );
-    // The live dot alone pushes a «МСК±N» zone to line 2, but not «МСК».
     expect(visibleText("/online-live")).toBe(
-      "16:28 МСК+4\u00a0·\u00a0Нейрохирургия позвоночника",
+      "16:28 МСК+4 · Нейрохирургия позвоночника",
     );
     expect(visibleText("/online-live-msk")).toBe(
       "16:28 МСК · Нейрохирургия позвоночника",
@@ -441,7 +434,7 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     // needs no wrapper of its own; the name stays as given.
     for (const href of ["/online-live-west", "/live-west", "/west"]) {
       expect(visibleText(href)).toBe(
-        "16:28 МСК\u22128\u00a0·\u00a0Нейрохирургия позвоночника",
+        "16:28 МСК\u22128 · Нейрохирургия позвоночника",
       );
       expect(document.querySelector(`a[href="${href}"]`)).toHaveAccessibleName(
         /Формат, 16:28 МСК\u22128\s·\sНейро/,
@@ -452,6 +445,46 @@ describe("019 EARS-2 <MonthCalendarGrid> — the format of each pill", () => {
     const live = document.querySelector('a[href="/live"]')!;
     expect(live.querySelector("svg")!.nextSibling!.textContent).toMatch(/^19/);
     expect(live).toHaveAccessibleName(/^В эфире Формат, 19:00 МСК\s·/);
+  });
+
+  it("004 EARS-24: a zone label and the word «Отменено» each give the pill a line more", () => {
+    const pill = (href: string, time: string, cancelled = false) => ({
+      href,
+      time,
+      title: cancelled ? "Отменено · Шов мениска" : "Шов мениска",
+      cancelled,
+    });
+    render(
+      <MonthCalendarGrid
+        weekdays={WEEKDAYS}
+        liveLabel="В эфире"
+        legend={LEGEND}
+        weeks={[
+          week([
+            {
+              dateLabel: "8",
+              pills: [
+                pill("/city", "10:00"),
+                pill("/moscow", "19:00 МСК"),
+                pill("/kolkata", "21:30 МСК+2:30"),
+                pill("/phoenix", "09:30 МСК\u221210"),
+                pill("/cancelled", "10:00", true),
+                pill("/cancelled-east", "02:30 МСК+7", true),
+              ],
+            },
+          ]),
+        ]}
+      />,
+    );
+    const run = (href: string) =>
+      document.querySelector(`a[href="${href}"] > span`)!;
+    expect(run("/city")).toHaveTextContent("10:00 · Шов мениска");
+    expect(run("/city")).toHaveClass("line-clamp-2");
+    expect(run("/moscow")).toHaveClass("line-clamp-3");
+    expect(run("/kolkata")).toHaveClass("line-clamp-3");
+    expect(run("/phoenix")).toHaveClass("line-clamp-3");
+    expect(run("/cancelled")).toHaveClass("line-clamp-3");
+    expect(run("/cancelled-east")).toHaveClass("line-clamp-4");
   });
 
   it("019 EARS-2: the legend adds the in-person and hybrid icons after the past entry", () => {

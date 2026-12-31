@@ -1,4 +1,5 @@
 import {
+  compareEventsAsShown,
   formatEventTime,
   type MyEventItem,
   type MyEventsTab,
@@ -37,11 +38,11 @@ export interface MyEventListContext {
  * read, unit-tested independent of any browser, the same on both storefronts.
  *
  * Grouping mirrors the public listing: the **Предстоящие** tab is grouped by
- * calendar DAY (the server's nearest-first order preserved, EARS-6/EARS-11), the
- * **Записи** tab by MONTH over the newest-first history. Every instant — time,
+ * calendar DAY (nearest first, EARS-6/EARS-11), the **Записи** tab by MONTH over
+ * the newest-first history; both in the order of the time shown (004 EARS-12). Every instant — time,
  * zone label, date and group — comes from the one `formatEventTime` rule (004
- * EARS-12 as amended 2026-10-02, gate row 26): an online or hybrid row in the
- * viewer zone, an offline row in МСК.
+ * EARS-12, gate row 26): an online or hybrid row in the viewer zone, an offline
+ * row in the zone of its city.
  *
  * The room CTA of a registered live row is the `roomHref` the api resolved for
  * the calling host (gate §4.3 D8) — the projection never builds a room path. An
@@ -54,10 +55,17 @@ export function buildMyEventListItems(
   { copy, routes, viewerZone }: MyEventListContext,
 ): EventListItem[] {
   const past = tab === "recordings";
-  return events.map((event) => {
+  const direction = past ? -1 : 1;
+  const compare = compareEventsAsShown(viewerZone);
+  const factsOf = (event: MyEventItem) => ({ ...event, id: event.eventId });
+  const ordered = [...events].sort(
+    (a, b) => direction * compare(factsOf(a), factsOf(b)),
+  );
+  return ordered.map((event) => {
     const time = formatEventTime({
       startsAt: event.startsAt,
       participationFormat: event.participationFormat,
+      venueTimeZone: event.venueTimeZone,
       viewerZone,
     });
     // 020 EARS-31 — a cancelled row keeps its slot, marked, with no room or
@@ -89,6 +97,7 @@ export function buildMyEventListItems(
       // 019 EARS-2 (Amendment 2026-12-17) — the card's format mark.
       format: event.participationFormat,
       formatLabel: copy.format[event.participationFormat],
+      ...(event.venueCity === null ? {} : { city: event.venueCity }),
       live: !past && event.state === "live",
       liveLabel: copy.live,
       ...(event.recording

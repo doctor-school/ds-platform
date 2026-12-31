@@ -9,5 +9,7 @@ import { SettlementsRepository } from "./settlements.repository.js";
   imports: [ReferenceBookModule],
   controllers: [SettlementsPublicController],
   providers: [SettlementsRepository],
+  // 007 EARS-26: the event write takes the name and the zone of a settlement.
+  exports: [SettlementsRepository],
 })
 export class AddressesModule {}

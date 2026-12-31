@@ -39,6 +39,8 @@ const card = (id, startsAt, overrides = {}) => ({
   startsAt,
   endsAt: null,
   format: "online",
+  // 007 EARS-26 — the zone of the event's city; null without a city.
+  venueTimeZone: null,
   // `kind` is the event's 012 dictionary entry; its slug is the `?kind=`
   // vocabulary and its title the card's kicker (019 EARS-17).
   kind: {
@@ -307,7 +309,10 @@ const LIVE_STRIP = {
   title: "Эфир «Вопросы по PRP»",
   school: "Школа ортобиологии",
   href: `/events/${LIVE_SLUG}`,
+  startsAt: `${MONTH_TODAY}T16:00:00.000Z`,
   endsAt: `${MONTH_TODAY}T17:30:00.000Z`,
+  format: "online",
+  venueTimeZone: null,
   presenceCount: 412,
   viewerIsRegistered: false,
 };
@@ -388,6 +393,8 @@ const myEvent = (n, slug, startsAt, overrides = {}) => ({
   state: "published",
   recording: null,
   participationFormat: "online",
+  venueCity: null,
+  venueTimeZone: null,
   roomHref: null,
   ...overrides,
 });
@@ -438,6 +445,7 @@ const FEED_EVENTS = [
     title: "Встреча травматологов",
     format: "offline",
     city: "Москва",
+    venueTimeZone: "Europe/Moscow",
     seatsLeft: 12,
     nmo: true,
     signUpCount: 9,
@@ -1291,7 +1299,32 @@ function matchesFacets(item, url) {
   return true;
 }
 
+/**
+ * #2547 — the month of the pill measurement (`events-month-pills.spec.ts`):
+ * every state of a cell in every format, one event a day, under one title.
+ */
+const PILL_MONTH = "2027-03";
+const PILL_ENTRIES = ["published", "live", "ended", "cancelled"].flatMap(
+  (state, s) =>
+    ["online", "hybrid", "offline"].map((format, f) => {
+      const day = String(s * 3 + f + 1).padStart(2, "0");
+      return {
+        id: `00000000-0000-4000-8000-0000000027${day}`,
+        slug: `pill-${state}-${format}`,
+        title: "Артроскопия плечевого сустава",
+        school: "Doctor.School",
+        // 19:30 МСК, 02:30 in Владивосток: the widest digits of the longest runs.
+        startsAt: `${PILL_MONTH}-${day}T16:30:00.000Z`,
+        state,
+        participationFormat: format,
+        venueCity: format === "online" ? null : "Владивосток",
+        venueTimeZone: format === "online" ? null : "Asia/Vladivostok",
+      };
+    }),
+);
+
 function monthEntries(month, url) {
+  if (month === PILL_MONTH) return PILL_ENTRIES;
   return ALL_DAYS.filter((group) => group.day.startsWith(month))
     .flatMap((group) => group.items)
     .filter((item) => matchesFacets(item, url))
@@ -1303,6 +1336,8 @@ function monthEntries(month, url) {
       startsAt: item.startsAt,
       state: item.startsAt.startsWith("2026-09-02") ? "live" : "published",
       participationFormat: item.format,
+      venueCity: item.city ?? null,
+      venueTimeZone: item.venueTimeZone,
     }));
 }
 

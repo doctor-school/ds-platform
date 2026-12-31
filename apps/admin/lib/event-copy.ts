@@ -1,16 +1,19 @@
 import {
   type CopyEventRequest,
+  LocalStartSchema,
   MSK_LOCAL_DATETIME,
   mskLocalToInstant,
 } from "@ds/schemas";
+import { eventTimeRefusal } from "@/lib/event-time-refusal";
 import type { TaxonomyHttpError } from "@/providers/data-provider";
 
 /**
  * 007 EARS-22 (#4432) — the `CopyEvent` request the «Копировать» form sends.
  *
- * The operator enters the copy's start as a МСК date and time (the same
- * `datetime-local` wall-clock the event form takes); the route takes ONE
- * instant, so the conversion is the shared `mskLocalToInstant`. A plain copy
+ * The operator enters the copy's start as the date and time the event form takes.
+ * For an online or hybrid source that is МСК, and the route takes ONE instant, so
+ * the conversion is the shared `mskLocalToInstant`; for an in-person source it is
+ * the time of the source's city, which the server converts (007 EARS-26). A plain copy
  * creates a new event rather than changing the source, so it carries no
  * `If-Match` (`meta` is absent) — the data provider's `custom` path adds the
  * fresh `Idempotency-Key` and the CSRF proof. `null` when the start is empty
@@ -23,7 +26,7 @@ import type { TaxonomyHttpError } from "@/providers/data-provider";
  */
 export function eventCopyRequest(
   sourceId: string,
-  startsAtMsk: string,
+  start: { typed: string; inPerson: boolean },
   replacement?: { asReplacement: boolean; sourceVersion: number },
 ): {
   url: string;
@@ -31,18 +34,20 @@ export function eventCopyRequest(
   values: CopyEventRequest;
   meta?: { version: number };
 } | null {
-  if (!MSK_LOCAL_DATETIME.test(startsAtMsk)) return null;
-  const startsAt = mskLocalToInstant(startsAtMsk).toISOString();
+  if (!MSK_LOCAL_DATETIME.test(start.typed)) return null;
+  const value: CopyEventRequest = start.inPerson
+    ? { startsAtLocal: LocalStartSchema.parse(start.typed.slice(0, 16)) }
+    : { startsAt: mskLocalToInstant(start.typed).toISOString() };
   const url = `/v1/admin/events/${sourceId}/copy`;
   if (replacement?.asReplacement) {
     return {
       url,
       method: "post",
-      values: { startsAt, asReplacement: true },
+      values: { ...value, asReplacement: true },
       meta: { version: replacement.sourceVersion },
     };
   }
-  return { url, method: "post", values: { startsAt } };
+  return { url, method: "post", values: value };
 }
 
 /**
@@ -53,6 +58,9 @@ export function eventCopyRequest(
  * replacement copy only); anything else is the generic failure.
  */
 export function eventCopyErrorKey(error: unknown): string {
+  // 007 EARS-28 — the clocks of the city skip the typed time.
+  if (eventTimeRefusal(error)?.reason === "skipped")
+    return "events.copy.errors.skipped";
   const status = (error as TaxonomyHttpError | undefined)?.statusCode;
   if (status === 400) return "events.copy.errors.invalidSource";
   if (status === 404) return "events.copy.errors.notFound";

@@ -237,7 +237,7 @@ Given(
     await page.locator("#title").fill(`Событие связей ${randomUUID()}`);
     await page.locator("#school").fill("Кардиология");
     await page
-      .locator("#startsAtMsk")
+      .locator("#startsAt")
       .fill(
         new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
           .toISOString()

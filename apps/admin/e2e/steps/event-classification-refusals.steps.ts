@@ -4,6 +4,7 @@ import { appendFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { Pool } from "pg";
+import { typeEventCity } from "@ds/e2e/admin-events";
 
 import {
   Before,
@@ -103,7 +104,7 @@ async function fillBasics(page: Page, title: string): Promise<void> {
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
   await page
-    .locator("#startsAtMsk")
+    .locator("#startsAt")
     .fill(
       new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
         .toISOString()
@@ -323,6 +324,7 @@ When(
     await rejectEmptyControl(page, "event-participation-format");
     expect(await eventRows(world)).toEqual([]);
     await formats.selectOption("offline");
+    await typeEventCity(page);
     await saveAccepted(page, world);
     current.field = "participationFormat";
     await submit(page, world, "POST", payload(world));

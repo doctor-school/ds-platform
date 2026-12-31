@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EventVenueTimeZoneSchema } from "../events/event-venue.schema.js";
 import {
   EmbedRefSchema,
   EventKindRefSchema,
@@ -1017,6 +1018,8 @@ export const LearningModuleClubEventSchema = z.strictObject({
   id: z.uuid(),
   title: z.string(),
   startsAt: z.iso.datetime(),
+  format: EventParticipationFormatSchema,
+  venueTimeZone: EventVenueTimeZoneSchema,
   removed: z.boolean(),
 });
 export type LearningModuleClubEvent = z.infer<
@@ -1200,6 +1203,7 @@ export const LearningLessonEventAdminSchema = z.strictObject({
     startsAt: z.iso.datetime(),
     durationMin: z.number().int(),
     format: EventParticipationFormatSchema,
+    venueTimeZone: EventVenueTimeZoneSchema,
     kind: EventKindRefSchema,
     state: EventLifecycleStateSchema,
   }),

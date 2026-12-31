@@ -19,7 +19,7 @@ import { LearningPartnerField } from "@/components/learning-partner-field";
 import { LearningRelationPicker } from "@/components/learning-relation-picker";
 import { adminQueryClient, adminSessionQuery } from "@/lib/admin-session-cache";
 import { learningAdminTransport } from "@/lib/learning-admin-transport";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 
 /**
  * One lesson's composition (024 EARS-28, #4011): steps of the catalog's types,
@@ -73,7 +73,13 @@ export default function LearningLessonPage() {
                   optionLabel={(row) =>
                     [
                       row.title,
-                      row.startsAt && `${formatMskDateTime(row.startsAt)} МСК`,
+                      row.startsAt &&
+                        row.participationFormat &&
+                        formatAdminEventTime({
+                          startsAt: row.startsAt,
+                          participationFormat: row.participationFormat,
+                          venueTimeZone: row.venueTimeZone ?? null,
+                        }),
                       row.state && stateLabels[row.state],
                     ]
                       .filter(Boolean)

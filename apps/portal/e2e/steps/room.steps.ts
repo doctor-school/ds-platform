@@ -229,7 +229,8 @@ Then(
   async ({ page, world }) => {
     // EARS-10 as amended by #2537: the server bytes say МСК; after hydration an
     // online or hybrid event states its time in the viewer's zone (config `bdd`
-    // project, America/New_York → «МСК−7»/«МСК−8»), an offline one stays МСК. The
+    // project, America/New_York → «МСК−7»/«МСК−8»), the in-person one of
+    // this seed stores no city and stays МСК (004 EARS-12). The
     // room composition itself carries NO absolute program time in wave 1 (the
     // «О эфире» tab shows live-status copy, not a timed agenda — room-view.tsx), so
     // the label is pinned on the registered event page the room's admission passes

@@ -35,7 +35,6 @@ import {
 import {
   and,
   asc,
-  desc,
   eq,
   gte,
   inArray,
@@ -49,6 +48,7 @@ import {
 } from "drizzle-orm";
 import { DRIZZLE_DB } from "../database/database.tokens.js";
 import { LISTED_CANCELLED } from "../events/listed-cancelled.js";
+import { shownOrder } from "../events/event-shown-time.js";
 import { AIR_WINDOW_MS } from "../events/still-to-come.js";
 import { isParticipant } from "../auth/staff-role.js";
 import {
@@ -286,6 +286,8 @@ export interface EventHeader {
   title: string;
   startsAt: Date;
   durationMin: number;
+  participationFormat: EventParticipationFormat;
+  venueTimeZone: string | null;
 }
 
 /**
@@ -544,16 +546,16 @@ export class RegistrationRepository {
         startsAt: events.startsAt,
         state: events.state,
         participationFormat: events.participationFormat,
+        venueCity: events.venueCity,
+        venueTimeZone: events.venueTimeZone,
       })
       .from(registrations)
       .innerJoin(events, eq(events.id, registrations.eventId))
       .where(and(eq(registrations.userId, userId), tabMembership(tab, now)))
       // Most-relevant-first on each side: the imminent эфир leads Предстоящие
-      // (`starts_at ASC`, the shipped EARS-6 order), the most recent finished one
-      // leads Записи (`starts_at DESC`, 014 EARS-9).
-      .orderBy(
-        tab === "upcoming" ? asc(events.startsAt) : desc(events.startsAt),
-      );
+      // (the shipped EARS-6 order), the most recent finished one leads Записи
+      // (014 EARS-9); both in the order of the shown days (004 EARS-12).
+      .orderBy(...shownOrder(tab === "upcoming" ? "asc" : "desc"));
     return rows.map((r) => ({
       eventId: r.eventId,
       slug: r.slug,
@@ -563,6 +565,8 @@ export class RegistrationRepository {
       // Narrowed to the tab's membership set by the SQL state filter above.
       state: r.state as MyEventRow["state"],
       participationFormat: r.participationFormat,
+      venueCity: r.venueCity,
+      venueTimeZone: r.venueTimeZone,
     }));
   }
 
@@ -1387,6 +1391,8 @@ export class RegistrationRepository {
         title: events.title,
         startsAt: events.startsAt,
         durationMin: events.durationMin,
+        participationFormat: events.participationFormat,
+        venueTimeZone: events.venueTimeZone,
       })
       .from(events)
       .where(

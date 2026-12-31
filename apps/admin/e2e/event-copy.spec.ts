@@ -49,7 +49,7 @@ async function createEvent(page: Page, title: string): Promise<string> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAtMsk").fill(mskDay(7, "19:00"));
+  await page.locator("#startsAt").fill(mskDay(7, "19:00"));
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

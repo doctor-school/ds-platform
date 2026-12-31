@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { OffsetInstantInputSchema } from "../instant-input.js";
 
+import {
+  EVENT_CITY_INPUT_SHAPE,
+  EVENT_VENUE_SHAPE,
+  EventVenueTimeZoneSchema,
+  type EventTimeRefusal,
+  LocalStartSchema,
+} from "./event-venue.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
 // 007 — Event-admin aggregate contracts (API SSOT, ADR-0002 §3, ADR-0006 §6.2).
@@ -286,6 +293,8 @@ export const EventAdminCancellationSchema = z
         id: z.uuid(),
         title: z.string(),
         startsAt: z.iso.datetime({ offset: true }),
+        participationFormat: EventParticipationFormatSchema,
+        venueTimeZone: EventVenueTimeZoneSchema,
         state: EventLifecycleStateSchema,
       })
       .strict()
@@ -624,14 +633,18 @@ export type EventSpecialtyLink = z.infer<typeof EventSpecialtyLinkSchema>;
  * new event is always created in `draft` (the state is server-assigned, never
  * client-supplied).
  */
-export const CreateEventRequestSchema = z.object({
+export const CreateEventFieldsSchema = z.object({
   title: z.string().trim().min(1).max(300),
   /** School / series kicker. */
   school: z.string().trim().min(1).max(200),
-  /** Date + time entered as МСК wall-clock (`YYYY-MM-DDTHH:mm`); stored as one
-   * canonical instant. NO baked `message` — it would outrank a consumer's
+  /** Online and hybrid: date + time entered as МСК wall-clock (`YYYY-MM-DDTHH:mm`);
+   * stored as one canonical instant. NO baked `message` — it would outrank a consumer's
    * per-parse error map and leak English into the admin RU rendering (#200). */
-  startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME),
+  startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME).optional(),
+  /** In person: the same wall-clock value in the zone of the city (007 EARS-26). */
+  startsAtLocal: LocalStartSchema.optional(),
+  /** 007 EARS-26 — the city: required in person, optional for a hybrid event. */
+  ...EVENT_CITY_INPUT_SHAPE,
   durationMin: z.coerce
     .number()
     .int()
@@ -683,13 +696,42 @@ export const CreateEventRequestSchema = z.object({
    */
   showPresenceCount: z.boolean().default(false),
 });
+
+/**
+ * {@link CreateEventFieldsSchema} with the start in the one field of the format
+ * (007 EARS-26): `startsAtLocal` in person, `startsAtMsk` otherwise.
+ */
+export const CreateEventRequestSchema = CreateEventFieldsSchema.superRefine(
+  (event, ctx) => {
+    const inPerson = event.participationFormat === "offline";
+    const [own, foreign] = inPerson
+      ? (["startsAtLocal", "startsAtMsk"] as const)
+      : (["startsAtMsk", "startsAtLocal"] as const);
+    if (event[own] === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: [own],
+        params: { reason: "required" satisfies EventTimeRefusal },
+      });
+    }
+    if (event[foreign] !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: [foreign],
+        params: { reason: "format" satisfies EventTimeRefusal },
+      });
+    }
+  },
+);
 export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
 
 /**
  * `CopyEvent` request (007 EARS-22, `POST /v1/admin/events/:id/copy`). The only
  * input is the copy's start — required, never carried over from the source: the
- * admin form takes a МСК date and time and sends the instant. Everything else
- * comes from the source on the server. Strict: an unknown key is a 400.
+ * instant of an online or hybrid source, or the wall-clock time of the source's
+ * city in person (`startsAtLocal`), which the server converts. Exactly one of the
+ * two; the server refuses the one of the other format. Everything else comes from
+ * the source on the server. Strict: an unknown key is a 400.
  *
  * `asReplacement` (007 EARS-23, «Это замена отменённого мероприятия») marks the
  * copy as the replacement of a `cancelled` source in the same transaction; it
@@ -698,10 +740,20 @@ export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
  */
 export const CopyEventRequestSchema = z
   .object({
-    startsAt: OffsetInstantInputSchema,
+    startsAt: OffsetInstantInputSchema.optional(),
+    startsAtLocal: LocalStartSchema.optional(),
     asReplacement: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((copy, ctx) => {
+    if ((copy.startsAt === undefined) === (copy.startsAtLocal === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["startsAt"],
+        params: { reason: "required" satisfies EventTimeRefusal },
+      });
+    }
+  });
 export type CopyEventRequest = z.infer<typeof CopyEventRequestSchema>;
 
 /**
@@ -764,6 +816,13 @@ export const UpdateEventRequestSchema = z.object({
   /** Date + time re-entered as МСК wall-clock (`YYYY-MM-DDTHH:mm`); re-folded
    * into one canonical instant. NO baked `message` (see create schema note). */
   startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME).optional(),
+  /**
+   * The same in the zone of the city, for an event this edit leaves in person.
+   * With neither key a new zone keeps the stored hours (007 EARS-28).
+   */
+  startsAtLocal: LocalStartSchema.optional(),
+  /** 007 EARS-26 — the city; omitted leaves it, `null` clears it. */
+  ...EVENT_CITY_INPUT_SHAPE,
   durationMin: z.coerce
     .number()
     .int()
@@ -834,6 +893,17 @@ export const EventAdminDetailSchema = z.object({
   specialtyLinks: z.array(EventSpecialtyLinkSchema),
   /** Where the event takes place (#2517); `null` when unset. */
   venue: z.string().nullable(),
+  /**
+   * 007 EARS-26 (#2547) — the city and the zone the event stores, and the
+   * settlement of the reference book it was chosen from, if any. `zones` are
+   * the zones the settlement's region lives by now, the main one first: the
+   * form offers them when there are several, and the whole list when there are
+   * none.
+   */
+  ...EVENT_VENUE_SHAPE,
+  settlement: z
+    .object({ id: z.uuid(), region: z.string(), zones: z.array(z.string()) })
+    .nullable(),
   programPdfRef: z.string().nullable(),
   programPdfUrl: z.string().nullable(),
   /** The stream config the 006 room consumes (EARS-3); `null` until configured. */
@@ -899,6 +969,8 @@ export const EventAdminListItemSchema = EventAdminDetailSchema.pick({
   kind: true,
   participationFormat: true,
   audience: true,
+  venueCity: true,
+  venueTimeZone: true,
 });
 export type EventAdminListItem = z.infer<typeof EventAdminListItemSchema>;
 
@@ -1281,9 +1353,8 @@ export type UpcomingBroadcastSpeaker = z.infer<
  * internal column stays invisible on the card until explicitly added here.
  *
  * `startsAt` is the canonical UTC instant (ISO-8601); every surface renders it by
- * the one time-display rule, 004 EARS-12 as amended 2026-10-02 (the viewer's zone
- * with an explicit label for an online or hybrid event, МСК for an offline one);
- * until #2539–#2543 land, every surface still renders it in Europe/Moscow labelled МСК.
+ * the one time-display rule, 004 EARS-12 as amended 2026-12-29 (the viewer's zone
+ * for an online or hybrid event, the zone of its city for an in-person one).
  * Cards are returned ordered nearest air date first (`starts_at ASC`); an empty result is a valid `[]` (EARS-11).
  */
 export const UpcomingBroadcastCardSchema = z.object({
@@ -1303,6 +1374,7 @@ export const UpcomingBroadcastCardSchema = z.object({
    */
   kind: EventKindRefSchema,
   format: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
   /**
    * Wave-2 entry gate §4.2 (owner decision A2) — the colleagues' sign-up count:
    * active participant registrations, the same count the doctor card carries.
@@ -1371,10 +1443,9 @@ export type MonthBroadcastEntryState = z.infer<
  * until explicitly added here.
  *
  * `startsAt` is the canonical UTC instant (ISO-8601); every surface renders it by
- * the one time-display rule, 004 EARS-12 as amended 2026-10-02 (the viewer's zone
- * with an explicit label for an online or hybrid event, МСК for an offline one);
- * until #2539–#2543 land, every surface still renders it in Europe/Moscow labelled МСК.
- * Entries are returned ordered nearest air date first (`starts_at ASC`); an empty month is a valid `200 []`.
+ * the one time-display rule, 004 EARS-12 as amended 2026-12-29 (the viewer's zone
+ * for an online or hybrid event, the zone of its city for an in-person one).
+ * Entries are returned ordered nearest air date first by the time they show; an empty month is a valid `200 []`.
  */
 export const MonthBroadcastEntrySchema = z.object({
   id: z.uuid(),
@@ -1383,8 +1454,9 @@ export const MonthBroadcastEntrySchema = z.object({
   school: z.string(),
   startsAt: z.iso.datetime({ offset: true }),
   state: MonthBroadcastEntryStateSchema,
-  /** Picks the pill's time zone like the feed card: offline = МСК, else the viewer's (004). */
+  /** With `venueTimeZone`, picks the zone of the pill like the feed card (004 EARS-12). */
   participationFormat: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
 });
 export type MonthBroadcastEntry = z.infer<typeof MonthBroadcastEntrySchema>;
 
@@ -1397,7 +1469,7 @@ export type MonthBroadcastList = z.infer<typeof MonthBroadcastListSchema>;
  * `GET /v1/public/events/month-counts?year=YYYY` (004 design §3, EARS-16).
  * `month` is the 1-based calendar month (1..12); `count` is the number of
  * publish-visible (`published`/`live`/`ended`) events, plus the event cancelled
- * from `published` (004 EARS-21), whose start instant (МСК) falls in that
+ * from `published` (004 EARS-21), whose shown date falls in that
  * month. Months with no events carry `count: 0` — the response is
  * always exactly 12 rows ({@link MonthlyEventCountsSchema}), so the picker never
  * has to fill gaps.

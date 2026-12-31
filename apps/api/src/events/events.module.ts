@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { TaxonomyModule } from "../taxonomy/taxonomy.module.js";
 import { RecordingsModule } from "../recordings/recordings.module.js";
+import { AddressesModule } from "../addresses/addresses.module.js";
 import { EventsAdminController } from "./events.admin.controller.js";
 import { EventsPartnersController } from "./events.partners.controller.js";
 import { EventsPublicController } from "./events.public.controller.js";
@@ -63,6 +64,8 @@ import { MailerModule } from "../mailer/mailer.module.js";
     MailerModule,
     EventPollsModule,
     FilesModule,
+    // 007 EARS-26 (#2547): the settlement an event is held in.
+    AddressesModule,
   ],
   // 014 EARS-24 (#1741): the «Архивный эфир» creation entry is its own
   // controller because it is the entry to the LEGACY machine, not a variant of

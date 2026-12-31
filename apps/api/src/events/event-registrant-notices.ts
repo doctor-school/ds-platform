@@ -20,7 +20,16 @@ import type {
 /** 007 EARS-20 — what one committed reschedule's letters are sent from. */
 export interface EventRescheduledNotice {
   event: Pick<Event, "slug" | "title" | "audience">;
-  change: Pick<EventStartChange, "from" | "to" | "registrants">;
+  change: Pick<
+    EventStartChange,
+    | "from"
+    | "to"
+    | "fromZone"
+    | "toZone"
+    | "fromCity"
+    | "toCity"
+    | "registrants"
+  >;
 }
 
 /**
@@ -31,7 +40,13 @@ export interface EventRescheduledNotice {
 export interface EventCancelledNotice {
   event: Pick<
     Event,
-    "slug" | "title" | "audience" | "startsAt" | "cancellationPublicText"
+    | "slug"
+    | "title"
+    | "audience"
+    | "startsAt"
+    | "participationFormat"
+    | "venueTimeZone"
+    | "cancellationPublicText"
   >;
   registrants: CancelledRegistrants;
 }
@@ -67,8 +82,16 @@ export class EventRegistrantNotices {
       this.mailer.sendEventRescheduledNotice({
         ...to,
         eventTitle: event.title,
-        previousStartsAt: change.from,
-        startsAt: change.to,
+        previousStart: {
+          startsAt: change.from,
+          ...change.fromZone,
+          venueCity: change.fromCity,
+        },
+        start: {
+          startsAt: change.to,
+          ...change.toZone,
+          venueCity: change.toCity,
+        },
       }),
     );
   }
@@ -86,7 +109,11 @@ export class EventRegistrantNotices {
       this.mailer.sendEventCancelledNotice({
         ...to,
         eventTitle: event.title,
-        startsAt: event.startsAt,
+        start: {
+          startsAt: event.startsAt,
+          participationFormat: event.participationFormat,
+          venueTimeZone: event.venueTimeZone,
+        },
         publicText: event.cancellationPublicText,
       }),
     );

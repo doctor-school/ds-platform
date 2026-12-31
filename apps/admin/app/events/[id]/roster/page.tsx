@@ -60,7 +60,7 @@ import {
   ADMIN_SESSION_QUERY_KEY,
   adminQueryClient,
 } from "@/lib/admin-session-cache";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 import { useAdminAccess } from "@/lib/use-admin-access";
 import { congressRosterUrl } from "@/providers/data-provider";
 
@@ -537,7 +537,10 @@ export default function CongressRosterPage() {
               roster
                 ? t("congressRoster.listDescription", {
                     title: roster.event.title,
-                    date: formatMskDateTime(roster.event.startsAt),
+                    date: formatAdminEventTime({
+                      ...roster.event,
+                      participationFormat: roster.event.format,
+                    }),
                   })
                 : t("congressRoster.loadingDescription")
             }

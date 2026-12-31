@@ -2,7 +2,6 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   and,
   asc,
-  desc,
   eq,
   ilike,
   inArray,
@@ -44,6 +43,7 @@ import {
 import { listedStateWhere } from "../events/listed-cancelled.js";
 import { countEventSignUps } from "../events/event-sign-ups.js";
 import type { EventHorizonReach } from "../events/event-horizon.js";
+import { shownOrder, shownStartsAt } from "../events/event-shown-time.js";
 import { eventStartsInRange } from "../events/event-horizon-where.js";
 
 type Db = DrizzleHandle["db"];
@@ -73,6 +73,11 @@ export interface DoctorFeedRow {
   state: MonthBroadcastEntryState;
   /** 019 amendment — the event's own attendance mode (`online|offline|hybrid`). */
   participationFormat: EventParticipationFormat;
+  /** 007 EARS-26 — the event's own city and zone. */
+  venueCity: string | null;
+  venueTimeZone: string | null;
+  /** What places the event on a day of the feed and the month ({@link shownStartsAt}). */
+  shownAt: Date;
   /** 012 EARS-28 — the event's kind, read from the dictionary. */
   kind: EventKindRef;
   /** 007 EARS-12 / 019 EARS-19 (#2913) — the card serves no registrant count. */
@@ -93,6 +98,9 @@ const FEED_ROW_COLUMNS = {
   durationMin: events.durationMin,
   state: events.state,
   participationFormat: events.participationFormat,
+  venueCity: events.venueCity,
+  venueTimeZone: events.venueTimeZone,
+  shownAt: shownStartsAt,
   kind: { id: eventKinds.id, slug: eventKinds.slug, title: eventKinds.title },
   hideSignUpCount: events.hideSignUpCount,
 };
@@ -314,11 +322,7 @@ export class DoctorEventsRepository {
       .from(events)
       .innerJoin(eventKinds, eq(eventKinds.id, events.kindId))
       .where(and(...where))
-      .orderBy(
-        ...(filters.order === "desc"
-          ? [desc(events.startsAt), desc(events.id)]
-          : [asc(events.startsAt), asc(events.id)]),
-      );
+      .orderBy(...shownOrder(filters.order));
     const rows =
       filters.limit === undefined
         ? await query

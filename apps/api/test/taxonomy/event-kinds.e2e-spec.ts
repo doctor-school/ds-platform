@@ -208,6 +208,15 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           : { specialties: ["Подкастеры"] }),
         kindId: TEST_EVENT_KIND_ID,
         audience: "experts",
+        // 007 EARS-26 — an in-person event has a city and a start in its time.
+        ...(overrides.participationFormat === "offline"
+          ? {
+              startsAtMsk: undefined,
+              startsAtLocal: "2031-03-17T19:00",
+              venueCity: "Москва",
+              venueTimeZone: "Europe/Moscow",
+            }
+          : {}),
         ...overrides,
       };
     }

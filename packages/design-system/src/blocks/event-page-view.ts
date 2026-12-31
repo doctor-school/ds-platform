@@ -38,15 +38,6 @@ import type { EventSpeakerCardProps } from "./event-speaker-card";
  */
 
 /**
- * The event page's date/time parts and its calendar-day countdown are
- * projections of the one event-time formatter (`formatEventTime`,
- * `@ds/schemas`, 004 EARS-12) pinned to `Europe/Moscow`.
- */
-function inMoscow(instant: string | Date) {
-  return formatEventTime({ startsAt: instant, viewerZone: MOSCOW_TIME_ZONE });
-}
-
-/**
  * The RU copy DEFAULTS of the shared event page. A host may hand its own object
  * (the envelope EARS-18 allows); it may never hand its own MAPPING — every
  * function below takes the copy as data and keeps one shape.
@@ -210,10 +201,14 @@ function plural(
 }
 
 /**
- * The facts of an event the page's times are formatted from — the instant and
- * the participation format, which decides whether the viewer's zone applies.
+ * The facts of an event the page's times are formatted from — the instant, the
+ * participation format, which decides whether the viewer's zone applies, and the
+ * zone of the event's city.
  */
-export type EventPageMoment = Pick<EventPageView, "startsAt" | "format">;
+export type EventPageMoment = Pick<
+  EventPageView,
+  "startsAt" | "format" | "venueTimeZone"
+>;
 
 /** The parts every surface of the page renders from the one UTC instant. */
 export interface EventPageTimeParts {
@@ -230,9 +225,9 @@ export interface EventPageTimeParts {
 }
 
 /**
- * 020 «Amendment — 2026-10-02» (004 EARS-12 as amended, gate D9): an online or
- * hybrid event's time reads in the viewer's zone with its explicit label; an
- * offline event stays pinned to Moscow (`formatEventTime` owns that rule). The
+ * 004 EARS-12 (gate D9): an online or hybrid event's time reads in the viewer's
+ * zone with its explicit label; an in-person event's in the zone of its city, the
+ * same for every viewer (`formatEventTime` owns that rule). The
  * server never knows the viewer's zone, so it calls this with the default
  * `Europe/Moscow` and the client island re-formats after mount
  * (`useViewerZone`).
@@ -244,6 +239,7 @@ export function eventPageTimeParts(
   const { time, date, dateWithYear, weekday, zoneLabel } = formatEventTime({
     startsAt: view.startsAt,
     participationFormat: view.format,
+    venueTimeZone: view.venueTimeZone,
     viewerZone,
   });
   return {
@@ -295,7 +291,12 @@ export function eventPageKickerParts(
   return {
     school: label,
     ...(view.links.school ? { schoolHref: view.links.school.href } : {}),
-    formatLabel: copy.format[view.format],
+    // 020 «Amendment — 2026-12-29» — the city follows the format word of an
+    // in-person or a hybrid event.
+    formatLabel:
+      view.format !== "online" && view.venueCity
+        ? `${copy.format[view.format]} · ${view.venueCity}`
+        : copy.format[view.format],
   };
 }
 
@@ -395,7 +396,8 @@ const RU_PLURAL = new Intl.PluralRules("ru-RU");
  * It answers only for a `published` event: «В эфире», «Эфир завершён» and
  * «Скрыто» are terminal or present-tense words that a countdown would
  * contradict, and an event whose start is already past has no days left to
- * name. The count is CALENDAR days in Moscow, not a 24-hour division of the
+ * name. The count is CALENDAR days of the time the server shows — the city's for an
+ * in-person event, Moscow's otherwise —, not a 24-hour division of the
  * remaining milliseconds — «через 1 день» must mean «завтра» to a reader, and
  * an event 20 hours away tomorrow morning would otherwise round to «через 0».
  *
@@ -409,7 +411,7 @@ export function eventLifecycleCountdown(
   now: Date = new Date(),
 ): string | null {
   if (view.state !== "published") return null;
-  const days = mskCalendarDaysBetween(now, new Date(view.startsAt));
+  const days = shownCalendarDaysUntil(view, now);
   if (days <= 0) return null;
   const form = RU_PLURAL.select(days);
   const word =
@@ -421,11 +423,22 @@ export function eventLifecycleCountdown(
   return `${copy.inPrefix} ${days} ${word}`;
 }
 
-/** Whole Moscow calendar days from `from` to `to` (negative when `to` is past). */
-function mskCalendarDaysBetween(from: Date, to: Date): number {
-  const utcMidnight = (d: Date) =>
-    Date.parse(`${inMoscow(d).groupDay}T00:00:00Z`);
-  return Math.round((utcMidnight(to) - utcMidnight(from)) / 86_400_000);
+/** Whole calendar days from `now` to the start, both in the zone the start is shown in (negative when it is past). */
+function shownCalendarDaysUntil(view: EventPageMoment, now: Date): number {
+  const utcMidnight = (instant: string | Date) =>
+    Date.parse(
+      `${
+        formatEventTime({
+          startsAt: instant,
+          participationFormat: view.format,
+          venueTimeZone: view.venueTimeZone,
+          viewerZone: MOSCOW_TIME_ZONE,
+        }).groupDay
+      }T00:00:00Z`,
+    );
+  return Math.round(
+    (utcMidnight(view.startsAt) - utcMidnight(now)) / 86_400_000,
+  );
 }
 
 /**

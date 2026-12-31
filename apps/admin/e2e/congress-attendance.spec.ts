@@ -465,7 +465,7 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInAsAdmin(page);
     await page.goto(`/events/${eventId}`);
-    await page.locator("#startsAtMsk").fill(`${DAY_2}T12:00`);
+    await page.locator("#startsAt").fill(`${DAY_2}T12:00`);
     await page.getByTestId("submit-event").click();
     await expect(page.getByTestId("edit-ok")).toBeVisible({ timeout: 20_000 });
 

@@ -4,6 +4,7 @@ import {
   type MyEventItem,
   type RawQueryRecord,
   type RecordingProjection,
+  compareEventsAsShown,
   doctorEventsFeedDayOf,
   formatEventTime,
   rawQueryBoolean,
@@ -36,6 +37,8 @@ export interface EventsFeedCard {
   readonly slug: string;
   readonly startsAt: string;
   readonly format: EventParticipationFormat;
+  /** The zone the event stores with its city; an in-person card states its time in it (004 EARS-12). */
+  readonly venueTimeZone: string | null;
   /** The 012 dictionary kind's title (019 «Amendment — 2026-10-01»). */
   readonly kindTitle: string;
   readonly title: string;
@@ -59,7 +62,7 @@ export interface EventsFeedCard {
   readonly seatsLeft?: number;
   /** The recording projection of a past event; `null` when the read carries none. */
   readonly recording: RecordingProjection | null;
-  /** The venue's IANA zone of a hybrid event (#2547); absent ⇒ no venue line. */
+  /** The zone of the venue line of a hybrid card; no read fills it until #2544. */
   readonly venueZone?: string;
 }
 
@@ -183,8 +186,10 @@ export interface FeedItemsContext<Card extends EventsFeedCard> {
 /**
  * The cards → `EventList` items, per the canvas card mapping
  * (`design-source/events-feed-kit.js` `card()`). Times follow the viewer zone
- * for online and hybrid events and МСК for offline ones (004 «Amendment —
- * 2026-10-02»), and so does the day a card groups under.
+ * for online and hybrid events and the city for in-person ones (004 EARS-12),
+ * and so does the day a card groups under. The read orders the cards by the time
+ * the server shows; after hydration an online time changes, so the cards are
+ * ordered again by what they then show — newest first on «Прошедшие».
  */
 export function buildFeedItems<Card extends EventsFeedCard>(
   cards: readonly Card[],
@@ -200,10 +205,20 @@ export function buildFeedItems<Card extends EventsFeedCard>(
   }: FeedItemsContext<Card>,
 ): EventListItem[] {
   const past = tense === "past";
-  return cards.map((card) => {
+  const direction = past ? -1 : 1;
+  const compare = compareEventsAsShown(viewerZone);
+  const factsOf = (card: Card) => ({
+    ...card,
+    participationFormat: card.format,
+  });
+  const ordered = [...cards].sort(
+    (a, b) => direction * compare(factsOf(a), factsOf(b)),
+  );
+  return ordered.map((card) => {
     const time = formatEventTime({
       startsAt: card.startsAt,
       participationFormat: card.format,
+      venueTimeZone: card.venueTimeZone,
       viewerZone,
     });
     const href = eventPageHref(
@@ -330,7 +345,17 @@ export function liveStripView(
   }: { viewerZone: string; routes: Routes; copy: FeedCopy },
 ): { strips: LiveStripProps[]; moreLabel: string | null } {
   const shown = strips.slice(0, LIVE_STRIP_CAP).map((strip) => {
-    const end = formatEventTime({ startsAt: strip.endsAt, viewerZone });
+    const facts = {
+      participationFormat: strip.format,
+      venueTimeZone: strip.venueTimeZone,
+      viewerZone,
+    };
+    const end = formatEventTime({ ...facts, startsAt: strip.endsAt });
+    // The one label of an event is the label of its start (004 EARS-12).
+    const { zoneLabel } = formatEventTime({
+      ...facts,
+      startsAt: strip.startsAt,
+    });
     return {
       key: strip.eventId,
       liveLabel: copy.live.heading,
@@ -344,7 +369,7 @@ export function liveStripView(
           ? ""
           : `${strip.presenceCount} ${copy.live.inRoom}`,
         strip.school,
-        `${copy.live.until} ${end.time} ${end.zoneLabel}`,
+        `${copy.live.until} ${end.time} ${zoneLabel}`,
       ]
         .filter((segment) => segment.length > 0)
         .join(" · "),
@@ -378,12 +403,14 @@ export function myEventsCut(
 ): DayAgendaRow[] {
   return [...events]
     .filter((event) => event.state !== "live" && event.state !== "cancelled")
-    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+    .map((event) => ({ ...event, id: event.eventId }))
+    .sort(compareEventsAsShown(viewerZone))
     .slice(0, MY_EVENTS_CUT)
     .map((event) => {
       const time = formatEventTime({
         startsAt: event.startsAt,
         participationFormat: event.participationFormat,
+        venueTimeZone: event.venueTimeZone,
         viewerZone,
       });
       return {
@@ -391,10 +418,11 @@ export function myEventsCut(
         time: `${time.time} ${time.zoneLabel}`,
         school: `${time.date}, ${time.weekdayShort} · ${event.school}`,
         title: event.title,
-        // 019 EARS-2 — the row's format mark (the read carries no city).
+        // 019 EARS-2 — the row's format mark, the city inside it.
         formatMark: {
           format: event.participationFormat,
           label: copy.card.format[event.participationFormat],
+          city: event.venueCity,
         },
         liveLabel: copy.card.live,
       };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVENT_VENUE_SHAPE } from "./event-venue.schema.js";
 import { RecordingProjectionSchema } from "../recordings/recordings.schema.js";
 import {
   PublicEventPageSpeakerSchema,
@@ -21,8 +22,10 @@ export const PublicEventCancellationSchema = z
         slug: z.string(),
         title: z.string(),
         startsAt: z.iso.datetime({ offset: true }),
-        // The page states the start by 004 EARS-12, which depends on the format.
+        // The page states the start by 004 EARS-12: the replacement's own
+        // format and the zone of its own city.
         format: EventParticipationFormatSchema,
+        venueTimeZone: EVENT_VENUE_SHAPE.venueTimeZone,
       })
       .strict()
       .nullable(),
@@ -202,6 +205,7 @@ export const EventPageViewBaseSchema = z.object({
    * exists would be the untracked seam F-22 forbids.
    */
   format: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
   /**
    * 020 LD-5 (#1764) — the remaining offline seats, or `null` when there are no
    * seats to run out of (an `online` event, or an offline/hybrid event whose

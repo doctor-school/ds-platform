@@ -12,7 +12,8 @@
 # room-provider-journey.feature and room-heartbeat-journey.feature). The whole run rides a deliberately non-Moscow
 # browser timezone (playwright.config `bdd` project, America/New_York) + ru-RU
 # locale, so the event page's label proves the #2537 rule (EARS-10 as amended):
-# an online or hybrid event reads in the viewer's zone, an offline one in МСК.
+# an online or hybrid event reads in the viewer's zone, an in-person one in the time
+# of its city, or in МСК when it stores none.
 #
 # Self-provisioning: there is NO seeded roster — every scenario builds its roster
 # LIVE, minting its doctor through the REAL 003 register→verify(Mailpit-OTP)→

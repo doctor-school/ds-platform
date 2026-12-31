@@ -69,7 +69,7 @@ Feature: Minimal event admin — one operator creates, streams, runs, and hides 
     Given a platform_admin operator in the admin app
     When the operator submits the create-event form with no fields filled
     Then the form shows the RU validation error "Обязательное поле."
-    And the form shows the RU validation error "Укажите дату и время (МСК)."
+    And the form shows the RU validation error "Укажите дату и время."
     And the operator stays on the create-event screen
     When the operator enters "0" as the duration
     Then the form shows the RU validation error "Длительность — целое число минут, не меньше 1."

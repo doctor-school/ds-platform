@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCustomMutation } from "@refinedev/core";
 import { useTranslations } from "next-intl";
 import { Alert, Button, Checkbox, Input, Label } from "@ds/design-system";
-import type { EventAdminDetail, EventLifecycleState } from "@ds/schemas";
+import type { EventAdminDetail } from "@ds/schemas";
 import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
 
 /**
@@ -15,7 +15,8 @@ import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
  * It sits in the page header, OUTSIDE the lifecycle bar: copying moves no
  * state of this event, so it is not a transition and must not read as one. The
  * button opens an inline form with the one required input — the copy's date and
- * time in МСК (the start is never carried over). On success the operator lands
+ * time, in МСК or, for an in-person source, by the clock of its city (007
+ * EARS-26); the start is never carried over. On success the operator lands
  * on the new draft's page; a refusal keeps the form open with its reason.
  *
  * 007 EARS-23 (#4433) — on a `cancelled` source (and only there) the form also
@@ -24,20 +25,23 @@ import { eventCopyErrorKey, eventCopyRequest } from "@/lib/event-copy";
  */
 export function EventCopyAction({
   sourceId,
-  sourceState,
-  sourceVersion,
+  source,
 }: {
   sourceId: string;
-  sourceState: EventLifecycleState;
-  sourceVersion: number;
+  source: Pick<
+    EventAdminDetail,
+    "state" | "version" | "participationFormat" | "venueCity"
+  >;
 }) {
   const t = useTranslations();
   const router = useRouter();
   const { mutate, mutation } = useCustomMutation<EventAdminDetail>();
   const [open, setOpen] = useState(false);
-  const [startsAtMsk, setStartsAtMsk] = useState("");
+  const [startsAt, setStartsAt] = useState("");
   const [asReplacement, setAsReplacement] = useState(false);
-  const replaceable = sourceState === "cancelled";
+  const replaceable = source.state === "cancelled";
+  const inPerson = source.participationFormat === "offline";
+  const city = inPerson ? source.venueCity : null;
   const [error, setError] = useState<string | null>(null);
   const pending = mutation.isPending;
 
@@ -61,10 +65,14 @@ export function EventCopyAction({
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (pending) return;
-    const request = eventCopyRequest(sourceId, startsAtMsk, {
-      asReplacement: replaceable && asReplacement,
-      sourceVersion,
-    });
+    const request = eventCopyRequest(
+      sourceId,
+      { typed: startsAt, inPerson },
+      {
+        asReplacement: replaceable && asReplacement,
+        sourceVersion: source.version,
+      },
+    );
     if (!request) {
       setError(t("events.copy.errors.required"));
       return;
@@ -89,15 +97,17 @@ export function EventCopyAction({
         </Alert>
       ) : null}
       <div className="flex flex-col gap-2">
-        <Label htmlFor="eventCopyStartsAtMsk">
-          {t("events.copy.startsAtMsk")}
+        <Label htmlFor="eventCopyStartsAt">
+          {city
+            ? t("events.copy.startsAtLocal", { city })
+            : t("events.copy.startsAtMsk")}
         </Label>
         <Input
-          id="eventCopyStartsAtMsk"
+          id="eventCopyStartsAt"
           type="datetime-local"
           required
-          value={startsAtMsk}
-          onChange={(e) => setStartsAtMsk(e.target.value)}
+          value={startsAt}
+          onChange={(e) => setStartsAt(e.target.value)}
           data-testid="event-copy-starts-at"
         />
         <p className="text-sm text-muted-foreground">{t("events.copy.hint")}</p>

@@ -84,7 +84,7 @@ async function seedEventIfListEmpty(page: Page): Promise<void> {
   await page.goto("/events/create");
   await page.locator("#title").fill("Ведение пациентов с ХСН: разбор случаев");
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAtMsk").fill("2026-09-17T19:00");
+  await page.locator("#startsAt").fill("2026-09-17T19:00");
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",
@@ -118,7 +118,8 @@ async function rowOverhang(page: Page): Promise<number> {
     // `md` (`data-clickable`); a title outside one is no card at all.
     titles.map((title) => {
       const card = title.closest('[data-clickable="true"]');
-      if (!card) throw new Error(`no record card around «${title.textContent}»`);
+      if (!card)
+        throw new Error(`no record card around «${title.textContent}»`);
       return card.getBoundingClientRect().right;
     }),
   );

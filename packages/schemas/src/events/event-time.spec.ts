@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MOSCOW_TIME_ZONE, formatEventTime } from "./event-time.js";
+import {
+  compareEventsAsShown,
+  MOSCOW_TIME_ZONE,
+  formatEventTime,
+} from "./event-time.js";
 
 /**
  * 004 EARS-12 as amended 2026-12-29 — the one event-time formatter. Every
@@ -17,6 +21,7 @@ describe("formatEventTime (004 EARS-12)", () => {
     const shown = formatEventTime({
       startsAt: EVENING,
       participationFormat: "online",
+      venueTimeZone: null,
       viewerZone: MOSCOW_TIME_ZONE,
     });
     expect(shown).toMatchObject({
@@ -32,6 +37,7 @@ describe("formatEventTime (004 EARS-12)", () => {
     const shown = formatEventTime({
       startsAt: EVENING,
       participationFormat: "online",
+      venueTimeZone: null,
       viewerZone: "Asia/Yekaterinburg",
     });
     expect(shown).toMatchObject({ time: "21:00", zoneLabel: "МСК+2" });
@@ -41,6 +47,7 @@ describe("formatEventTime (004 EARS-12)", () => {
     const shown = formatEventTime({
       startsAt: EVENING,
       participationFormat: "hybrid",
+      venueTimeZone: null,
       viewerZone: "Asia/Kolkata",
     });
     expect(shown).toMatchObject({ time: "21:30", zoneLabel: "МСК+2:30" });
@@ -54,11 +61,12 @@ describe("formatEventTime (004 EARS-12)", () => {
     "America/New_York",
     "UTC",
   ])(
-    "004 EARS-12: an offline event reads «МСК» for a viewer in %s",
+    "004 EARS-12: an offline event without a city reads «МСК» for a viewer in %s",
     (viewerZone) => {
       const shown = formatEventTime({
         startsAt: EVENING,
         participationFormat: "offline",
+        venueTimeZone: null,
         viewerZone,
       });
       expect(shown).toMatchObject({
@@ -74,11 +82,13 @@ describe("formatEventTime (004 EARS-12)", () => {
     const moscow = formatEventTime({
       startsAt: ONE_AM_MSK,
       participationFormat: "online",
+      venueTimeZone: null,
       viewerZone: MOSCOW_TIME_ZONE,
     });
     const london = formatEventTime({
       startsAt: ONE_AM_MSK,
       participationFormat: "online",
+      venueTimeZone: null,
       viewerZone: "Europe/London",
     });
     expect(moscow.groupDay).toBe("2026-07-17");
@@ -135,5 +145,130 @@ describe("formatEventTime (004 EARS-12)", () => {
       monthLabel: "Июль 2026",
       zoneLabel: "МСК",
     });
+  });
+});
+
+describe("the time of the city of an in-person event (004 EARS-12, #2547)", () => {
+  // 10:00 on 23 April 2027 in Владивосток.
+  const VLADIVOSTOK_TEN = "2027-04-23T00:00:00.000Z";
+
+  it.each([
+    "Europe/Moscow",
+    "Asia/Vladivostok",
+    "America/New_York",
+    "Pacific/Kiritimati",
+  ])(
+    "004 EARS-12: an in-person event in Владивосток reads 10:00 МСК+7 for a viewer in %s",
+    (viewerZone) => {
+      expect(
+        formatEventTime({
+          startsAt: VLADIVOSTOK_TEN,
+          participationFormat: "offline",
+          venueTimeZone: "Asia/Vladivostok",
+          viewerZone,
+        }),
+      ).toMatchObject({
+        date: "23 апреля",
+        time: "10:00",
+        zoneLabel: "МСК+7",
+        groupDay: "2027-04-23",
+        groupMonth: "2027-04",
+      });
+    },
+  );
+
+  it("004 EARS-12: the day and the month are those of the city, not of Moscow", () => {
+    // 08:00 on 1 May in Петропавловск-Камчатский, 23:00 on 30 April in Moscow.
+    expect(
+      formatEventTime({
+        startsAt: "2027-04-30T20:00:00.000Z",
+        participationFormat: "offline",
+        venueTimeZone: "Asia/Kamchatka",
+        viewerZone: MOSCOW_TIME_ZONE,
+      }),
+    ).toMatchObject({
+      time: "08:00",
+      groupDay: "2027-05-01",
+      groupMonth: "2027-05",
+    });
+  });
+
+  it.each([
+    ["Europe/Moscow", "2027-01-15T09:00:00Z", "МСК"],
+    ["Asia/Vladivostok", "2027-01-15T09:00:00Z", "МСК+7"],
+    ["Europe/Kaliningrad", "2027-01-15T09:00:00Z", "МСК−1"],
+    ["Asia/Kolkata", "2027-01-15T09:00:00Z", "МСК+2:30"],
+    ["Europe/Berlin", "2027-01-15T09:00:00Z", "МСК−2"],
+    ["Europe/Berlin", "2027-07-15T09:00:00Z", "МСК−1"],
+  ])(
+    "004 EARS-12: a city in %s at %s is labelled %s",
+    (venueTimeZone, startsAt, zoneLabel) => {
+      expect(
+        formatEventTime({
+          startsAt,
+          participationFormat: "offline",
+          venueTimeZone,
+          viewerZone: "Asia/Tokyo",
+        }).zoneLabel,
+      ).toBe(zoneLabel);
+    },
+  );
+
+  it.each(["online", "hybrid"] as const)(
+    "004 EARS-12: the city of a %s event does not change the viewer's time",
+    (participationFormat) => {
+      expect(
+        formatEventTime({
+          startsAt: VLADIVOSTOK_TEN,
+          participationFormat,
+          venueTimeZone: "Asia/Vladivostok",
+          viewerZone: MOSCOW_TIME_ZONE,
+        }),
+      ).toMatchObject({ time: "03:00", zoneLabel: "МСК" });
+    },
+  );
+});
+
+describe("compareEventsAsShown (004 EARS-12 «Order inside a day»)", () => {
+  const event = (
+    id: string,
+    startsAt: string,
+    venueTimeZone: string | null,
+    state = "published",
+  ) => ({
+    id,
+    startsAt,
+    state,
+    venueTimeZone,
+    participationFormat: "offline" as const,
+  });
+
+  it("004 EARS-12: live first, then by the time shown and not by the instant; days in calendar order", () => {
+    // 24 April: 12:30 in Новосибирск is an earlier instant than 10:00 in Moscow.
+    const novosibirsk = event(
+      "nsk",
+      "2027-04-24T05:30:00Z",
+      "Asia/Novosibirsk",
+    );
+    const moscow = event("msk", "2027-04-24T07:00:00Z", "Europe/Moscow");
+    const live = event("live", "2027-04-24T15:00:00Z", null, "live");
+    // 1:00 on 25 April in Владивосток — still 24 April in Moscow.
+    const nextDay = event("vvo", "2027-04-24T15:00:00Z", "Asia/Vladivostok");
+    expect(
+      [nextDay, novosibirsk, moscow, live]
+        .sort(compareEventsAsShown(MOSCOW_TIME_ZONE))
+        .map((item) => item.id),
+    ).toEqual(["live", "msk", "nsk", "vvo"]);
+  });
+
+  it("004 EARS-12: equal shown times go by the instant, then by the id", () => {
+    const later = event("a", "2027-04-24T07:00:00Z", "Europe/Moscow");
+    const earlier = event("z", "2027-04-24T00:00:00Z", "Asia/Vladivostok");
+    const twin = event("b", "2027-04-24T07:00:00Z", "Europe/Moscow");
+    expect(
+      [twin, later, earlier]
+        .sort(compareEventsAsShown(MOSCOW_TIME_ZONE))
+        .map((item) => item.id),
+    ).toEqual(["z", "a", "b"]);
   });
 });

@@ -5,10 +5,14 @@ import {
   noPastYetReason,
   overflowDayFeeds,
   pillClassOf,
+  shownDayOf,
 } from "./month-pills.js";
 
 /** An entry at a МСК wall-clock time (`YYYY-MM-DDTHH:MM`). */
 const at = (msk: string, state: string, slug = `${state}-${msk}`) => ({
+  id: slug,
+  participationFormat: "online",
+  venueTimeZone: null,
   slug,
   state,
   startsAt: new Date(`${msk}:00+03:00`).toISOString(),
@@ -151,5 +155,21 @@ describe("#4630 the overflow day's entries in the «Будущие» and «Пр�
     const feeds = overflowDayFeeds(today, "2026-12-09", "2026-12-10", now);
     expect(feeds.upcoming).toEqual([]);
     expect(slugs(feeds.past)).toEqual(["e1", "l1", "p1"]);
+  });
+});
+
+describe("#2547 the day an entry stands on (004 EARS-12)", () => {
+  // 08:00 on 1 December in Петропавловск-Камчатский.
+  const entry = {
+    ...at("2026-11-30T23:00", "published"),
+    participationFormat: "offline",
+    venueTimeZone: "Asia/Kamchatka",
+  };
+  it("in person: the date of the city; without a city and in every other format: Moscow's", () => {
+    expect(shownDayOf(entry)).toBe("2026-12-01");
+    expect(shownDayOf({ ...entry, venueTimeZone: null })).toBe("2026-11-30");
+    expect(shownDayOf({ ...entry, participationFormat: "hybrid" })).toBe(
+      "2026-11-30",
+    );
   });
 });

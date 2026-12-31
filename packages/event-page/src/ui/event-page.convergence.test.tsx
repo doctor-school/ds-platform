@@ -98,6 +98,8 @@ const ENDED: EventPageView = {
     durationSec: 5400,
   },
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   seatsLeft: null,
   signUps: null,
   viewers: null,
@@ -325,7 +327,7 @@ describe("032 EARS-34 (#5009), 020 EARS-17 (#4310): where a partner's tile leads
 });
 
 describe("020 Amendment 2026-10-02 (gate row 30, D9): the client island re-formats the time", () => {
-  it("EARS-2: an online event's hero time reads in the viewer's zone with its label; an offline event stays МСК (gate row 30, D9)", () => {
+  it("EARS-2: an online event's hero time reads in the viewer's zone with its label; an in-person event without a city stays МСК (gate row 30, D9)", () => {
     viewerZone.current = "Asia/Yekaterinburg";
     const { rerender } = render(
       <ViewerZoneTime moment={ENDED} part="dateLine" />,

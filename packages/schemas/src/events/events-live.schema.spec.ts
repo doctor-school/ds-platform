@@ -20,6 +20,9 @@ describe("019 EARS-6 events live contract (both hosts)", () => {
     href: "/events/ortho-live/room",
     endsAt: "2026-09-06T17:30:00.000Z",
     presenceCount: 412,
+    startsAt: "2026-09-06T16:00:00.000Z",
+    format: "online",
+    venueTimeZone: null,
     viewerIsRegistered: true,
     ...over,
   });
@@ -54,12 +57,14 @@ describe("019 EARS-6 events live contract (both hosts)", () => {
     ]);
   });
 
-  it("EARS-6.3: refuses a start instant, so no host can derive liveness from a clock", () => {
-    expect(
-      EventLiveStripSchema.safeParse(
-        strip({ startsAt: "2026-09-06T16:00:00.000Z" }),
-      ).success,
-    ).toBe(false);
+  it("EARS-6.3: refuses a liveness flag or a length, so no host can derive liveness on its own", () => {
+    // The start is there for the zone label only (004-design §6.2).
+    for (const field of [
+      { isLive: true },
+      { state: "live" },
+      { durationMin: 90 },
+    ])
+      expect(EventLiveStripSchema.safeParse(strip(field)).success).toBe(false);
   });
 
   it("EARS-6.4: rejects a ranking field on the strip", () => {

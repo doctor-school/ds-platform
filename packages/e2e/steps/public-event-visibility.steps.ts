@@ -428,6 +428,8 @@ function expectPageAllowlist(event: PublicRow) {
       "state",
       "recording",
       "format",
+      "venueCity",
+      "venueTimeZone",
       "seatsLeft",
       "signUps",
       "viewers",
@@ -498,6 +500,8 @@ Then(
         "state",
         "kind",
         "format",
+        "venueCity",
+        "venueTimeZone",
         "signUpCount",
       ]);
       // 004 EARS-21: an event cancelled from `published` keeps its slot.
@@ -514,6 +518,8 @@ Then(
         "startsAt",
         "state",
         "participationFormat",
+        "venueCity",
+        "venueTimeZone",
       ]);
       expect([
         "published",

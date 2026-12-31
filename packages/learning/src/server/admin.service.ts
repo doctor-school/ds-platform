@@ -599,6 +599,8 @@ async function clubEventsOf(
       id: events.id,
       title: events.title,
       startsAt: events.startsAt,
+      format: events.participationFormat,
+      venueTimeZone: events.venueTimeZone,
       deletedAt: events.deletedAt,
     })
     .from(events)
@@ -610,6 +612,8 @@ async function clubEventsOf(
         id: e.id,
         title: e.title,
         startsAt: e.startsAt.toISOString(),
+        format: e.format,
+        venueTimeZone: e.venueTimeZone,
         removed: e.deletedAt !== null,
       },
     ]),
@@ -678,6 +682,7 @@ async function lessonEventsOf(
       startsAt: event.startsAt.toISOString(),
       durationMin: event.durationMin,
       format: event.participationFormat,
+      venueTimeZone: event.venueTimeZone,
       kind,
       state: event.state,
     },

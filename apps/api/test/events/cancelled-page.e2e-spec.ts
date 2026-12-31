@@ -281,6 +281,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
             title: replacement.title,
             startsAt: replacement.startsAt,
             format: replacementFormat,
+            venueTimeZone: null,
           },
         });
       },

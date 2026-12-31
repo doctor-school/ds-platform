@@ -281,6 +281,7 @@ export function lessonEvent(over: Partial<DoctorEventCard> = {}): LearningLesson
       startsAt: "2025-09-13T07:00:00.000Z",
       endsAt: "2025-09-13T12:00:00.000Z",
       format: "offline",
+      venueTimeZone: null,
       kind: { id: "kind-seminar", slug: "seminar", title: "Семинар" },
       title: "Осмотр коленного сустава",
       speaker: "",

@@ -125,7 +125,7 @@ async function createEvent(
   await page.goto("/events/create");
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAtMsk").fill("2027-03-17T19:00");
+  await page.locator("#startsAt").fill("2027-03-17T19:00");
   await page.locator("#durationMin").fill("90");
   // The free-text «Спонсор / партнёр» box is gone from the form (#4609).
   await expect(page.locator("#partnerRef")).toHaveCount(0);

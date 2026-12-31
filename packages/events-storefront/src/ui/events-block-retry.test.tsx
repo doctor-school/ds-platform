@@ -97,6 +97,7 @@ const PAGE: EventsFeedPage = {
       slug: "e-1",
       startsAt: "2026-10-20T16:00:00.000Z",
       format: "online",
+      venueTimeZone: null,
       kindTitle: "Вебинар",
       title: "Клинический разбор",
       school: "Школа",

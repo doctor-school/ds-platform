@@ -22,6 +22,8 @@ function dto(id: number, patch: Record<string, unknown> = {}) {
     school: "Школа",
     startsAt: "2026-11-26T16:00:00.000Z",
     format: "online",
+    venueCity: null,
+    venueTimeZone: null,
     kind: {
       id: "00000000-0000-4000-8000-0000000000aa",
       slug: "webinar",
@@ -65,6 +67,7 @@ const card = (
   school: "Школа",
   startsAt: "2026-11-26T16:00:00.000Z",
   format: "online",
+  venueTimeZone: null,
   kindTitle: "Эфир",
   speakers: ["Анна Соколова"],
   state: "upcoming",
@@ -135,6 +138,7 @@ describe("expertBroadcastGroups", () => {
         past: [
           card("with", {
             state: "past",
+            startsAt: "2026-11-27T16:00:00.000Z",
             recording: recording("montage"),
           }),
           card("without", { state: "past" }),
@@ -170,12 +174,12 @@ describe("expertBroadcastGroups", () => {
   it("031 EARS-5: when a broadcast is opened, system shall lead to the site of its audience", () => {
     const [group] = groupsOf(
       page({
-        past: [card("d", { state: "past", audience: "doctors" }), card("e")],
+        past: [card("e", { state: "past", audience: "doctors" }), card("d")],
       }),
     );
     expect(group?.items.map((i) => i.href)).toEqual([
-      "https://doctor.example/events/d",
-      "/webinars/e",
+      "https://doctor.example/events/e",
+      "/webinars/d",
     ]);
   });
 });

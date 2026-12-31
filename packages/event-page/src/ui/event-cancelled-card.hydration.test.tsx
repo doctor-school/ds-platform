@@ -21,12 +21,20 @@ const NOTICE = {
     eyebrow: "Перенесено",
     href: "/events/next",
     title: "Новая дата",
-    moment: { startsAt: "2026-10-02T19:00:00.000Z", format: "online" },
+    moment: {
+      startsAt: "2026-10-02T19:00:00.000Z",
+      format: "online",
+      venueTimeZone: null,
+    },
   },
 } as const;
 
 function card(format: EventPageView["format"]) {
-  const moment = { startsAt: "2026-08-28T19:00:00.000Z", format };
+  const moment = {
+    startsAt: "2026-08-28T19:00:00.000Z",
+    format,
+    venueTimeZone: null,
+  };
   return (
     <EventCancelledCard
       notice={NOTICE}

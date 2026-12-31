@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EVENT_VENUE_SHAPE } from "./event-venue.schema.js";
 import { RecordingProjectionSchema } from "../recordings/recordings.schema.js";
 import { EventLifecycleStateSchema } from "./events.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
@@ -106,9 +107,10 @@ export type MyEventState = z.infer<typeof MyEventStateSchema>;
  * from the registration list, not the public listing projection.
  *
  * `startsAt` is the canonical UTC instant (ISO-8601); the «Мои события» surface
- * renders it through `formatEventTime` (004 EARS-12 as amended 2026-10-02): МСК
+ * renders it through `formatEventTime` (004 EARS-12 as amended 2026-12-29): МСК
  * on the server and the first client render, then the viewer's zone with an
- * explicit zone label for an online or hybrid row; an offline row stays МСК.
+ * explicit zone label for an online or hybrid row; an in-person row reads in the
+ * zone of its city, or in МСК when it stores none.
  *
  * `recording` is the SAME source-free {@link RecordingProjectionSchema} the public
  * archive page and the `/webinars` past tab consume (014 EARS-3, #1340) — one
@@ -129,10 +131,11 @@ export const MyEventItemSchema = z.object({
   recording: RecordingProjectionSchema.nullable(),
   /**
    * The event's attendance mode (020 EARS-1) — the input the viewer-zone time
-   * rule reads (004 «Amendment — 2026-10-02», `formatEventTime`): an online or
-   * hybrid row renders in the viewer's zone, an offline row stays МСК.
+   * rule reads (004 EARS-12, `formatEventTime`): an online or hybrid row
+   * renders in the viewer's zone, an offline row in the zone of its city.
    */
   participationFormat: EventParticipationFormatSchema,
+  ...EVENT_VENUE_SHAPE,
   /**
    * The CALLING host's room path when the caller may enter the room now — a
    * registered row (every row here is one) on a `live` event, the participation

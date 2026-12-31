@@ -57,6 +57,8 @@ const EVENT = {
   pulCost: 0,
   state: "published",
   format: "online",
+  venueCity: null,
+  venueTimeZone: null,
   seatsLeft: null,
   signUps: null,
   viewers: null,

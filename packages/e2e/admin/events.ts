@@ -57,7 +57,7 @@ export async function createDraftEvent(
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
   await page
-    .locator("#startsAtMsk")
+    .locator("#startsAt")
     .fill(options.startsAtMsk ?? mskInput(options.startsInMs ?? 7 * DAY_MS));
   await page.locator("#durationMin").fill(String(options.durationMin ?? 90));
   const venue =

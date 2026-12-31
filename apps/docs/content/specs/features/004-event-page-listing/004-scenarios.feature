@@ -362,7 +362,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       When the viewer opens the card
       Then the page reads "23–24 апреля, 10:00 (МСК+7) · 2 дня" and names no minutes
 
-    @EARS-12 @rule @edge
+    @EARS-12 @rule @proof:unit @edge
     Scenario Outline: The zone label counts from Moscow time at the start of the event
       Given a published in-person event whose city lives by <zone> and that starts on <date>
       When any viewer opens its page
@@ -377,7 +377,7 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
         | Europe/Berlin      | 15 January 2027 | МСК−2    |
         | Europe/Berlin      | 15 July 2027    | МСК−1    |
 
-    @EARS-12 @rule @happy
+    @EARS-12 @rule @proof:unit @happy
     Scenario: An online event is labelled from Moscow time in the viewer's zone
       Given a published online event starting at 19:00 МСК
       And a viewer whose browser timezone is Asia/Yekaterinburg
@@ -393,14 +393,14 @@ Feature: Public webinar discovery — a doctor reads an event page and scans upc
       Then the start reads "19:00 МСК"
       And the venue block also names the start as "21:00 МСК+2"
 
-    @EARS-12 @rule @edge
+    @EARS-12 @rule @proof:unit @edge
     Scenario: An in-person event without a city shows Moscow time
       Given a published in-person event that stores no city and starts at 10:00 МСК
       And a viewer whose browser timezone is Asia/Vladivostok
       When the viewer opens its page and its card
       Then both read "10:00 МСК"
 
-    @EARS-12 @rule @edge
+    @EARS-12 @rule @proof:api @edge
     Scenario: An in-person event stands under the date of its city
       Given a published in-person event in Петропавловск-Камчатский at 08:00 on 1 May of the city's time
       And that moment is 23:00 on 30 April in Moscow

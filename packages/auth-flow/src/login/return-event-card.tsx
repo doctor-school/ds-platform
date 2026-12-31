@@ -13,13 +13,15 @@ import type { ReturnContextEvent } from "../server/return-context";
  * (`formatEventTime`) in the viewer's zone (`useViewerZone`) — the server
  * render and the hydration pass read `Europe/Moscow`, and after mount an
  * online or hybrid event re-formats into the viewer's zone with its label; an
- * offline event stays МСК. One journey, one clock.
+ * in-person event reads in the zone of its city from the start. One journey, one
+ * clock.
  */
 export function ReturnEventCard({ event }: { event: ReturnContextEvent }) {
   const viewerZone = useViewerZone();
   const { time, zoneLabel, date, weekdayShort } = formatEventTime({
     startsAt: event.startsAt,
     participationFormat: event.format,
+    venueTimeZone: event.venueTimeZone,
     viewerZone,
   });
   return (

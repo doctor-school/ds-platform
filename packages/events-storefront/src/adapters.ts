@@ -33,6 +33,7 @@ function adaptBroadcastCard(
     slug: card.slug,
     startsAt: card.startsAt,
     format: card.format,
+    venueTimeZone: card.venueTimeZone,
     kindTitle: card.kind.title,
     title: card.title,
     school: card.school,
@@ -47,6 +48,7 @@ function adaptBroadcastCard(
             ? "cancelled"
             : "upcoming",
     signUpCount: card.signUpCount,
+    ...(card.venueCity === null ? {} : { city: card.venueCity }),
     recording: "recording" in card ? card.recording : null,
   };
 }
@@ -127,6 +129,7 @@ export function adaptDoctorEventCard(card: DoctorEventCard): EventsFeedCard {
     slug: card.slug,
     startsAt: card.startsAt,
     format: card.format,
+    venueTimeZone: card.venueTimeZone,
     kindTitle: card.kind.title,
     title: card.title,
     school: card.source,

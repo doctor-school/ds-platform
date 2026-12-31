@@ -1,4 +1,5 @@
 import type { EventFormValues } from "@/components/event-form";
+import { eventStartVars } from "@/lib/event-create-vars";
 import type { UpdateEventVars } from "@/providers/data-provider";
 
 /**
@@ -46,7 +47,8 @@ export function eventUpdateVars(
     // the required rule, so its empty school is still SENT and still refused (the
     // resolver has already flagged it inline before the request goes out).
     ...(legacy && !school ? null : { school: values.school }),
-    startsAtMsk: values.startsAtMsk,
+    // 007 EARS-26 — always sent: an emptied city clears the stored one.
+    ...eventStartVars(values),
     durationMin: values.durationMin,
     description: values.description,
     // #2612 — the field the audience has; the other one is not named at all.

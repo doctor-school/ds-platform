@@ -19,6 +19,8 @@ const CANCELLED: EventPageView = {
   description: "Разбор клинических случаев.",
   speakers: [],
   specialties: [],
+  venueCity: null,
+  venueTimeZone: null,
   state: "cancelled",
   recording: {
     state: "preparing",
@@ -40,6 +42,7 @@ const CANCELLED: EventPageView = {
       // 2 октября 2026, 19:00 МСК (a Friday).
       startsAt: "2026-10-02T16:00:00.000Z",
       format: "offline",
+      venueTimeZone: null,
     },
   },
   links: { speakerPages: [] },
@@ -85,7 +88,11 @@ describe("020 EARS-30 cancelledNotice — the cancelled render's facts", () => {
       eyebrow: "Перенесено",
       href: "/webinars/prp-2026-10",
       title: "PRP при гонартрозе",
-      moment: { startsAt: "2026-10-02T16:00:00.000Z", format: "offline" },
+      moment: {
+        startsAt: "2026-10-02T16:00:00.000Z",
+        format: "offline",
+        venueTimeZone: null,
+      },
     });
     expect(cancelledNotice(CANCELLED, "/events")?.replacement?.href).toBe(
       "/events/prp-2026-10",

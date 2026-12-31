@@ -316,6 +316,8 @@ export class RegistrationService {
         slug: event.slug,
         title: event.title,
         startsAt: event.startsAt.toISOString(),
+        format: event.participationFormat,
+        venueTimeZone: event.venueTimeZone,
       },
       congressDays: [...eventDays],
     };

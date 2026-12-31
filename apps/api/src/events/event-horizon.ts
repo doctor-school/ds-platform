@@ -173,7 +173,7 @@ export interface ResolvedEventHorizon extends EventHorizon {
  * - «Прошедшие» opens on the {@link EVENT_HORIZON_STEP} most recent events in
  *   whole days.
  *
- * `listStartsIn` is the read's own predicate, every facet applied — the same
+ * `listShownIn` is the read's own predicate, every facet applied — the same
  * callback {@link resolveEventHorizonBeyond} asks — so the screen counts
  * exactly the events the read then shows. A stated edge is a real extent and
  * is answered as written, in whole days.
@@ -186,7 +186,7 @@ export async function resolveEventHorizonFromData(
     count?: number | undefined;
   },
   today: string,
-  listStartsIn: (range: EventHorizonReach) => Promise<readonly Date[]>,
+  listShownIn: (range: EventHorizonReach) => Promise<readonly Date[]>,
 ): Promise<ResolvedEventHorizon> {
   const stated = resolveEventHorizon(query, today);
   const past = query.tense === "past";
@@ -197,7 +197,7 @@ export async function resolveEventHorizonFromData(
   const fixed: EventHorizon = past
     ? { from: stated.to, to: stated.to }
     : { from: stated.from, to: stated.from };
-  const starts = await listStartsIn(reachBeyond(fixed, query.tense, today));
+  const starts = await listShownIn(reachBeyond(fixed, query.tense, today));
   const take = past
     ? EVENT_HORIZON_STEP
     : query.count !== undefined
@@ -267,7 +267,7 @@ export const EVENT_HORIZON_READ_ORDER = {
  *   beyond. Only a single day holding more than the cap is cut inside the day
  *   (the response stays bounded regardless; the fixed edge keeps that day).
  */
-export function boundEventHorizonRows<T extends { startsAt: Date }>(
+export function boundEventHorizonRows<T extends { shownAt: Date }>(
   horizon: EventHorizon,
   tense: "upcoming" | "past",
   rows: readonly T[],
@@ -280,10 +280,10 @@ export function boundEventHorizonRows<T extends { startsAt: Date }>(
       rows: [...rows].reverse(),
     };
   }
-  const cutDay = doctorEventsFeedDayOf(rows[EVENT_HORIZON_ROW_CAP]!.startsAt);
+  const cutDay = doctorEventsFeedDayOf(rows[EVENT_HORIZON_ROW_CAP]!.shownAt);
   const capped = rows.slice(0, EVENT_HORIZON_ROW_CAP);
   const whole = capped.filter(
-    (row) => doctorEventsFeedDayOf(row.startsAt) !== cutDay,
+    (row) => doctorEventsFeedDayOf(row.shownAt) !== cutDay,
   );
   if (whole.length === 0) {
     // One day holds more than the cap: the cut falls inside it.
@@ -316,7 +316,7 @@ export function boundEventHorizonRows<T extends { startsAt: Date }>(
 export function clampRequestedEdge(
   horizon: EventHorizon,
   tense: "upcoming" | "past",
-  rows: readonly { startsAt: Date }[],
+  rows: readonly { shownAt: Date }[],
   requested: { from?: string | undefined; to?: string | undefined },
   beyond: EventHorizonBeyond,
 ): EventHorizon {
@@ -324,7 +324,7 @@ export function clampRequestedEdge(
   if (stated === undefined || rows.length === 0 || beyond.remaining > 0) {
     return horizon;
   }
-  const farthest = doctorEventsFeedDayOf(rows[rows.length - 1]!.startsAt);
+  const farthest = doctorEventsFeedDayOf(rows[rows.length - 1]!.shownAt);
   if (tense === "past") {
     return farthest > horizon.from
       ? { from: farthest, to: horizon.to }
@@ -455,8 +455,8 @@ export interface EventHorizonBeyond {
  * The question is asked of everything past the moving edge — from `to` on for
  * «Будущие» (plus the events the extent holds back, `shown.heldBack`),
  * everything before `from` for «Прошедшие» — under the SAME predicate the read
- * itself selects with: the caller's `listStartsIn` returns the start instant
- * of every eligible event in that range, after every facet the read applies,
+ * itself selects with: the caller's `listShownIn` returns the shown start
+ * (`shownStartsAt`) of every eligible event in that range, after every facet the read applies,
  * so the remainder and the cursor can never count an event the next read
  * would then not show. Both tenses step by COUNT (019 LD-2): «Будущие» by
  * exactly {@link eventHorizonStepSize} events, the next `count` being the
@@ -466,11 +466,11 @@ export interface EventHorizonBeyond {
 export async function resolveEventHorizonBeyond(
   horizon: EventHorizon,
   tense: "upcoming" | "past",
-  listStartsIn: (range: EventHorizonReach) => Promise<readonly Date[]>,
+  listShownIn: (range: EventHorizonReach) => Promise<readonly Date[]>,
   shown: { count: number; heldBack: number },
   today: string,
 ): Promise<EventHorizonBeyond> {
-  const starts = await listStartsIn(reachBeyond(horizon, tense, today));
+  const starts = await listShownIn(reachBeyond(horizon, tense, today));
   if (tense === "upcoming") {
     const remaining = starts.length + shown.heldBack;
     if (remaining === 0) {

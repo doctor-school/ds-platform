@@ -44,6 +44,8 @@ export interface RoomClientProps extends Omit<
   displayName: string | null;
   /** The event's format — it decides the zone of the start time (004 EARS-12). */
   participationFormat: EventParticipationFormat;
+  /** The zone of the event's city, or `null` (007 EARS-26). */
+  venueTimeZone: string | null;
   /** The room's own guest bounce (its route table's login, carrying the room
    *  return) — declared for the shell's return re-check (003 EARS-73). */
   guestBounce: string;
@@ -55,6 +57,7 @@ export function RoomClient({
   context,
   startsAt,
   participationFormat,
+  venueTimeZone,
   renderedAt,
   copy,
   routes,
@@ -73,6 +76,7 @@ export function RoomClient({
   const { time, zoneLabel } = formatEventTime({
     startsAt,
     participationFormat,
+    venueTimeZone,
     viewerZone,
   });
 

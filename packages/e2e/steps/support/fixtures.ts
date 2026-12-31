@@ -53,6 +53,7 @@ export interface StepWorld {
       title: string;
       startsAt: string;
       participationFormat: string;
+      venueTimeZone: string | null;
       state: string;
     }[];
   };

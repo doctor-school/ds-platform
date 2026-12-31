@@ -187,7 +187,7 @@ async function createEvent(
   const starts = new Date(Date.now() + 5 * 60_000 + 3 * 3_600_000)
     .toISOString()
     .slice(0, 16);
-  await admin.locator("#startsAtMsk").fill(starts);
+  await admin.locator("#startsAt").fill(starts);
   await admin.locator("#durationMin").fill("90");
   await admin
     .locator("#description")
@@ -203,9 +203,7 @@ async function createEvent(
   });
   if (lifecycle === "draft") await addEventSpecialty(admin, "Терапия");
   else
-    await admin
-      .locator("#specialties")
-      .fill("Эксперты в медицине, Подкастеры");
+    await admin.locator("#specialties").fill("Эксперты в медицине, Подкастеры");
   await admin.getByTestId("submit-event").click();
   await admin.waitForURL(/\/events\/[0-9a-f-]{36}$/u);
   const id = admin.url().split("/").pop()!;

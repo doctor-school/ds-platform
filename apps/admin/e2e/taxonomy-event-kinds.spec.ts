@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  signInAsAdmin,
+  typeEventCity,
+} from "@ds/e2e/admin-events";
 import {
   chooseProjectDefaultAudience,
   chooseProjectStage,
@@ -41,7 +45,7 @@ async function fillEventBasics(page: Page, title: string): Promise<void> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAtMsk").fill("2026-07-17T19:00");
+  await page.locator("#startsAt").fill("2026-07-17T19:00");
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",
@@ -202,6 +206,7 @@ test.describe("012 EARS-25…30 — event kinds and event classification in the 
     await page
       .getByTestId("event-participation-format")
       .selectOption("offline");
+    await typeEventCity(page);
     await page.getByTestId("submit-event").click();
     await page.waitForURL(/\/events\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     const eventUrl = page.url();

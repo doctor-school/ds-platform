@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EventEditFormSchema,
+  EventEditWithoutCityFormSchema,
   EventFormSchema,
   type EventFormFields,
 } from "./form-schemas";
@@ -17,7 +18,11 @@ function fields(over: Partial<EventFormFields> = {}): EventFormFields {
   return {
     title: "Эфир до платформы",
     school: "Кардиошкола",
-    startsAtMsk: "2024-05-01T10:00",
+    startsAt: "2024-05-01T10:00",
+    cityTyped: false,
+    settlementId: "",
+    venueCity: "",
+    venueTimeZone: "",
     durationMin: 60,
     description: "",
     venue: "",
@@ -200,5 +205,48 @@ describe("EventFormSchema — one field per audience (#2612)", () => {
         }),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe("EventFormSchema — the city of an in-person event (007 EARS-26)", () => {
+  const paths = (over: Partial<EventFormFields>, schema = EventFormSchema) => {
+    const result = schema.safeParse(
+      fields({ participationFormat: "offline", ...over }),
+    );
+    return result.success
+      ? []
+      : result.error.issues.map((issue) => String(issue.path[0]));
+  };
+
+  it("007 EARS-26: a new in-person event needs a city, and a typed one its zone", () => {
+    expect(paths({})).toEqual(["venueCity"]);
+    expect(paths({ cityTyped: true, venueCity: "Дубай" })).toEqual([
+      "venueTimeZone",
+    ]);
+    expect(
+      paths({
+        cityTyped: true,
+        venueCity: "Дубай",
+        venueTimeZone: "Asia/Dubai",
+      }),
+    ).toEqual([]);
+    expect(paths({ participationFormat: "hybrid" })).toEqual([]);
+    expect(paths({ participationFormat: "online" })).toEqual([]);
+  });
+
+  it("007 EARS-26: an in-person event that never had a city is saved without one", () => {
+    expect(paths({}, EventEditWithoutCityFormSchema)).toEqual([]);
+    expect(paths({}, EventEditFormSchema)).toEqual(["venueCity"]);
+  });
+
+  it("007 EARS-28: a time the clocks of the city skip is refused at the start", () => {
+    expect(
+      paths({
+        cityTyped: true,
+        venueCity: "Берлин",
+        venueTimeZone: "Europe/Berlin",
+        startsAt: "2027-03-28T02:30",
+      }),
+    ).toEqual(["startsAt"]);
   });
 });

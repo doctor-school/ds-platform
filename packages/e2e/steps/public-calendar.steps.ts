@@ -2,6 +2,7 @@ import { waitForClientReady } from "../lib/page-ready.js";
 import { isGoldenUuid } from "@ds/db/seed/golden";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
+import { shownDayOf } from "../lib/month-pills.js";
 import { Given, Then, When, type StepWorld } from "./support/fixtures.js";
 
 type CalendarRow = {
@@ -10,6 +11,7 @@ type CalendarRow = {
   title: string;
   startsAt: string;
   participationFormat: string;
+  venueTimeZone: string | null;
   state: string;
 };
 type Count = { month: number; count: number };
@@ -151,12 +153,7 @@ Given(
         "historical identity belongs to golden data",
       ).toBe(true);
       expect(["ended", "in_archive"]).toContain(row.state);
-      const day = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Europe/Moscow",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(new Date(row.startsAt));
+      const day = shownDayOf(row);
       expect(day < s.today).toBe(true);
       expect(day.slice(0, 7)).toBe(s.month);
     }

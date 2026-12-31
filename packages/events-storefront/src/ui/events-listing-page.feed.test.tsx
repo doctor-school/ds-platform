@@ -116,6 +116,7 @@ const CARD: EventsFeedCard = {
   slug: "e-1",
   startsAt: "2026-10-20T16:00:00.000Z",
   format: "online",
+  venueTimeZone: null,
   kindTitle: "Вебинар",
   title: "Клинический разбор",
   school: "Школа",
@@ -147,6 +148,9 @@ const strip = (n: number) => ({
   school: "Школа",
   href: `/events/live-${n}`,
   endsAt: "2026-10-20T17:00:00.000Z",
+  startsAt: "2026-07-16T16:00:00.000Z",
+  format: "online" as const,
+  venueTimeZone: null,
   presenceCount: 12,
   viewerIsRegistered: false,
 });

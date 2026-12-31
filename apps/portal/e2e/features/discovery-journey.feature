@@ -10,8 +10,8 @@
 # ended / hidden lifecycle states. The whole run rides a deliberately non-Moscow
 # browser timezone (playwright.config `bdd` project, America/New_York), so the
 # listing's time rule is proven against a real viewer zone: an online or hybrid
-# card reads in the viewer's zone with that zone's label, an offline card stays
-# МСК (004 «Amendment — 2026-10-02», EARS-12 as amended).
+# card reads in the viewer's zone with that zone's label, an in-person card in the
+# time of its city (004 «Amendment — 2026-12-29», EARS-12 as amended).
 #
 # Seeded fixture events (004↔007 fixture seam, parent #549): the journey drives the
 # shared seeded lifecycle events (apps/api/scripts/seed-events.ts), read by slug from
@@ -59,11 +59,11 @@ Feature: 004 Public webinar discovery — a guest reads an event page and scans 
     Then the hidden page is a reachable 200 on the same URL, not a 404 or a redirect
     And the «мероприятие скрыто» notice is shown with no participation CTA
 
-  # --- Cross-cutting: the viewer-zone time rule (US-2/US-6; 004 «Amendment — 2026-10-02») ---
+  # --- Cross-cutting: the viewer-zone time rule (US-2/US-6/US-8; 004 «Amendment — 2026-12-29») ---
 
   @EARS-12 @happy
-  Scenario: Listing times follow the viewer's zone for online and hybrid events and МСК for offline ones
+  Scenario: Listing times follow the viewer's zone for online and hybrid events and the zone of the city for in-person ones
     Given a guest opens the seeded upcoming event by its direct link
-    Then every time on the page is labeled МСК with no drift to the viewer timezone
+    Then every time on the page reads in the zone the format and the city of the event set
     When the guest opens the upcoming-broadcasts listing
-    Then every online or hybrid card time reads in the viewer's zone and every offline card time in МСК
+    Then every online or hybrid card time reads in the viewer's zone and every in-person card time in the zone of its city

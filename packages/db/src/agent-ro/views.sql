@@ -28,12 +28,12 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
-  GRANT SELECT (id, kind_id, state, origin, participation_format, audience, starts_at, duration_min, seats_left, hide_sign_up_count, show_presence_count, version, live_at, recording_expected_by, record_status, deleted_at, created_at, updated_at, cancelled_from, cancellation_reason, replacement_event_id) ON public.events TO agent_ro_owner;
+  GRANT SELECT (id, kind_id, state, origin, participation_format, audience, starts_at, duration_min, seats_left, hide_sign_up_count, show_presence_count, version, live_at, recording_expected_by, record_status, deleted_at, created_at, updated_at, cancelled_from, cancellation_reason, replacement_event_id, settlement_id) ON public.events TO agent_ro_owner;
   CREATE VIEW agent_ro.events AS
     SELECT id, kind_id, state, origin, participation_format, audience, starts_at, duration_min,
            seats_left, hide_sign_up_count, show_presence_count, version, live_at,
            recording_expected_by, record_status, deleted_at, created_at, updated_at, cancelled_from,
-           cancellation_reason, replacement_event_id
+           cancellation_reason, replacement_event_id, settlement_id
     FROM public.events;
 EXCEPTION WHEN undefined_table OR undefined_column THEN
   RAISE WARNING 'agent_ro.events is not re-created: %', SQLERRM;

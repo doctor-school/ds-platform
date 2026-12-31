@@ -998,6 +998,8 @@ describe("004 month-calendar schema (EARS-15/EARS-16)", () => {
       startsAt: "2031-07-10T09:00:00.000Z",
       state: "ended" as const,
       participationFormat: "online" as const,
+      venueCity: null,
+      venueTimeZone: null,
     };
 
     it("accepts a well-formed entry with a publish-visible state", () => {
@@ -1031,6 +1033,8 @@ describe("004 month-calendar schema (EARS-15/EARS-16)", () => {
           "startsAt",
           "state",
           "title",
+          "venueCity",
+          "venueTimeZone",
         ].sort(),
       );
     });

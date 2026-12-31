@@ -702,7 +702,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
             UpdateEventRequestSchema.parse({
               title: d.title,
               school: d.school,
-              startsAtMsk: new Date(Date.parse(d.startsAt) + 3 * 3_600_000)
+              // No city yet, so an in-person event is typed in МСК too.
+              [d.participationFormat === "offline"
+                ? "startsAtLocal"
+                : "startsAtMsk"]: new Date(
+                Date.parse(d.startsAt) + 3 * 3_600_000,
+              )
                 .toISOString()
                 .slice(0, 16),
               durationMin: d.durationMin,

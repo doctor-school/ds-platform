@@ -666,7 +666,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
             UpdateEventRequestSchema.parse({
               title: d.title,
               school: d.school,
-              startsAtMsk: msk,
+              // No city yet, so an in-person event is typed in МСК too.
+              ...(d.participationFormat === "offline"
+                ? { startsAtLocal: msk }
+                : { startsAtMsk: msk }),
               durationMin: d.durationMin,
               description: d.description,
               specialties: d.specialties,

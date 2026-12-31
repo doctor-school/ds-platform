@@ -8,8 +8,8 @@ import type {
 import {
   type MonthBroadcastEntry,
   type MonthlyEventCount,
-  doctorEventsFeedDayOf,
   formatEventTime,
+  MOSCOW_TIME_ZONE,
 } from "@ds/schemas";
 
 import { EVENT_FORMAT_WORDS, LISTING_COPY } from "../copy/listing-copy";
@@ -22,6 +22,7 @@ import {
   formatAgendaDayTitle,
   isMonthPast,
   monthShortLabels,
+  orderDayEntries,
 } from "./month-grid";
 
 /**
@@ -39,14 +40,25 @@ export interface MonthViewLinks {
   readonly day: (isoDay: string) => string;
 }
 
-/** «time zone» in the viewer's zone, offline in МСК — the feed card rule (004). */
-function pillTime(entry: MonthBroadcastEntry, viewerZone: string): string {
+/** «time zone» by the feed card rule (004 EARS-12): the viewer's zone, the city's for an in-person event. */
+function agendaTime(entry: MonthBroadcastEntry, viewerZone: string): string {
   const { time, zoneLabel } = formatEventTime({
     startsAt: entry.startsAt,
     participationFormat: entry.participationFormat,
+    venueTimeZone: entry.venueTimeZone,
     viewerZone,
   });
   return `${time} ${zoneLabel}`;
+}
+
+/**
+ * The time of a month cell: an in-person event shows it without the zone label
+ * (004 EARS-24), which pushed the title out; the label is in the agenda of the
+ * day and on the card.
+ */
+function pillTime(entry: MonthBroadcastEntry, viewerZone: string): string {
+  const time = agendaTime(entry, viewerZone);
+  return entry.participationFormat === "offline" ? time.split(" ")[0]! : time;
 }
 
 /** ≥1024 px: 7 columns, ≤3 pills «time zone · title» live first, «+N ещё» into the feed day. */
@@ -60,7 +72,7 @@ export function gridWeeksOf(
       if (!cell.inMonth || cell.isoDay === null) {
         return { dateLabel: String(cell.day), muted: true, mutedDate: true };
       }
-      const { visible, overflow } = capDayEntries(cell.entries);
+      const { visible, overflow } = capDayEntries(cell.entries, viewerZone);
       return {
         dateLabel: cell.isToday
           ? `${cell.day}${t.todaySuffix}`
@@ -80,6 +92,7 @@ export function gridWeeksOf(
                 formatLabel: EVENT_FORMAT_WORDS[entry.participationFormat],
                 // 004 EARS-21 — a cancelled pill is the muted past pill.
                 past: cell.isPast || isEnded(entry) || isCancelled(entry),
+                ...(isCancelled(entry) ? { cancelled: true } : {}),
               })),
             }
           : {}),
@@ -123,7 +136,7 @@ export function dotWeeksOf(grid: MonthGrid, noun: PluralNoun): DotGridCell[][] {
         day: cell.day,
         inMonth: cell.inMonth,
         today: cell.isToday,
-        dots: capDayEntries(entries).visible.map((entry) =>
+        dots: capDayEntries(entries, MOSCOW_TIME_ZONE).visible.map((entry) =>
           entry.state === "live"
             ? "live"
             : cell.isPast || isEnded(entry) || isCancelled(entry)
@@ -168,17 +181,18 @@ export function agendaDaysOf(
     days[cell.day] = {
       title: `${formatAgendaDayTitle(cell.isoDay)}${cell.isToday ? t.todaySuffix : ""}`,
       emptyText: t.agendaEmpty(noun),
-      rows: cell.entries.map((entry) => ({
+      rows: orderDayEntries(cell.entries, viewerZone).map((entry) => ({
         href: links.event(entry.slug),
-        time: pillTime(entry, viewerZone),
+        time: agendaTime(entry, viewerZone),
         school: entry.school,
         title: entryTitle(entry),
         live: entry.state === "live",
         liveLabel: t.agendaLive,
-        // 019 EARS-2 — the row's format mark (the month read carries no city).
+        // 019 EARS-2 — the row's format mark, the city inside it.
         formatMark: {
           format: entry.participationFormat,
           label: EVENT_FORMAT_WORDS[entry.participationFormat],
+          city: entry.venueCity,
         },
       })),
     };
@@ -230,7 +244,7 @@ export function pickerYearsOf(
 
 /**
  * The month the view opens on when the URL names none (#2768). «Будущие» opens
- * on today's month. «Прошедшие» opens on the МСК month of the latest past event
+ * on today's month. «Прошедшие» opens on the month the latest past event shows
  * the feed read holds — that read is the tab's own, every facet applied, and
  * newest first, so its latest card is the latest matching past event — and on
  * today's month when there is none (or the read failed).
@@ -241,10 +255,17 @@ export function defaultDisplayedMonth(
   today: string,
 ): string {
   if (tense === "past" && read.ok && read.value.cards.length > 0) {
-    const latest = Math.max(
-      ...read.value.cards.map((card) => new Date(card.startsAt).getTime()),
-    );
-    return doctorEventsFeedDayOf(new Date(latest)).slice(0, 7);
+    return read.value.cards
+      .map(
+        (card) =>
+          formatEventTime({
+            startsAt: card.startsAt,
+            participationFormat: card.format,
+            venueTimeZone: card.venueTimeZone,
+            viewerZone: MOSCOW_TIME_ZONE,
+          }).groupMonth,
+      )
+      .reduce((latest, month) => (month > latest ? month : latest));
   }
   return today.slice(0, 7);
 }

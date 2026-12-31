@@ -82,6 +82,7 @@ export async function RoomPage({ config, params }: RoomPageProps) {
       }}
       startsAt={event.startsAt}
       participationFormat={event.format}
+      venueTimeZone={event.venueTimeZone}
       renderedAt={new Date().toISOString()}
       copy={{ ...ROOM_COPY_RU, brandHome: config.copy.brandHome }}
       routes={routes.room}

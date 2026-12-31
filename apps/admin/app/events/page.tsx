@@ -30,7 +30,7 @@ import {
   isEventsListSortDefault,
   type EventsListView,
 } from "@/lib/events-list";
-import { formatMskDateTime } from "@/lib/msk";
+import { formatAdminEventTime } from "@/lib/event-time";
 
 /**
  * `EventAdminList` (007 design §8, EARS-14) — every event regardless of state,
@@ -130,7 +130,7 @@ export default function EventsListPage() {
       sortKey: "startsAt",
       render: (row) => (
         <span data-testid={`event-starts-${row.id}`}>
-          {formatMskDateTime(row.startsAt)} {t("events.mskSuffix")}
+          {formatAdminEventTime(row)}
         </span>
       ),
     },

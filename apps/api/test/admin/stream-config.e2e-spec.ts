@@ -33,7 +33,7 @@ import { eventClassification } from "../setup/event-classification.js";
 // config is recorded from an EXPLICIT provider in the closed enum
 // `rutube | youtube` plus an embed reference (the provider-scoped stream id,
 // never a URL to be sniffed). An unknown provider is rejected at config time
-// (400) with no config recorded; the config is correctable while `published`
+// (400) with no config recorded; the config is correctable while `published` and `live` (EARS-32)
 // (an idempotent upsert, no state reversal); the persisted config is exactly
 // what the 006 room read consumes and the provider is never derived from the
 // URL. `platform_admin`-only (EARS-8): a doctor_guest / public caller never

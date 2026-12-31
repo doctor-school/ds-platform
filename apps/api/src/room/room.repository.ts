@@ -62,11 +62,11 @@ export class RoomRepository {
    * unavailable" room state. The provider is read from the enum column; the
    * embedRef is a provider-scoped id — never URL-sniffed at any layer.
    *
-   * Both sides carry the #1278 active predicate (ADR-0003 design §3.6 rule 3).
-   * De-configuring a stream RETIRES its row rather than deleting it, so an event
-   * that ever had a config keeps one forever; without the join predicate the
-   * room would instantiate a player from that tombstone instead of rendering
-   * "stream unavailable". The event side is filtered for the same reason — a
+   * Both sides follow the #1278 active rule (ADR-0003 design §3.6 rule 3).
+   * De-configuring a stream RETIRES its row rather than deleting it: a retired
+   * config gives `streamConfig: null`, "stream unavailable", but still its
+   * version, or an open room would take the answer for an older one and drop it
+   * (006 EARS-25). The event side is filtered for the same reason — a
    * retired event is not roomable — inert only until a retire path lands.
    */
   async findEventForRoom(idOrSlug: string): Promise<EventForRoom | null> {
@@ -81,16 +81,11 @@ export class RoomRepository {
         showPresenceCount: events.showPresenceCount,
         provider: streamConfig.provider,
         embedRef: streamConfig.embedRef,
+        streamStatus: streamConfig.recordStatus,
         streamVersion: streamConfig.version,
       })
       .from(events)
-      .leftJoin(
-        streamConfig,
-        and(
-          eq(streamConfig.eventId, events.id),
-          eq(streamConfig.recordStatus, "active"),
-        ),
-      )
+      .leftJoin(streamConfig, eq(streamConfig.eventId, events.id))
       .where(and(where, eq(events.recordStatus, "active")))
       .limit(1);
     if (!row) return null;
@@ -100,7 +95,9 @@ export class RoomRepository {
       liveAt: row.liveAt,
       showPresenceCount: row.showPresenceCount,
       streamConfig:
-        row.provider !== null && row.embedRef !== null
+        row.streamStatus === "active" &&
+        row.provider !== null &&
+        row.embedRef !== null
           ? { provider: row.provider, embedRef: row.embedRef }
           : null,
       streamVersion: row.streamVersion ?? 0,

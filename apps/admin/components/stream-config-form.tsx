@@ -243,7 +243,8 @@ export function StreamConfigForm({
 /**
  * 007 EARS-32 — the confirmation of a change on a `live` event, by the rules of
  * EARS-16: it takes the focus, Esc cancels, and the second click of a double-click
- * on the save, which lands on the confirm button, does not confirm.
+ * on the save, or the repeats of an Enter held down there, which land on the confirm
+ * button, do not confirm.
  */
 function StreamChangeConfirm({
   pending,
@@ -280,6 +281,9 @@ function StreamChangeConfirm({
           loading={pending}
           aria-describedby={textId}
           data-testid="stream-confirm-submit"
+          onKeyDown={(event) => {
+            if (event.repeat) event.preventDefault();
+          }}
           onClick={(event) => {
             if (event.detail > 1) return;
             onConfirm();

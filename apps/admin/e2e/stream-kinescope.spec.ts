@@ -98,6 +98,21 @@ test.describe("007 EARS-32 — a stream change on a live event", () => {
     expect(saves).toEqual([FIRST, SECOND]);
     expect(await storedRef(page, id)).toBe(SECOND);
 
+    // Nor does an Enter held down on the field or on the button: its repeats land
+    // on the confirm button, which has taken the focus.
+    for (const from of ["embed-ref", "save-stream"]) {
+      await page.getByTestId("stream-confirm-cancel").click();
+      await page.getByTestId(from).focus();
+      await page.keyboard.down("Enter");
+      await expect(page.getByTestId("stream-confirm-submit")).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(confirm).toBeVisible();
+      expect(await storedRef(page, id)).toBe(SECOND);
+      expect(saves).toEqual([FIRST, SECOND]);
+    }
+
     await page
       .getByTestId("stream-confirm-submit")
       .evaluate((button: HTMLButtonElement) => {
@@ -130,6 +145,7 @@ test.describe("007 EARS-32 — a stream change on a live event", () => {
     await expect(early.getByTestId("stream-confirm")).toHaveCount(0);
     expect(await storedRef(page, id)).toBe(FIRST);
 
+    await evidenceShot(early, "stream-change-refused", { desktopWidth: 1280 });
     await early.getByTestId("stream-reload").click();
     await expect(early.getByTestId("state-live")).toBeVisible();
     await expect(early.getByTestId("embed-ref")).toHaveValue(FIRST);
@@ -151,5 +167,6 @@ test.describe("007 EARS-32 — a stream change on a live event", () => {
     await expect(page.getByTestId("stream-read-only")).toContainText(
       "Эфир завершён",
     );
+    await evidenceShot(page, "stream-change-locked", { desktopWidth: 1280 });
   });
 });

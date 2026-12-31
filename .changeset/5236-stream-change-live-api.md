@@ -1,7 +1,6 @@
 ---
 "@ds/schemas": minor
 "@ds/api": minor
-"@ds/api-client": minor
 "@ds/db": minor
 ---
 

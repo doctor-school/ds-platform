@@ -486,8 +486,8 @@ export const EMBED_REF_SHAPES = {
  * (`rutube`, `youtube`, `vk`) it is an opaque id and a URL-shaped paste is refused
  * (the legacy sniff mistake); `cdnvideo` is the recorded stored-URL exception —
  * its reference IS the host-allowlisted player URL. Configuring is an idempotent
- * upsert (one config per event); it is correctable while the event is `published`
- * (US-3), so a wrong reference is fixed with an edit, never a state reversal.
+ * upsert (one config per event); it is correctable before and during the
+ * broadcast (US-3, 007 EARS-32), so a wrong reference is fixed with an edit, never a state reversal.
  */
 // NB: the cross-field checks live on the OBJECT (the URL ban + shape both depend
 // on the chosen provider) and stay silent while either field is still invalid on

@@ -161,6 +161,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(h.streamPublications).toHaveLength(1);
     });
 
+    it("006 EARS-25: a retired stream leaves the room without one, under a version that is not older", async () => {
+      const id = await h.event([viewer]);
+      await save(id, RUTUBE);
+      await h.pool.query(
+        `UPDATE stream_config SET record_status = 'retired', deleted_at = now(),
+                version = version + 1 WHERE event_id = $1`,
+        [id],
+      );
+      expect(await room(id)).toMatchObject({ stream: null, streamVersion: 2 });
+    });
+
     it("006 EARS-25: of two saves from one version one is applied, and the version rises once", async () => {
       const id = await h.event([viewer]);
       const version = await eventVersion(id);

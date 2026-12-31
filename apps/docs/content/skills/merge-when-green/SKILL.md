@@ -140,9 +140,9 @@ A PR that closes no Issue gets `board-done: SKIP`. A failed removal of the PR's 
 
 **Tear any slot down — the owner's after the verdict.** After every landing, not only a recovery:
 
-- The agent's own environment-sensitive slot goes down once its check is recorded.
+- The agent's own environment-sensitive slot goes down once its check and its `Slot-suite:` line (`change-tiers.md` → Stage-B and stands, item 4) are recorded.
 - The owner's Stage-B slot lives until the acceptance verdict, not until the merge: while the owner is still reviewing it STAYS UP. An active findings loop keeps it too.
-- Verdict in → `pnpm stage:slot down pr-<N>`, then confirm with `pnpm stage:slot status` that it is gone. No timer does it for you; `pnpm bootstrap` (`## Stage slots`) flags a slot without a current request.
+- Verdict in and the `Slot-suite:` line recorded → `pnpm stage:slot down pr-<N>`, then confirm with `pnpm stage:slot status` that it is gone. No timer does it for you; `pnpm bootstrap` (`## Stage slots`) flags a slot without a current request.
 - A DEFERRED verdict (acceptance parked behind a prerequisite) is not a pending one: take the slot down now and record «re-raise after X» in the PR. The re-raise ships a NEW Stage-B request comment on the head that will be walked; the same applies when the rework happens in another session.
 - A `localhost` URL handed over under the declared box-unreachable fallback dies with the worktree. After the teardown boot it again from the up-to-date `main` tree, as the compiled production build (design-approval → «Serve the configured production build»), and leave it up until the review concludes. Never hand over a dead `localhost`.
 

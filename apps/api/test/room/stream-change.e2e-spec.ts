@@ -4,7 +4,15 @@ import {
   type ConfigureStreamRequest,
   type RoomConfig,
 } from "@ds/schemas";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { RoomPollsHarness, type Viewer } from "../setup/room-polls-harness.js";
 
 /**

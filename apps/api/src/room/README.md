@@ -42,13 +42,16 @@ the `fast-path` `doctor_guest` writes/reads).
   signed after the gate for this one Kinescope event, `null` for every other
   provider and where the environment has no `KINESCOPE_DRM_JWT_KEY`. Its lifetime is
   `KINESCOPE_LIVE_DRM_TOKEN_TTL_SEC`.
+- `streamVersion` (006 EARS-25) — `stream_config.version`, `0` where there is no
+  stream; the heartbeat ack carries it too, so a room that missed the
+  `stream-changed` message reads its grant again after the next beat.
 
 **EARS-4** adds the gated heartbeat command behind the **same** gate:
 
 - `RecordPresenceHeartbeat` (`POST /v1/events/:idOrSlug/heartbeat`) — appends one
   immutable `(doctor, event, instant)` row to the durable **append-only**
   `presence_beats` table and returns a server-authoritative `PresenceHeartbeatAck`
-  (`{ eventId, beatAt, presenceCount, pollVersion }` — the ack refreshes the live «N врачей в
+  (`{ eventId, beatAt, presenceCount, pollVersion, streamVersion }` — the ack refreshes the live «N врачей в
   комнате» count on every beat, #690). It evaluates the identical `authenticated ∧ registered
 ∧ live` gate as the config read (one gate, reused — `RoomService.admit`): a
   guest (401), an unregistered doctor (403), and a non-`live` / `ended` event

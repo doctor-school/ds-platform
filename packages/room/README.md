@@ -73,6 +73,15 @@ A poll read that is refused with the proof that the event is over ends the room,
 refused heartbeat does (`provesRoomClosed`); any other failed read changes nothing
 outside the poll.
 
+## A change of the stream
+
+006 EARS-25. `RoomShell` holds the room's stream (`use-room-stream.ts`). `RoomChat`
+hands it the version of a `stream-changed` publication and `PresenceHeartbeat` the one of
+each accepted beat (`versionHeard`). A version newer than the held one leads to one read
+of the room after a random 0–3 s; a hidden tab waits until it is visible, a failed read is
+repeated later and later, and an answer overtaken by a newer one is dropped. `RoomView`
+keys the player by provider and reference, so the same config leaves the player alone.
+
 ## A broadcast on Kinescope
 
 006 EARS-20…EARS-24. The other providers keep the EARS-18 machine

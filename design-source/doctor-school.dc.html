@@ -110,7 +110,7 @@
             </div>
           </sc-if>
 
-          <!-- много курсов (больше 6): «Вы учитесь» карточками, остальные — строками с поиском и «Показать ещё» -->
+          <!-- много курсов (больше 6): «Вы учитесь» карточками, остальные — строками общего модуля списка -->
           <sc-if value="{{ manyCourses }}" hint-placeholder-val="{{ false }}">
             <sc-if value="{{ hasMine }}" hint-placeholder-val="{{ false }}">
               <div style="font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ accent }};margin-bottom:12px">Вы учитесь</div>
@@ -120,26 +120,53 @@
                 </sc-for>
               </div>
             </sc-if>
-            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px">
-              <div style="flex:1;min-width:200px;font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ inkFaint }}">{{ allCoursesLabel }}</div>
-              <label style="flex:1 1 280px;max-width:420px;display:flex;flex-direction:column;gap:6px">
-                <span style="font-size:12px;font-weight:700;color:{{ inkMuted }}">Найти курс</span>
-                <input type="search" value="{{ q }}" onInput="{{ setQ }}" placeholder="Название или тема" style="font:inherit;font-size:14px;color:{{ ink }};background:{{ surface }};border:2px solid {{ border }};padding:10px 12px;box-sizing:border-box;width:100%">
-              </label>
+            <!-- Строки ведёт общий модуль списка (050 EARS-22): полоса, чип, счёт, «Показать ещё», «не нашли» и ошибка — как в каталогах экспертов и проектов -->
+            <div class="{{ themeClass }}" data-theme="{{ theme }}" style="color:var(--color-foreground);font-family:var(--font-sans)">
+              <sc-if value="{{ hasMine }}" hint-placeholder-val="{{ false }}">
+                <div style="font-size:11.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:{{ inkFaint }};margin-bottom:14px">Остальные курсы школы</div>
+              </sc-if>
+              <sc-if value="{{ listOk }}" hint-placeholder-val="{{ true }}">
+                <div style="margin-bottom:clamp(var(--space-6),4vw,var(--space-8))">
+                  <div style="max-width:var(--container-search)">
+                    <label for="school-course-q" style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-micro);text-transform:uppercase;color:var(--color-foreground);margin-bottom:var(--space-3)">Курс</label>
+                    <x-import component-from-global-scope="DsDesignSystem.Input" id="school-course-q" type="search" placeholder="Поиск по названию" value="{{ q }}" onChange="{{ setQ }}" hint-size="100%,48px"></x-import>
+                  </div>
+                  <sc-if value="{{ narrowed }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-4)">
+                      <button type="button" data-check onClick="{{ resetQ }}" aria-label="{{ chipAria }}" style="font:inherit;display:inline-flex;align-items:center;gap:var(--space-2);max-width:100%;font-size:var(--font-size-caption);font-weight:var(--font-weight-bold);text-align:left;color:var(--color-tint-foreground);background:var(--color-tint);border:var(--border-width-2) solid var(--color-chip-border);padding:var(--space-2) var(--space-3);cursor:pointer"><span style="min-width:0;overflow-wrap:anywhere">{{ chipLabel }}</span><span aria-hidden="true">✕</span></button>
+                      <button type="button" data-link onClick="{{ resetQ }}" style="font:inherit;font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-primary-action);background:transparent;border:0;padding:var(--space-2) var(--space-1);cursor:pointer;text-decoration:underline;text-underline-offset:var(--space-1)">Сбросить всё</button>
+                    </div>
+                  </sc-if>
+                  <p role="status" style="margin:var(--space-4) 0 0;font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--color-muted-foreground)">{{ countNote }}</p>
+                </div>
+              </sc-if>
+              <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+                <div style="display:flex;flex-direction:column;gap:{{ rowGap }}">
+                  <sc-for list="{{ courseRows }}" as="c" hint-placeholder-count="10">
+                    <dc-import name="unit-content-card" dark="{{ dark }}" variant="В — строка" kicker="{{ c.rowKicker }}" title="{{ c.title }}" row-meta="{{ c.rowMeta }}" state="{{ c.rowState }}" progress="{{ c.progress }}" href="{{ c.href }}" hint-size="100%,54px"></dc-import>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{ hasMore }}" hint-placeholder-val="{{ true }}">
+                <div style="display:flex;justify-content:center;margin-top:clamp(var(--space-6),4vw,var(--space-8))">
+                  <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ showMore }}" hint-size="auto,44px">Показать ещё</x-import>
+                </div>
+              </sc-if>
+              <sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}">
+                <div style="border:var(--border-width-2) dashed var(--color-border);padding:clamp(var(--space-8),6vw,var(--space-12));text-align:center">
+                  <div style="font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-foreground);overflow-wrap:anywhere">{{ noMatchTitle }}</div>
+                  <p style="margin:var(--space-2-5) auto var(--space-5);max-width:var(--container-search);font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:var(--color-muted-foreground)">Проверьте написание или введите одно слово из названия.</p>
+                  <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ resetQ }}" hint-size="140px,44px">Сбросить всё</x-import>
+                </div>
+              </sc-if>
+              <sc-if value="{{ listFailed }}" hint-placeholder-val="{{ false }}">
+                <div role="alert" style="border:var(--border-width-2) dashed var(--color-border);padding:clamp(var(--space-8),6vw,var(--space-12));text-align:center">
+                  <div style="font-size:var(--font-size-lg);font-weight:var(--font-weight-extrabold);letter-spacing:var(--font-letter-spacing-heading);color:var(--color-foreground);overflow-wrap:anywhere">Не удалось загрузить курсы</div>
+                  <p style="margin:var(--space-2-5) auto var(--space-5);max-width:var(--container-search);font-size:var(--font-size-sm);line-height:var(--font-line-height-assurance);color:var(--color-muted-foreground)">Проверьте соединение и попробуйте ещё раз.</p>
+                  <x-import component-from-global-scope="DsDesignSystem.Button" variant="outline" onClick="{{ listRetry }}" hint-size="140px,44px">Повторить</x-import>
+                </div>
+              </sc-if>
             </div>
-            <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
-              <div style="display:flex;flex-direction:column;gap:{{ rowGap }}">
-                <sc-for list="{{ courseRows }}" as="c" hint-placeholder-count="10">
-                  <dc-import name="unit-content-card" dark="{{ dark }}" variant="В — строка" kicker="{{ c.rowKicker }}" title="{{ c.title }}" row-meta="{{ c.rowMeta }}" state="{{ c.rowState }}" progress="{{ c.progress }}" href="{{ c.href }}" hint-size="100%,54px"></dc-import>
-                </sc-for>
-              </div>
-            </sc-if>
-            <sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}">
-              <div style="border:2px dashed {{ dashedBorder }};padding:clamp(22px,4vw,36px);text-align:center;font-size:14px;font-weight:600;color:{{ inkMuted }}">По запросу «{{ q }}» курсов в этой школе нет. Попробуйте другое слово.</div>
-            </sc-if>
-            <sc-if value="{{ hasMore }}" hint-placeholder-val="{{ true }}">
-              <button type="button" data-btn="secondary" onClick="{{ showMore }}" style="font:inherit;margin-top:16px;font-size:14px;font-weight:800;color:{{ ink }};background:{{ surface }};border:2px solid {{ border }};padding:12px 22px;cursor:pointer">{{ moreLabel }}</button>
-            </sc-if>
           </sc-if>
 
           <!-- гейт гостя (REQ-20): описание и путь курса открыты, урок — после регистрации -->
@@ -363,10 +390,10 @@
   </dc-import>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл · документы не загружены&quot;,&quot;курс начат&quot;,&quot;пройден · сертификат доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;школа готовится&quot;,&quot;ошибка блока отзывов&quot;,&quot;ошибка блока событий&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;courseCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;3&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;22&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;ownReview&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не оставлен&quot;,&quot;не оставлен · пройдено 3 курса&quot;,&quot;поля не заполнены&quot;,&quot;не отправился&quot;,&quot;на проверке&quot;,&quot;опубликован&quot;,&quot;не опубликован&quot;,&quot;вышли из аккаунта&quot;,&quot;длиннее предела&quot;,&quot;не загрузился&quot;],&quot;default&quot;:&quot;не оставлен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Отзыв выпускника&quot;},&quot;reviewCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;0&quot;,&quot;2&quot;,&quot;26&quot;,&quot;200&quot;],&quot;default&quot;:&quot;26&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;schoolEvents&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;предстоящие&quot;,&quot;только прошедшие&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;предстоящие&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;mentoring&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;после курса&quot;,&quot;любому врачу&quot;,&quot;после курса · только наставничество&quot;,&quot;после курса · только стажировка&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;после курса&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Наставничество&quot;},&quot;mentorRequest&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не отправлена&quot;,&quot;отправлена&quot;,&quot;не отправилась&quot;,&quot;вышли из аккаунта&quot;],&quot;default&quot;:&quot;не отправлена&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Наставничество&quot;},&quot;community&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;есть&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;есть&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;viewerState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;гость&quot;,&quot;вошёл · документы не загружены&quot;,&quot;курс начат&quot;,&quot;пройден · сертификат доступен&quot;,&quot;пройден · документы не подтверждены&quot;],&quot;default&quot;:&quot;гость&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dataState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычно&quot;,&quot;загрузка&quot;,&quot;школа готовится&quot;,&quot;ошибка блока отзывов&quot;,&quot;ошибка блока событий&quot;,&quot;ошибка списка курсов&quot;],&quot;default&quot;:&quot;обычно&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;courseCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;3&quot;,&quot;6&quot;,&quot;22&quot;,&quot;62&quot;],&quot;default&quot;:&quot;22&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;search&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;есть совпадения&quot;,&quot;ничего не нашли&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;ownReview&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не оставлен&quot;,&quot;не оставлен · пройдено 3 курса&quot;,&quot;поля не заполнены&quot;,&quot;не отправился&quot;,&quot;на проверке&quot;,&quot;опубликован&quot;,&quot;не опубликован&quot;,&quot;вышли из аккаунта&quot;,&quot;длиннее предела&quot;,&quot;не загрузился&quot;],&quot;default&quot;:&quot;не оставлен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Отзыв выпускника&quot;},&quot;reviewCount&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;0&quot;,&quot;2&quot;,&quot;26&quot;,&quot;200&quot;],&quot;default&quot;:&quot;26&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;schoolEvents&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;предстоящие&quot;,&quot;только прошедшие&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;предстоящие&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;mentoring&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;после курса&quot;,&quot;любому врачу&quot;,&quot;после курса · только наставничество&quot;,&quot;после курса · только стажировка&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;после курса&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Наставничество&quot;},&quot;mentorRequest&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не отправлена&quot;,&quot;отправлена&quot;,&quot;не отправилась&quot;,&quot;вышли из аккаунта&quot;],&quot;default&quot;:&quot;не отправлена&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Наставничество&quot;},&quot;community&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;есть&quot;,&quot;нет&quot;],&quot;default&quot;:&quot;есть&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Данные&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Витрина&quot;}}">
 class Component extends DCLogic {
   state = {
-    isMobile: false, q: '', shown: 10,
+    isMobile: false, qS: null, shown: 10,
     rvShown: 2, rvOpenS: null, rvStarsS: null, rvTextS: null, rvTried: false, rvCourseS: null, rvSent: {}, rvOwnBack: false, rvKey: '',
     mnSentKey: '', backKey: ''
   };
@@ -403,6 +430,7 @@ class Component extends DCLogic {
     const back = this.state.backKey === stKey;
     const reviewsError = stKey === 'ошибка блока отзывов' && !back;
     const evFailed = stKey === 'ошибка блока событий' && !back;
+    const listFailed = stKey === 'ошибка списка курсов' && !back;
     const stReady = !stLoading;
 
     const ink = d ? '#fff' : 'oklch(.21 .02 250)';
@@ -455,15 +483,19 @@ class Component extends DCLogic {
         href: soon ? '#' : 'doctor-course.dc.html',
         rowKicker: practicum ? 'Практикум' : 'Курс',
         rowState: st,
-        rowMeta: soon ? 'готовится' : lessons + ' ' + plural(lessons, 'урок', 'урока', 'уроков') + (modules > 1 ? ' · ' + modules + ' ' + plural(modules, 'модуль', 'модуля', 'модулей') : '')
+        rowMeta: soon ? 'готовится' : lessons + ' ' + plural(lessons, 'урок', 'урока', 'уроков')
       });
     }
     const many = total > 6;
     const myCourses = all.filter(c => c.mine);
-    const q = (this.state.q || '').trim().toLowerCase();
-    const rest = all.filter(c => !c.mine && (!q || c.title.toLowerCase().includes(q)));
-    const shown = q ? rest : rest.slice(0, this.state.shown);
-    const left = q ? 0 : rest.length - shown.length;
+    // Поиск: все слова в любом порядке, «ё» и «е» — одна буква (050 EARS-5); карточек «Вы учитесь» он не касается.
+    const words = t => t.toLowerCase().replace(/ё/g, 'е').split(/\s+/).filter(Boolean);
+    const qText = this.state.qS ?? ({ 'есть совпадения': 'сустава', 'ничего не нашли': 'гомеопатия' })[p.search] ?? '';
+    const qWords = words(qText);
+    const rest = all.filter(c => !c.mine && qWords.every(w => words(c.title).join(' ').includes(w)));
+    const shown = rest.slice(0, this.state.shown);
+    const left = rest.length - shown.length;
+    const setQ = v => this.setState({ qS: v, shown: 10 });
     const published = all.filter(c => !c.soon).length;
     const lessonsTotal = all.filter(c => !c.soon).reduce((a, c) => a + Number(c.metric), 0);
 
@@ -590,7 +622,11 @@ class Component extends DCLogic {
       reviewsSummary: '4,8 из 5 · ' + rvTotal + ' ' + plural(rvTotal, 'отзыв', 'отзыва', 'отзывов'),
       reviewsEmptyText: gradShow ? 'Отзывов пока нет — ваш может стать первым.' : 'Отзывов пока нет. Отзыв можно оставить после прохождения курса.',
       dark: d, isDesktop: !m, isMobile: m,
-      q: this.state.q, setQ: e => this.setState({ q: e.target.value }),
+      q: qText, setQ: e => setQ(e.target.value), resetQ: () => setQ(''),
+      narrowed: qWords.length > 0, chipLabel: 'Курс: ' + qText.trim(), chipAria: 'Убрать фильтр: Курс: ' + qText.trim(),
+      listOk: !listFailed, listFailed, listRetry: () => this.setState({ backKey: stKey }),
+      countNote: rest.length ? (qWords.length ? 'Найдено: ' : 'Всего: ') + rest.length + ' ' + plural(rest.length, 'курс', 'курса', 'курсов') + (left > 0 ? ' · показаны первые ' + shown.length : '') : '',
+      noMatchTitle: 'Курса «' + qText.trim() + '» в этой школе нет',
       toggleTheme: () => this.setState({ darkV: !d }),
       themeIcon: d ? '☀' : '☾',
       guest, loggedIn, started, completed, certReady, certWaiting,
@@ -599,9 +635,8 @@ class Component extends DCLogic {
       heroBadge,
       courses: all, courseGap: m ? '12px' : '16px', rowGap: m ? '0' : '8px',
       fewCourses: !many, manyCourses: many, hasMine: many && myCourses.length > 0, myCourses,
-      allCoursesLabel: (myCourses.length ? 'Остальные курсы школы · ' : 'Все курсы школы · ') + rest.length,
-      courseRows: shown, hasRows: shown.length > 0, noRows: !!q && shown.length === 0,
-      hasMore: left > 0, moreLabel: 'Показать ещё ' + Math.min(10, left) + ' · осталось ' + left,
+      courseRows: shown, hasRows: !listFailed && shown.length > 0, noRows: !listFailed && shown.length === 0,
+      hasMore: !listFailed && left > 0,
       showMore: () => this.setState(s => ({ shown: s.shown + 10 })),
       showGate: guest && !stEmpty,
       gateBorder: m ? hairline : border,

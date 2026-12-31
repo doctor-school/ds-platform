@@ -179,7 +179,9 @@ export class LearningCourseEvaluator implements LearningEvalContext {
         : unlock.kind === "immediate"
           ? U.immediate
           : unlock.kind === "after-previous"
-            ? U.afterPrevious
+            ? this.index.lessons.size === 1
+              ? U.afterPreviousStep
+              : U.afterPrevious
             : unlock.kind === "from-date"
               ? U.fromDate(formatSummaryDate(unlock.instant))
               : U.expression(this.clause(unlock.rule, this.unlockScope(ref)) ?? LEARNING_COPY_RU.phrase.always);
@@ -196,7 +198,8 @@ export class LearningCourseEvaluator implements LearningEvalContext {
   /**
    * The one opening rule that is true of every lesson (EARS-7): `immediate`
    * WHILE none is held, another WHILE it holds them all. Else null, and the
-   * summary says nothing of the opening. A course without lessons has its own.
+   * summary says nothing of the opening. A course without lessons has its own;
+   * one with a single open lesson, the rule of its steps (023 EARS-11).
    */
   private summaryUnlock(ref: LearningItemRef): LearningUnlock | null {
     const FREE: LearningUnlock = { kind: "immediate" };
@@ -217,11 +220,32 @@ export class LearningCourseEvaluator implements LearningEvalContext {
       });
     });
     if (rules.length === 0) return this.effectiveUnlock(ref);
+    if (rules.length === 1 && same(FREE)(rules[0]!)) return this.stepsUnlock(this.index.course.modules.flatMap((m) => m.lessons)[0]!);
     if (rules.every(same(FREE))) return FREE;
     const last = rules.at(-1);
     // The first lesson of the course has none before it: an order leaves it open.
     const held = last?.kind === "after-previous" && same(FREE)(rules[0]!) ? rules.slice(1) : rules;
     return last && last.kind !== "immediate" && held.every(same(last)) ? last : null;
+  }
+
+  /**
+   * 023 EARS-11 — the one opening rule true of every step of the course's only
+   * lesson, itself open: `immediate` or `after-previous`; else null.
+   */
+  private stepsUnlock({ id, steps }: LearningLessonModel): LearningUnlock | null {
+    const entry = steps.findIndex(isEntryTest);
+    const waitsForEntry = entry >= 0 && this.setting("test.entryRequired", { kind: "lesson", id });
+    // `after-previous` holds nothing on the first step.
+    const kindOf = (step: LearningStepModel, n: number): LearningUnlock["kind"] => {
+      const { kind } = this.effectiveUnlock({ kind: "step", id: step.id });
+      return n === 0 && kind === "after-previous" ? "immediate" : kind;
+    };
+    const [first = "immediate", ...rest] = steps.map(kindOf);
+    if (first !== "immediate" || new Set(rest).size > 1) return null;
+    // EARS-18 — a required entry test holds the other steps until it is submitted.
+    if (waitsForEntry && (entry > 0 || rest[0] === "immediate")) return null;
+    const kind = rest[0] ?? "immediate";
+    return kind === "immediate" || kind === "after-previous" ? { kind } : null;
   }
 
   /** EARS-7 — an item's unlock; `after-previous` holds nothing WHILE the order around the item is free. */

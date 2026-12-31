@@ -410,7 +410,7 @@ test("024 V-36 EARS-17, EARS-64: a course names its required events only while i
   await addJourneyLessonEvent(editor, lesson, optional, "optional");
   await openPath(j);
   await expect(
-    doctor.getByText(/Курс засчитывается, когда пройдены все уроки\./).first(),
+    doctor.getByText(/Курс засчитывается, когда пройдены все шаги\./).first(),
   ).toBeVisible();
   await expect(doctor.getByText(/обязательн/i)).toHaveCount(0);
   await screen(doctor, "path-no-required");

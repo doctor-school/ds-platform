@@ -1,4 +1,4 @@
-import type { LearningConditionNode, LearningConditionType } from "@ds/schemas";
+import type { LearningConditionNode, LearningConditionType, LearningRuleNode } from "@ds/schemas";
 import { LEARNING_CONDITION_TYPES, LEARNING_EVALUATOR_CONDITION } from "@ds/schemas";
 import { LEARNING_COPY_RU } from "../copy/learning-copy-ru.js";
 import type { LearningRequiredEventModel } from "../model.js";
@@ -87,6 +87,12 @@ export function requiredEventMet(required: LearningRequiredEventModel, ctx: Lear
     required.markedOn.some((rowId) => ctx.facts.marked(rowId)) ||
     required.metBy.some((eventId) => ctx.facts.eventAttended(eventId, required.onlineShare))
   );
+}
+
+/** Whether a lesson's rule is met only with every step done. */
+function needsAllSteps(rule: LearningRuleNode): boolean {
+  if ("all" in rule) return rule.all.some(needsAllSteps);
+  return "condition" in rule && rule.condition === "all-steps-done";
 }
 
 function clubGatedOff(scope: LearningItemRef, ctx: LearningEvalContext): boolean {
@@ -227,11 +233,16 @@ export const LEARNING_CONDITION_CATALOG: Readonly<Record<LearningConditionType, 
       const lessons = ctx.index.modules.get(scope.id)?.lessons ?? [];
       return lessons.length > 0 && lessons.every((l) => ctx.done({ kind: "lesson", id: l.id }));
     },
-    // 023 EARS-12 — a one-module course has no module level on any doctor screen.
-    phrase: (_node, scope, ctx) =>
-      scope.kind === "course" && ctx.index.course.modules.length > 1
-        ? LEARNING_COPY_RU.phrase.modulesDone
-        : LEARNING_COPY_RU.phrase.lessonsDone,
+    // 023 EARS-12 — a one-module course has no module level on any doctor screen;
+    // 023 EARS-11 — a course with one lesson that needs all its steps speaks of them.
+    phrase: (_node, scope, ctx) => {
+      if (scope.kind !== "course") return LEARNING_COPY_RU.phrase.lessonsDone;
+      if (ctx.index.course.modules.length > 1) return LEARNING_COPY_RU.phrase.modulesDone;
+      const lessons = [...ctx.index.lessons.keys()];
+      return lessons.length === 1 && needsAllSteps(ctx.setting("completion.lesson", { kind: "lesson", id: lessons[0]! }))
+        ? LEARNING_COPY_RU.phrase.allStepsDone
+        : LEARNING_COPY_RU.phrase.lessonsDone;
+    },
   },
 };
 

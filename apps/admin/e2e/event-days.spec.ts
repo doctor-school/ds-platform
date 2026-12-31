@@ -23,6 +23,13 @@ const TOO_LONG = "Слишком долго: мероприятие длится
 const SKIPPED = "В этом городе в указанный день нет такого времени";
 const LENGTH_MAX = "Слишком много: максимум 1440 минут (24 часа).";
 
+/** The line of the event page, whose own function decides whether it has the year (#5214). */
+const siteLine = (rest: string) =>
+  new RegExp(
+    `^Сейчас на сайте: 23 апреля(?: 2031)?, ${rest.replace(/[()+]/gu, "\\$&")}$`,
+    "u",
+  );
+
 const start = (page: Page) => page.locator("#startsAt");
 const end = (page: Page) => page.locator("#endsAt");
 const minutes = (page: Page) => page.locator("#durationMin");
@@ -108,7 +115,7 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
       "Продолжительность: 2 дня",
     );
     await expect(page.getByTestId("event-site-line")).toHaveText(
-      "Сейчас на сайте: 23 апреля, 10:00 (МСК+7) · 1920 минут",
+      siteLine("10:00 (МСК+7) · 1920 минут"),
     );
     await evidenceShot(page, "after-in-person-range", { desktopWidth: 1280 });
 
@@ -254,7 +261,7 @@ test.describe("007 EARS-27 — the start and the end of an in-person event", () 
       "Продолжительность: 3 дня",
     );
     await expect(page.getByTestId("event-site-line")).toHaveText(
-      "Сейчас на сайте: 23 апреля, 10:00 (МСК) · 2880 минут",
+      siteLine("10:00 (МСК) · 2880 минут"),
     );
     await page.getByTestId("submit-event").click();
     await expect.poll(() => sent.length).toBe(1);

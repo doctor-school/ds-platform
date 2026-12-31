@@ -7,7 +7,7 @@ import {
   EVENT_VENUE_SHAPE,
   EventVenueTimeZoneSchema,
   type EventTimeRefusal,
-  LocalDateTimeSchema,
+  LocalStartSchema,
 } from "./event-venue.schema.js";
 import { EventParticipationFormatSchema } from "./participation.schema.js";
 
@@ -645,9 +645,9 @@ export const CreateEventFieldsSchema = z.object({
    * per-parse error map and leak English into the admin RU rendering (#200). */
   startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME).optional(),
   /** In person: the same wall-clock value in the zone of the city (007 EARS-26). */
-  startsAtLocal: LocalDateTimeSchema.optional(),
+  startsAtLocal: LocalStartSchema.optional(),
   /** In person: the end in the same clock; the server stores the length (007 EARS-27). */
-  endsAtLocal: LocalDateTimeSchema.optional(),
+  endsAtLocal: LocalStartSchema.optional(),
   /** 007 EARS-26 — the city: required in person, optional for a hybrid event. */
   ...EVENT_CITY_INPUT_SHAPE,
   /** Online and hybrid: the length in minutes. */
@@ -750,7 +750,7 @@ export type CreateEventRequest = z.infer<typeof CreateEventRequestSchema>;
 export const CopyEventRequestSchema = z
   .object({
     startsAt: OffsetInstantInputSchema.optional(),
-    startsAtLocal: LocalDateTimeSchema.optional(),
+    startsAtLocal: LocalStartSchema.optional(),
     asReplacement: z.boolean().optional(),
   })
   .strict()
@@ -829,9 +829,9 @@ export const UpdateEventRequestSchema = z.object({
    * The same in the zone of the city, for an event this edit leaves in person.
    * With neither key a new zone keeps the stored hours (007 EARS-28).
    */
-  startsAtLocal: LocalDateTimeSchema.optional(),
+  startsAtLocal: LocalStartSchema.optional(),
   /** The end beside it (007 EARS-27); omitted keeps the length. */
-  endsAtLocal: LocalDateTimeSchema.optional(),
+  endsAtLocal: LocalStartSchema.optional(),
   /** 007 EARS-26 — the city; omitted leaves it, `null` clears it. */
   ...EVENT_CITY_INPUT_SHAPE,
   /**

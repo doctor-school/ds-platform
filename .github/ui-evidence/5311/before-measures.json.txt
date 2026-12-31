@@ -1,0 +1,8234 @@
+[
+ {
+  "host": "doctor",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-home-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 933.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-home-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-home-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 933.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-home-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 204.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 284,
+    "where": "card"
+   },
+   {
+    "text": "3 января, воскресенье",
+    "lines": 1,
+    "clear": 162.6,
+    "where": "heading"
+   },
+   {
+    "text": "3 января · вс",
+    "lines": 1,
+    "clear": 283.6,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 155.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 282.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 3 января, воскресенье",
+   "card: 3 января · вс",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 204.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 284,
+    "where": "card"
+   },
+   {
+    "text": "3 января, воскресенье",
+    "lines": 1,
+    "clear": 162.6,
+    "where": "heading"
+   },
+   {
+    "text": "3 января · вс",
+    "lines": 1,
+    "clear": 283.6,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 155.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 282.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 3 января, воскресенье",
+   "card: 3 января · вс",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 686.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 688.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 82,
+    "where": "card"
+   },
+   {
+    "text": "3 января, воскресенье",
+    "lines": 1,
+    "clear": 646.6,
+    "where": "heading"
+   },
+   {
+    "text": "3 января · вс",
+    "lines": 1,
+    "clear": 81.6,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 639.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 80.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 3 января, воскресенье",
+   "card: 3 января · вс",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 686.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 688.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 82,
+    "where": "card"
+   },
+   {
+    "text": "3 января, воскресенье",
+    "lines": 1,
+    "clear": 646.6,
+    "where": "heading"
+   },
+   {
+    "text": "3 января · вс",
+    "lines": 1,
+    "clear": 81.6,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 639.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 80.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 3 января, воскресенье",
+   "card: 3 января · вс",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-signed-390-light.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 19.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 204.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 284,
+    "where": "card"
+   },
+   {
+    "text": "5 января, вторник",
+    "lines": 1,
+    "clear": 203.4,
+    "where": "heading"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 285.4,
+    "where": "card"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 285.4,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 222.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 283.7,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 5 января, вторник",
+   "card: 5 января · вт",
+   "heading: 6 января, среда",
+   "card: 6 января · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 19.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 204.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 284,
+    "where": "card"
+   },
+   {
+    "text": "5 января, вторник",
+    "lines": 1,
+    "clear": 203.4,
+    "where": "heading"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 285.4,
+    "where": "card"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 285.4,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 222.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 283.7,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 5 января, вторник",
+   "card: 5 января · вт",
+   "heading: 6 января, среда",
+   "card: 6 января · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 505.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 1,
+    "clear": 502.2,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 1,
+    "clear": 503.6,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 686.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 688.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 82,
+    "where": "card"
+   },
+   {
+    "text": "5 января, вторник",
+    "lines": 1,
+    "clear": 687.4,
+    "where": "heading"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 83.4,
+    "where": "card"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 83.4,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 706.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 81.7,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 5 января, вторник",
+   "card: 5 января · вт",
+   "heading: 6 января, среда",
+   "card: 6 января · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "upcoming",
+  "url": "/events",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-upcoming-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 505.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 1,
+    "clear": 502.2,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 1,
+    "clear": 503.6,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 686.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "2 января, суббота",
+    "lines": 1,
+    "clear": 688.3,
+    "where": "heading"
+   },
+   {
+    "text": "2 января · сб",
+    "lines": 1,
+    "clear": 82,
+    "where": "card"
+   },
+   {
+    "text": "5 января, вторник",
+    "lines": 1,
+    "clear": 687.4,
+    "where": "heading"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 83.4,
+    "where": "card"
+   },
+   {
+    "text": "5 января · вт",
+    "lines": 1,
+    "clear": 83.4,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 706.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 81.7,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 2 января, суббота",
+   "card: 2 января · сб",
+   "heading: 5 января, вторник",
+   "card: 5 января · вт",
+   "heading: 6 января, среда",
+   "card: 6 января · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-guest-390-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-signed-390-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт",
+   "card: 22 декабря · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт",
+   "card: 22 декабря · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт",
+   "card: 22 декабря · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past",
+  "url": "/events?tense=past",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "26 декабря · сб",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "25 декабря · пт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "24 декабря · чт",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 26 декабря · сб",
+   "card: 25 декабря · пт",
+   "card: 24 декабря · чт",
+   "card: 22 декабря · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past-september",
+  "url": "/events?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-september-guest-390-light.png",
+  "dates": [
+   {
+    "text": "26 сентября · сб",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 260.3,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 261.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 261.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 261.8,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 261.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 261.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 261.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 26 сентября · сб",
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср",
+   "card: 22 сентября · вт",
+   "card: 21 сентября · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past-september",
+  "url": "/events?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-september-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "26 сентября · сб",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 260.3,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 261.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 261.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 261.8,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 261.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 261.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 261.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 26 сентября · сб",
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср",
+   "card: 22 сентября · вт",
+   "card: 21 сентября · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past-september",
+  "url": "/events?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-september-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "26 сентября · сб",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 58.3,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 59.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 59.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 59.8,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 59.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 59.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 59.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 26 сентября · сб",
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср",
+   "card: 22 сентября · вт",
+   "card: 21 сентября · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "past-september",
+  "url": "/events?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-past-september-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "26 сентября · сб",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 58.3,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 59.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 59.8,
+    "where": "card"
+   },
+   {
+    "text": "22 сентября · вт",
+    "lines": 1,
+    "clear": 59.8,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 59.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 59.6,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября · пн",
+    "lines": 1,
+    "clear": 59.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 26 сентября · сб",
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср",
+   "card: 22 сентября · вт",
+   "card: 21 сентября · пн"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-guest-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-guest-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-signed-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "month",
+  "url": "/events?view=month",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-month-signed-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-expert-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-guest-390-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-guest-390-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-guest-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-guest-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-signed-390-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-signed-390-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-signed-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "course-path",
+  "url": "/courses/golden-course-clinical-cardiology-12",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-course-path-signed-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-events-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 155.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 282.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 222.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 283.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 283.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 200.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 193.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 278.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 223.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 284.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 283.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 153.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 280.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 200.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 283.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-events-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 155.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 282.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 222.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 283.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 283.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 200.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 193.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 278.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 223.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 284.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 283.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 153.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 280.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 200.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 283.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-events-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 837.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 850.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 803.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 80.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 870.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 81.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 81.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 848.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 841.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 76.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 871.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 82.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 81.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 801.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 78.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 848.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 81.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-events-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 837.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 850.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 803.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 80.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 870.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 81.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 81.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 848.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 841.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 76.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 871.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 82.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 81.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 801.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 78.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 848.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 81.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-recordings-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 270.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 270,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 267.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-recordings-signed-390-light.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 270.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 270,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 267.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-recordings-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 68.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 68,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 65.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-my-recordings-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 68.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 68,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 65.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/events/golden-doctor-congress",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-sign-in-card-guest-390-light.png",
+  "dates": [
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 246.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 15 января · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/events/golden-doctor-congress",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-sign-in-card-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 246.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 15 января · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/events/golden-doctor-congress",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-sign-in-card-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 76.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 15 января · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "doctor",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/events/golden-doctor-congress",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-doctor-sign-in-card-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 76.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 15 января · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-home-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "30 декабря",
+    "lines": 1,
+    "clear": 173.7,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "27 декабря",
+    "lines": 1,
+    "clear": 175,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 174.5,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 174.5,
+    "where": "other"
+   },
+   {
+    "text": "24 декабря",
+    "lines": 1,
+    "clear": 174,
+    "where": "other"
+   },
+   {
+    "text": "23 декабря",
+    "lines": 1,
+    "clear": 174.2,
+    "where": "other"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "other: 30 декабря",
+   "other: 29 декабря",
+   "other: 27 декабря",
+   "other: 26 декабря",
+   "other: 25 декабря",
+   "other: 24 декабря",
+   "other: 23 декабря"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-home-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "30 декабря",
+    "lines": 1,
+    "clear": 173.7,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "27 декабря",
+    "lines": 1,
+    "clear": 175,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 174.1,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 174.5,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 174.5,
+    "where": "other"
+   },
+   {
+    "text": "24 декабря",
+    "lines": 1,
+    "clear": 174,
+    "where": "other"
+   },
+   {
+    "text": "23 декабря",
+    "lines": 1,
+    "clear": 174.2,
+    "where": "other"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "other: 30 декабря",
+   "other: 29 декабря",
+   "other: 27 декабря",
+   "other: 26 декабря",
+   "other: 25 декабря",
+   "other: 24 декабря",
+   "other: 23 декабря"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-home-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 837.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "30 декабря",
+    "lines": 1,
+    "clear": 144.1,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "27 декабря",
+    "lines": 1,
+    "clear": 145.4,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 144.9,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 144.9,
+    "where": "other"
+   },
+   {
+    "text": "24 декабря",
+    "lines": 1,
+    "clear": 144.4,
+    "where": "other"
+   },
+   {
+    "text": "23 декабря",
+    "lines": 1,
+    "clear": 144.6,
+    "where": "other"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "other: 30 декабря",
+   "other: 29 декабря",
+   "other: 27 декабря",
+   "other: 26 декабря",
+   "other: 25 декабря",
+   "other: 24 декабря",
+   "other: 23 декабря"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "home",
+  "url": "/",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-home-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 837.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "30 декабря",
+    "lines": 1,
+    "clear": 144.1,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "29 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "27 декабря",
+    "lines": 1,
+    "clear": 145.4,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "26 декабря",
+    "lines": 1,
+    "clear": 144.5,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 144.9,
+    "where": "other"
+   },
+   {
+    "text": "25 декабря",
+    "lines": 1,
+    "clear": 144.9,
+    "where": "other"
+   },
+   {
+    "text": "24 декабря",
+    "lines": 1,
+    "clear": 144.4,
+    "where": "other"
+   },
+   {
+    "text": "23 декабря",
+    "lines": 1,
+    "clear": 144.6,
+    "where": "other"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "other: 30 декабря",
+   "other: 29 декабря",
+   "other: 27 декабря",
+   "other: 26 декабря",
+   "other: 25 декабря",
+   "other: 24 декабря",
+   "other: 23 декабря"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-signed-390-light.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 19.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 19.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 2,
+    "clear": 122.7,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 505.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 1,
+    "clear": 502.2,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 1,
+    "clear": 503.6,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "upcoming",
+  "url": "/webinars",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-upcoming-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "1 января, пт · Doctor.School",
+    "lines": 1,
+    "clear": 505.7,
+    "where": "other"
+   },
+   {
+    "text": "4 января, пн · Doctor.School",
+    "lines": 1,
+    "clear": 502.2,
+    "where": "other"
+   },
+   {
+    "text": "6 января, ср · Doctor.School",
+    "lines": 1,
+    "clear": 503.6,
+    "where": "other"
+   },
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 673.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "other: 1 января, пт · Doctor.School",
+   "other: 4 января, пн · Doctor.School",
+   "other: 6 января, ср · Doctor.School",
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-guest-390-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-signed-390-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 265.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 267.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 264.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 266.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 269.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past",
+  "url": "/webinars?tense=past",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "30 декабря · ср",
+    "lines": 1,
+    "clear": 63.8,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "29 декабря · вт",
+    "lines": 1,
+    "clear": 65.6,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "28 декабря · пн",
+    "lines": 1,
+    "clear": 62.9,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "23 декабря · ср",
+    "lines": 1,
+    "clear": 64.3,
+    "where": "card"
+   },
+   {
+    "text": "22 декабря · вт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   },
+   {
+    "text": "17 декабря · чт",
+    "lines": 1,
+    "clear": 67.6,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 30 декабря · ср",
+   "card: 29 декабря · вт",
+   "card: 28 декабря · пн",
+   "card: 23 декабря · ср",
+   "card: 22 декабря · вт",
+   "card: 17 декабря · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past-september",
+  "url": "/webinars?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-september-guest-390-light.png",
+  "dates": [
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 260.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past-september",
+  "url": "/webinars?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-september-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 260.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 260.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past-september",
+  "url": "/webinars?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-september-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 58.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "past-september",
+  "url": "/webinars?tense=past&from=2026-09-21&to=2026-09-27",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-past-september-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "25 сентября · пт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "24 сентября · чт",
+    "lines": 1,
+    "clear": 58.2,
+    "where": "card"
+   },
+   {
+    "text": "23 сентября · ср",
+    "lines": 1,
+    "clear": 58.3,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 25 сентября · пт",
+   "card: 24 сентября · чт",
+   "card: 23 сентября · ср"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-guest-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-guest-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг · сегодня",
+    "lines": 1,
+    "clear": 90.6,
+    "where": "agenda"
+   }
+  ],
+  "bare": [
+   "agenda: 31 декабря, четверг · сегодня"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-signed-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "month",
+  "url": "/webinars?view=month",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-month-signed-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-guest-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "expert",
+  "url": "/experts/golden-expert-published",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-expert-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-guest-390-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-guest-390-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-guest-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-guest-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "15 января 2027 · пт",
+    "lines": 1,
+    "clear": 243.7,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 243.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 243.5,
+    "where": "card"
+   },
+   {
+    "text": "15 января 2027 · пт",
+    "lines": 1,
+    "clear": 243.7,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 242.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 241.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 233.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 1,
+    "clear": 226.2,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 231.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "15 января 2027 · пт",
+    "lines": 1,
+    "clear": 41.7,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "partner",
+  "url": "/partners/golden-partner-full",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-partner-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря 2026 · чт",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "10 января 2027 · вс",
+    "lines": 1,
+    "clear": 41.3,
+    "where": "card"
+   },
+   {
+    "text": "14 января 2027 · чт",
+    "lines": 1,
+    "clear": 41.5,
+    "where": "card"
+   },
+   {
+    "text": "15 января 2027 · пт",
+    "lines": 1,
+    "clear": 41.7,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря 2026 · вт",
+    "lines": 1,
+    "clear": 40.8,
+    "where": "card"
+   },
+   {
+    "text": "16 ноября 2026 · пн",
+    "lines": 1,
+    "clear": 39.5,
+    "where": "card"
+   },
+   {
+    "text": "19 октября 2026 · пн",
+    "lines": 1,
+    "clear": 31.5,
+    "where": "card"
+   },
+   {
+    "text": "21 сентября 2026 · пн",
+    "lines": 2,
+    "clear": 45.9,
+    "where": "card"
+   },
+   {
+    "text": "24 августа 2026 · пн",
+    "lines": 1,
+    "clear": 29.7,
+    "where": "card"
+   }
+  ],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "project",
+  "url": "/projects/golden-volume-project-1",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-project-guest-390-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "project",
+  "url": "/projects/golden-volume-project-1",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-project-guest-390-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "project",
+  "url": "/projects/golden-volume-project-1",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-project-guest-1280-light.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "project",
+  "url": "/projects/golden-volume-project-1",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-project-guest-1280-dark.png",
+  "dates": [],
+  "bare": [],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-events-signed-390-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 155.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 282.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 222.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 283.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 283.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 200.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 193.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 278.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 223.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 284.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 283.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 153.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 280.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 200.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 283.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-events-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 189.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 268.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 202.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 286,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 155.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 282.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 222.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 283.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 283.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 200.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 193.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 278.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 223.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 284.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 200,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 283.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 153.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 280.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 200.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 283.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-events-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 837.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 850.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 803.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 80.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 870.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 81.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 81.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 848.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 841.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 76.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 871.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 82.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 81.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 801.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 78.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 848.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 81.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-events",
+  "url": "/account/events",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-events-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "31 декабря, четверг",
+    "lines": 1,
+    "clear": 837.2,
+    "where": "heading"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "31 декабря · чт",
+    "lines": 1,
+    "clear": 66.8,
+    "where": "card"
+   },
+   {
+    "text": "1 января, пятница",
+    "lines": 1,
+    "clear": 850.9,
+    "where": "heading"
+   },
+   {
+    "text": "1 января · пт",
+    "lines": 1,
+    "clear": 84,
+    "where": "card"
+   },
+   {
+    "text": "4 января, понедельник",
+    "lines": 1,
+    "clear": 803.9,
+    "where": "heading"
+   },
+   {
+    "text": "4 января · пн",
+    "lines": 1,
+    "clear": 80.1,
+    "where": "card"
+   },
+   {
+    "text": "6 января, среда",
+    "lines": 1,
+    "clear": 870.6,
+    "where": "heading"
+   },
+   {
+    "text": "6 января · ср",
+    "lines": 1,
+    "clear": 81.7,
+    "where": "card"
+   },
+   {
+    "text": "8 января, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "8 января · пт",
+    "lines": 1,
+    "clear": 81.4,
+    "where": "card"
+   },
+   {
+    "text": "14 января, четверг",
+    "lines": 1,
+    "clear": 848.9,
+    "where": "heading"
+   },
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "15 января, пятница",
+    "lines": 1,
+    "clear": 841.1,
+    "where": "heading"
+   },
+   {
+    "text": "15 января · пт",
+    "lines": 1,
+    "clear": 76.3,
+    "where": "card"
+   },
+   {
+    "text": "17 марта, среда",
+    "lines": 1,
+    "clear": 871.5,
+    "where": "heading"
+   },
+   {
+    "text": "17 марта · ср",
+    "lines": 1,
+    "clear": 82.9,
+    "where": "card"
+   },
+   {
+    "text": "19 марта, пятница",
+    "lines": 1,
+    "clear": 848,
+    "where": "heading"
+   },
+   {
+    "text": "19 марта · пт",
+    "lines": 1,
+    "clear": 81.8,
+    "where": "card"
+   },
+   {
+    "text": "22 марта, понедельник",
+    "lines": 1,
+    "clear": 801.9,
+    "where": "heading"
+   },
+   {
+    "text": "22 марта · пн",
+    "lines": 1,
+    "clear": 78.7,
+    "where": "card"
+   },
+   {
+    "text": "23 марта, вторник",
+    "lines": 1,
+    "clear": 848.5,
+    "where": "heading"
+   },
+   {
+    "text": "23 марта · вт",
+    "lines": 1,
+    "clear": 81.2,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "heading: 31 декабря, четверг",
+   "card: 31 декабря · чт",
+   "heading: 1 января, пятница",
+   "card: 1 января · пт",
+   "heading: 4 января, понедельник",
+   "card: 4 января · пн",
+   "heading: 6 января, среда",
+   "card: 6 января · ср",
+   "heading: 8 января, пятница",
+   "card: 8 января · пт",
+   "heading: 14 января, четверг",
+   "card: 14 января · чт",
+   "heading: 15 января, пятница",
+   "card: 15 января · пт",
+   "heading: 17 марта, среда",
+   "card: 17 марта · ср",
+   "heading: 19 марта, пятница",
+   "card: 19 марта · пт",
+   "heading: 22 марта, понедельник",
+   "card: 22 марта · пн",
+   "heading: 23 марта, вторник",
+   "card: 23 марта · вт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-recordings-signed-390-light.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 270.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 270,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 267.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-recordings-signed-390-dark.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 270.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 278.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 267.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 270,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 267.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-recordings-signed-1280-light.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 68.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 68,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 65.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "my-recordings",
+  "url": "/account/events?tab=recordings",
+  "who": "signed",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-my-recordings-signed-1280-dark.png",
+  "dates": [
+   {
+    "text": "11 декабря · пт",
+    "lines": 1,
+    "clear": 68.9,
+    "where": "card"
+   },
+   {
+    "text": "1 декабря · вт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   },
+   {
+    "text": "29 октября · чт",
+    "lines": 1,
+    "clear": 65.9,
+    "where": "card"
+   },
+   {
+    "text": "27 октября · вт",
+    "lines": 1,
+    "clear": 68,
+    "where": "card"
+   },
+   {
+    "text": "23 октября · пт",
+    "lines": 1,
+    "clear": 65.5,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 11 декабря · пт",
+   "card: 1 декабря · вт",
+   "card: 29 октября · чт",
+   "card: 27 октября · вт",
+   "card: 23 октября · пт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/webinars/golden-event-upcoming",
+  "who": "guest",
+  "width": 390,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-sign-in-card-guest-390-light.png",
+  "dates": [
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 246.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 14 января · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/webinars/golden-event-upcoming",
+  "who": "guest",
+  "width": 390,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-sign-in-card-guest-390-dark.png",
+  "dates": [
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 246.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 14 января · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/webinars/golden-event-upcoming",
+  "who": "guest",
+  "width": 1280,
+  "theme": "light",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-sign-in-card-guest-1280-light.png",
+  "dates": [
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 14 января · чт"
+  ],
+  "overflow": 0
+ },
+ {
+  "host": "academy",
+  "name": "sign-in-card",
+  "url": "/login?returnTo=/webinars/golden-event-upcoming",
+  "who": "guest",
+  "width": 1280,
+  "theme": "dark",
+  "status": 200,
+  "errors": [],
+  "file": "before-academy-sign-in-card-guest-1280-dark.png",
+  "dates": [
+   {
+    "text": "14 января · чт",
+    "lines": 1,
+    "clear": 76.1,
+    "where": "card"
+   }
+  ],
+  "bare": [
+   "card: 14 января · чт"
+  ],
+  "overflow": 0
+ }
+]

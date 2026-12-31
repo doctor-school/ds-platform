@@ -6,14 +6,20 @@
  * session present, so `deploy-prod.yml` decides the rollback itself:
  *
  *   node tools/deploy/auto-rollback.mjs bake --sha <sha> [--rehearse true|false]
- *     After a successful release: polls /v1/health for BAKE_MINUTES. Red = RED_STREAK
- *     failed probes in a row (one blip is not a broken release). Writes
- *     `verdict=green|red` and `detail=<the last failed probe>` to $GITHUB_OUTPUT.
+ *       [--region <r>] [--second true|false] [--first-region <r>] [--first-seen <line>]
+ *     After a successful release: polls /v1/health for BAKE_MINUTES. The window ends
+ *     early at RED_STREAK failed probes in a row (one blip is not a broken release):
+ *     red when one of them got an answer, `unreachable` when none did — this machine may
+ *     have lost its path, so the job `bake-again` watches a window of its own on another
+ *     one (`--second true`, #5267; its verdicts: `runBake`). Writes `verdict`,
+ *     `detail=<why>` and `seen=<evidence line>` to $GITHUB_OUTPUT.
  *     `--rehearse true` (#4694, input `rehearse_rollback`): no probe, red at once.
  *
  *   node tools/deploy/auto-rollback.mjs decide --sha <sha> [--rehearse true|false] --terminal <t>
  *       --previous-sha <p> --failed-phase <ph> --failed-reason <r>
- *       --bake-result <job result> --bake-verdict <v> --bake-detail <d>
+ *       --bake-result <job result> --bake-verdict <v> --bake-detail <d> --bake-region <r>
+ *       --bake-again-result <job result> --bake-again-verdict <v>
+ *       --bake-again-detail <d> --bake-again-region <r>
  *     Writes `action=rollback|notify|none`, `target=<previous sha>` and `text=<one
  *     line>` — the rollback's `reason` input, or why no rollback runs.
  *
@@ -32,6 +38,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { isMain } from "./lib/is-main.mjs";
 import { PROD_HEALTH_URL } from "./lib/remote.mjs";
+import { causeOf } from "./lib/retrying-fetch.mjs";
 import {
   classifyMigration,
   migrationChanges,
@@ -44,7 +51,7 @@ import { postToMattermost } from "./release-notes.mjs";
 /** The bake window after a successful release, and its probe cadence. */
 export const BAKE_MINUTES = 10;
 export const BAKE_INTERVAL_S = 30;
-/** Failed probes in a row that make the window red (~1.5 min of a down API). */
+/** Failed probes in a row that end the window (~1.5 min of a down API). */
 export const RED_STREAK = 3;
 const PROBE_TIMEOUT_MS = 10_000;
 
@@ -105,6 +112,9 @@ export const REHEARSAL_PREFIX = "репетиция автоотката:";
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const TEXT_MAX = 200;
+/** A rollback reason that names two machines, and a notice that adds a hold to it. */
+const TWO_MACHINES_MAX = 400;
+const NOTICE_MAX = 600;
 
 /** One line, no control characters, bounded: it rides a workflow input and a notice. */
 export function oneLine(text, max = TEXT_MAX) {
@@ -118,57 +128,80 @@ export function oneLine(text, max = TEXT_MAX) {
 
 /**
  * One /v1/health probe: green only on 200, `status: "ok"` and the released SHA as
- * `version` (the smoke's own `--expect-sha` rule, smoke-prod.mjs).
+ * `version` (the smoke's own `--expect-sha` rule, smoke-prod.mjs). `answered` is false
+ * when no reply came, or it broke off while its body was read: that says nothing about
+ * the release, the path of this machine may be lost (#5267).
+ *
+ * @returns {Promise<{ok: boolean, answered: boolean, detail: string}>}
  */
 export async function probeHealth({
   sha,
   fetchImpl = fetch,
   url = PROD_HEALTH_URL,
 }) {
+  const lost = (detail) => ({ ok: false, answered: false, detail });
+  const unhealthy = (detail) => ({ ok: false, answered: true, detail });
   let res;
   try {
     res = await fetchImpl(url, {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
   } catch (e) {
-    return {
-      ok: false,
-      detail: `/v1/health unreachable (${oneLine(e?.message, 80)})`,
-    };
+    return lost(`/v1/health unreachable (${oneLine(causeOf(e), 80)})`);
   }
-  if (res.status !== 200)
-    return { ok: false, detail: `/v1/health → ${res.status}` };
+  if (res.status !== 200) return unhealthy(`/v1/health → ${res.status}`);
+  let body;
+  try {
+    body = await res.text();
+  } catch (e) {
+    return lost(`/v1/health reply broke off (${oneLine(causeOf(e), 80)})`);
+  }
   let json;
   try {
-    json = JSON.parse(await res.text());
+    json = JSON.parse(body);
   } catch {
-    return { ok: false, detail: "/v1/health body is not JSON" };
+    return unhealthy("/v1/health body is not JSON");
   }
   if (json?.status !== "ok") {
-    return {
-      ok: false,
-      detail: `/v1/health status=${oneLine(json?.status, 40) || "(absent)"}`,
-    };
+    return unhealthy(
+      `/v1/health status=${oneLine(json?.status, 40) || "(absent)"}`,
+    );
   }
   if (json.version !== sha) {
-    return {
-      ok: false,
-      detail: `/v1/health version=${oneLine(json.version, 40) || "(absent)"} is not ${sha.slice(0, 12)}`,
-    };
+    return unhealthy(
+      `/v1/health version=${oneLine(json.version, 40) || "(absent)"} is not ${sha.slice(0, 12)}`,
+    );
   }
-  return { ok: true, detail: "200 · status=ok · version matches" };
+  return {
+    ok: true,
+    answered: true,
+    detail: "200 · status=ok · version matches",
+  };
 }
 
 /**
- * The bake window: probes every `intervalS` for `minutes`; red on `streak` failed
- * probes in a row, green when the window ends without one. A rehearsal probes
- * nothing and is red at once: the rollback path after it is the real one.
+ * The bake window: probes every `intervalS` for `minutes`; green when it ends without
+ * `streak` failed probes in a row. Such a streak ends it early (#5267):
  *
- * @returns {Promise<{verdict: "green"|"red", detail: string, probes: number}>}
+ *   one of its probes got an answer → red;
+ *   none did, first machine         → unreachable: another machine has to look;
+ *   none did, `second` machine      → red when it never got an answer and is not known to
+ *     be in the region of the first one: two observers agree. Else unconfirmed: a path
+ *     lost after a healthy answer, or one region's path lost for both, is no evidence
+ *     against the release. A region nobody could read counts as different: if GitHub drops
+ *     the file it is read from, a real outage must still roll back.
+ *
+ * A rehearsal probes nothing and is red at once: the rollback path after it is the real one.
+ *
+ * @returns {Promise<{verdict: "green"|"red"|"unreachable"|"unconfirmed", detail: string,
+ *   probes: number, lastError?: {detail: string, at: string}|null, endedAt?: string}>}
  */
 export async function runBake({
   sha,
   rehearse = false,
+  second = false,
+  region = "",
+  firstRegion = "",
   probe = (s) => probeHealth({ sha: s }),
   sleep = (ms) => delay(ms),
   now = () => Date.now(),
@@ -184,23 +217,80 @@ export async function runBake({
     return { verdict: "red", detail: REHEARSAL_DETAIL, probes: 0 };
   }
   const end = now() + minutes * 60_000;
-  let failed = 0;
+  let failed = [];
   let probes = 0;
+  let sawHealthy = false;
+  let lastError = null;
   for (;;) {
+    const at = new Date(now()).toISOString();
     const r = await probe(sha);
     probes += 1;
-    log(`bake probe ${probes}: ${r.ok ? "green" : "red"} — ${r.detail}`);
-    failed = r.ok ? 0 : failed + 1;
-    if (failed >= streak) {
-      return {
-        verdict: "red",
-        detail: `${r.detail} (${failed} probes in a row)`,
-        probes,
-      };
+    log(
+      `bake probe ${probes}: ${r.ok ? "green" : r.answered ? "red" : "no answer"} — ${r.detail}`,
+    );
+    if (r.ok) {
+      failed = [];
+      sawHealthy = true;
+    } else {
+      failed.push(r);
+      lastError = { detail: r.detail, at };
     }
-    if (now() >= end) return { verdict: "green", detail: "", probes };
+    const ended = (verdict, detail) => ({
+      verdict,
+      detail,
+      probes,
+      lastError,
+      endedAt: at,
+    });
+    if (failed.length >= streak) {
+      const answer = failed.findLast((f) => f.answered);
+      const detail = `${(answer ?? r).detail} (${failed.length} probes in a row)`;
+      if (answer) return ended("red", detail);
+      if (!second) return ended("unreachable", detail);
+      if (sawHealthy)
+        return ended("unconfirmed", `${detail}, healthy answers before them`);
+      if (region && region === firstRegion)
+        return ended("unconfirmed", `${detail}, both machines in ${region}`);
+      return ended("red", detail);
+    }
+    if (now() >= end) return ended("green", "");
     await sleep(intervalS * 1000);
   }
+}
+
+/** What one machine saw, in one line of the log, the warning and the job summary. */
+export function bakeEvidence({ region, probes, lastError, endedAt }) {
+  return `region ${region || "unknown"}, probes ${probes}, ${
+    lastError
+      ? `last error ${lastError.at}: ${lastError.detail}`
+      : `no error up to ${endedAt}`
+  }`;
+}
+
+/**
+ * What both machines saw (#5267): lines of the job summary always, a `::warning::` when the
+ * release stands on machines that disagree.
+ */
+export function reportTwoMachines({
+  verdict,
+  first,
+  second,
+  summaryFile,
+  log = (l) => console.log(l),
+}) {
+  if (summaryFile)
+    appendFileSync(
+      summaryFile,
+      `### /v1/health after the release, from two machines: ${verdict}\n\n- first machine: ${first}\n- second machine: ${second}\n`,
+    );
+  if (verdict === "red") return;
+  const outcome =
+    verdict === "green"
+      ? "the first machine lost its path, the second one saw a healthy window; the release stands"
+      : "no machine confirmed the release; it is not rolled back";
+  log(
+    `::warning::/v1/health after the release: ${outcome}. First machine: ${first}. Second machine: ${second}`,
+  );
 }
 
 /**
@@ -301,11 +391,14 @@ export async function classifiedMigrationsViaGit({
 
 /**
  * The decision after a release run. A release that failed after its swap, or whose
- * /v1/health went red in the bake window, rolls back to the SHA live before it —
+ * /v1/health went red in the bake window (on the first machine, or on the second one
+ * after an `unreachable` first, #5267), rolls back to the SHA live before it —
  * unless the range carries a migration neither the classifier proves additive nor its
  * register entry (#4704) marks `safe`: an app rollback over it is the owner's call
  * (spec §10.12 «What the owner keeps»), and an unread range holds by the guard's own «uncertain →
- * hold» rule. Additive migrations stay compatible with the previous code.
+ * hold» rule. Additive migrations stay compatible with the previous code. An
+ * `unreachable` first machine without a green or red second one notifies: missing
+ * evidence is neither a good release nor a broken one.
  *
  * @param {{migrations: Array<{file: string, hold: string|null, unread?: string}>|null}} args
  * @returns {{action: "rollback"|"notify"|"none", target: string, text: string}}
@@ -319,6 +412,11 @@ export function decideAutoRollback({
   bakeResult,
   bakeVerdict,
   bakeDetail,
+  bakeRegion = "",
+  bakeAgainResult = "",
+  bakeAgainVerdict = "",
+  bakeAgainDetail = "",
+  bakeAgainRegion = "",
   migrations,
   rehearse = false,
 }) {
@@ -328,10 +426,11 @@ export function decideAutoRollback({
     action: "notify",
     target: "",
     // A hold rides only the notice, never the rollback's `reason` input.
-    text: oneLine(text, 400),
+    text: oneLine(text, NOTICE_MAX),
   });
 
   let cause;
+  let causeMax = TEXT_MAX;
   if (terminal === "unknown") {
     return notify(
       `исход релиза ${short} неизвестен (связь с прод-сервером потеряна или 60 минут истекли) — автооткат не запускается`,
@@ -351,6 +450,23 @@ export function decideAutoRollback({
       );
     }
     cause = `${AUTO_ROLLBACK_PREFIX} релиз ${short} красный на шаге ${phase} — ${oneLine(failedReason, 120) || "причина не названа"}`;
+  } else if (terminal === "succeeded" && bakeVerdict === "unreachable") {
+    const saw = (region, detail) =>
+      `${region ? `в ${oneLine(region, 24)}` : "в неизвестном регионе"}: ${oneLine(detail, 120)}`;
+    const first = `первая машина GitHub ${saw(bakeRegion, bakeDetail)}`;
+    const watched = bakeResult === "success" && bakeAgainResult === "success";
+    if (watched && bakeAgainVerdict === "green") return none;
+    if (!watched || bakeAgainVerdict !== "red") {
+      const second =
+        watched && bakeAgainVerdict === "unconfirmed"
+          ? `вторая ${saw(bakeAgainRegion, bakeAgainDetail)}`
+          : `проверка со второй машины не завершилась (bake-again: ${oneLine(bakeAgainResult, 20) || "нет"})`;
+      return notify(
+        `релиз ${short} не подтверждён, проверьте прод: ${first}; ${second}`,
+      );
+    }
+    cause = `${AUTO_ROLLBACK_PREFIX} /v1/health релиза ${short} красный с двух машин — ${first}; вторая ${saw(bakeAgainRegion, bakeAgainDetail)}`;
+    causeMax = TWO_MACHINES_MAX;
   } else if (terminal === "succeeded") {
     if (
       bakeResult === "failure" ||
@@ -389,7 +505,11 @@ export function decideAutoRollback({
       `${cause}; миграция ${held.file} не аддитивна (${oneLine(held.hold, 60)}) — откат кода после неё ждёт решения владельца`,
     );
   }
-  return { action: "rollback", target: previousSha, text: oneLine(cause) };
+  return {
+    action: "rollback",
+    target: previousSha,
+    text: oneLine(cause, causeMax),
+  };
 }
 
 /** The owner's Mattermost notice of an automatic-rollback decision. */
@@ -429,7 +549,14 @@ export async function runAutoRollbackNotice({
 }
 
 const COMMAND_FLAGS = Object.freeze({
-  bake: ["--sha", "--rehearse"],
+  bake: [
+    "--sha",
+    "--rehearse",
+    "--region",
+    "--second",
+    "--first-region",
+    "--first-seen",
+  ],
   decide: [
     "--sha",
     "--rehearse",
@@ -440,6 +567,11 @@ const COMMAND_FLAGS = Object.freeze({
     "--bake-result",
     "--bake-verdict",
     "--bake-detail",
+    "--bake-region",
+    "--bake-again-result",
+    "--bake-again-verdict",
+    "--bake-again-detail",
+    "--bake-again-region",
   ],
   notice: ["--sha", "--action", "--target", "--text", "--dispatch"],
 });
@@ -460,14 +592,15 @@ export function parseArgs(argv) {
   if (!FULL_SHA.test(flags.sha ?? ""))
     return { error: "--sha must be a full 40-hex SHA" };
   // The workflow passes the boolean input as is; unset (an older caller) is false.
-  if (!["true", "false", "", undefined].includes(flags.rehearse))
-    return { error: "--rehearse must be true or false" };
+  for (const name of ["rehearse", "second"])
+    if (!["true", "false", "", undefined].includes(flags[name]))
+      return { error: `--${name} must be true or false` };
   return { command, flags };
 }
 
 function writeOutput(pairs) {
   const text = Object.entries(pairs)
-    .map(([k, v]) => `${k}=${oneLine(v, 400)}\n`)
+    .map(([k, v]) => `${k}=${oneLine(v, NOTICE_MAX)}\n`)
     .join("");
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, text);
@@ -482,11 +615,30 @@ async function main() {
   const f = args.flags;
   if (args.command === "bake") {
     const rehearse = f.rehearse === "true";
-    const r = await runBake({ sha: f.sha, rehearse });
-    // A rehearsal's one line is runBake's own.
-    if (!rehearse)
-      console.log(`bake: ${r.verdict}${r.detail ? ` — ${r.detail}` : ""}`);
+    const second = f.second === "true";
+    const region = f.region ?? "";
+    const r = await runBake({
+      sha: f.sha,
+      rehearse,
+      second,
+      region,
+      firstRegion: f["first-region"] ?? "",
+    });
     writeOutput({ verdict: r.verdict, detail: r.detail });
+    // A rehearsal's one line is runBake's own.
+    if (rehearse) return;
+    const seen = bakeEvidence({ region, ...r });
+    console.log(
+      `bake: ${r.verdict}${r.detail ? ` — ${r.detail}` : ""} (${seen})`,
+    );
+    writeOutput({ seen });
+    if (second)
+      reportTwoMachines({
+        verdict: r.verdict,
+        first: oneLine(f["first-seen"], TWO_MACHINES_MAX) || "not recorded",
+        second: seen,
+        summaryFile: process.env.GITHUB_STEP_SUMMARY,
+      });
     return;
   }
   if (args.command === "decide") {
@@ -494,7 +646,8 @@ async function main() {
     const needsRange =
       FULL_SHA.test(previousSha) &&
       (f.terminal === "failed" ||
-        (f.terminal === "succeeded" && f["bake-verdict"] === "red"));
+        (f.terminal === "succeeded" &&
+          [f["bake-verdict"], f["bake-again-verdict"]].includes("red")));
     const d = decideAutoRollback({
       sha: f.sha,
       terminal: f.terminal,
@@ -504,6 +657,11 @@ async function main() {
       bakeResult: f["bake-result"],
       bakeVerdict: f["bake-verdict"],
       bakeDetail: f["bake-detail"],
+      bakeRegion: f["bake-region"],
+      bakeAgainResult: f["bake-again-result"],
+      bakeAgainVerdict: f["bake-again-verdict"],
+      bakeAgainDetail: f["bake-again-detail"],
+      bakeAgainRegion: f["bake-again-region"],
       rehearse: f.rehearse === "true",
       migrations: needsRange
         ? await classifiedMigrationsViaGit({ from: previousSha, to: f.sha })

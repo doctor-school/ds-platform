@@ -549,11 +549,8 @@ describe("4680: deploy-prod.yml — the public release post", () => {
   it("calls release-public-post.yml only after a newly recorded release whose bake passed, the four secrets passed", () => {
     const job = wf.jobs["public-post"];
     assert.equal(job.uses, "./.github/workflows/release-public-post.yml");
-    assert.deepEqual(job.needs, ["deploy", "bake"]);
-    assert.equal(
-      job.if,
-      "inputs.mode == 'release' && needs.deploy.result == 'success' && needs.deploy.outputs.recorded == 'new' && needs.bake.result == 'success' && needs.bake.outputs.verdict == 'green'",
-    );
+    // Its condition is evaluated in «5267» below.
+    assert.deepEqual(job.needs, ["deploy", "bake", "bake-again"]);
     // GitHub refuses continue-on-error on a job that calls a workflow.
     assert.equal("continue-on-error" in job, false);
     assert.deepEqual(job.with, { sha: "${{ inputs.sha }}" });
@@ -1626,6 +1623,8 @@ describe("4740: the trigger's release is refused unless AUTO_DEPLOY is on", () =
       .map(([name]) => name);
     assert.deepEqual(outlive.sort(), [
       "auto-rollback",
+      // Evaluated on a refused pre-flight in «5267».
+      "public-post",
       "refusal-notice",
       "wake-auto-deploy",
     ]);
@@ -1635,11 +1634,15 @@ describe("4740: the trigger's release is refused unless AUTO_DEPLOY is on", () =
       "always",
       "inputs",
       "needs",
-      `return ${wf.jobs["auto-rollback"].if}`,
+      `return ${wf.jobs["auto-rollback"].if.replaceAll("needs.bake-again", 'needs["bake-again"]')}`,
     );
     const skipped = { result: "skipped", outputs: {} };
     const evaluate = (deploy) =>
-      runs(() => true, { mode: "release" }, { deploy, bake: skipped });
+      runs(
+        () => true,
+        { mode: "release" },
+        { deploy, bake: skipped, "bake-again": skipped },
+      );
     assert.equal(evaluate(skipped), false);
     assert.equal(
       evaluate({ result: "failure", outputs: { terminal: "failed" } }),
@@ -1899,7 +1902,7 @@ describe("4650: the automatic rollback after a release", () => {
   });
 
   it("runs for a release only — a rollback run dispatches nothing, so no loop", () => {
-    assert.deepEqual(job.needs, ["deploy", "bake"]);
+    assert.deepEqual(job.needs, ["deploy", "bake", "bake-again"]);
     assert.match(job.if, /^always\(\) && inputs\.mode == 'release' &&/);
     for (const cond of [
       "needs.deploy.outputs.terminal == 'failed'",
@@ -2008,7 +2011,295 @@ describe("4650: the automatic rollback after a release", () => {
     BAKE_RESULT: "skipped",
     BAKE_VERDICT: "",
     BAKE_DETAIL: "",
+    BAKE_REGION: "",
+    BAKE_AGAIN_RESULT: "skipped",
+    BAKE_AGAIN_VERDICT: "",
+    BAKE_AGAIN_DETAIL: "",
+    BAKE_AGAIN_REGION: "",
   };
+
+  describe("5267: the watch goes on another machine when the first one lost its path", () => {
+    const { bake, "bake-again": again } = wf.jobs;
+
+    /**
+     * Which jobs of a release run start, by GitHub's rules: an `if` without a status
+     * function also needs every needed job to have succeeded. `ends` = how a job that
+     * starts ends; `forced` = how it ends whatever its condition says.
+     */
+    const simulate = ({
+      inputs = {},
+      ends = {},
+      forced = {},
+      cancelled = false,
+    }) => {
+      const needs = {};
+      const started = {};
+      for (const [name, j] of Object.entries(wf.jobs)) {
+        const needed = [j.needs ?? []].flat();
+        const own = Object.fromEntries(needed.map((n) => [n, needs[n]]));
+        const success =
+          !cancelled && needed.every((n) => needs[n].result === "success");
+        const expr = String(j.if ?? "true");
+        const value = new Function(
+          "inputs",
+          "vars",
+          "needs",
+          "always",
+          "cancelled",
+          "startsWith",
+          `return Boolean(${expr.replace(/needs\.([a-z]+-[a-z-]+)/g, 'needs["$1"]')})`,
+        )(
+          {
+            mode: "release",
+            owner_quote: "x",
+            rehearse_rollback: false,
+            ...inputs,
+          },
+          {},
+          own,
+          () => true,
+          () => cancelled,
+          (t, prefix) => String(t ?? "").startsWith(prefix),
+        );
+        const status = /\b(always|cancelled|failure|success)\(\)/.test(expr);
+        started[name] = value && (status || success) && !(name in forced);
+        needs[name] = {
+          outputs: {},
+          ...(started[name]
+            ? { result: "success", ...ends[name] }
+            : { result: "skipped", ...forced[name] }),
+        };
+      }
+      return started;
+    };
+    const deploy = {
+      outputs: { recorded: "new", terminal: "succeeded", "previous-sha": PREV },
+    };
+    const said = (verdict, result = "success") => ({
+      result,
+      outputs: { verdict },
+    });
+    const NAMES = [
+      "bake",
+      "bake-again",
+      "auto-rollback",
+      "public-post",
+      WAKE_JOB,
+    ];
+    const startedOf = (facts) => {
+      const s = simulate(facts);
+      return NAMES.filter((n) => s[n]);
+    };
+
+    it("a normal green release: no second machine, and its skipped job does not skip the public post", () => {
+      assert.deepEqual(startedOf({ ends: { deploy, bake: said("green") } }), [
+        "bake",
+        "public-post",
+        WAKE_JOB,
+      ]);
+    });
+
+    it("unreachable, then green (the incident): the release stands, the public post runs", () => {
+      assert.deepEqual(
+        startedOf({
+          ends: {
+            deploy,
+            bake: said("unreachable"),
+            "bake-again": said("green"),
+          },
+        }),
+        ["bake", "bake-again", "public-post", WAKE_JOB],
+      );
+    });
+
+    it("unreachable, then anything but green: the decision runs, no public post", () => {
+      const rest = { deploy, bake: said("unreachable") };
+      for (const outcome of [
+        said("red"),
+        said("unconfirmed"),
+        said(""),
+        said("", "failure"),
+        said("green", "failure"),
+        said("", "cancelled"),
+      ])
+        assert.deepEqual(
+          startedOf({ ends: { ...rest, "bake-again": outcome } }),
+          ["bake", "bake-again", "auto-rollback", WAKE_JOB],
+          JSON.stringify(outcome),
+        );
+      for (const result of ["skipped", "cancelled", "failure"])
+        assert.deepEqual(
+          startedOf({ ends: rest, forced: { "bake-again": { result } } }),
+          ["bake", "auto-rollback", WAKE_JOB],
+          `never ran: ${result}`,
+        );
+    });
+
+    it("a red bake, a broken one and a rehearsal go to the decision at once, with no second machine", () => {
+      for (const [outcome, inputs] of [
+        [said("red"), {}],
+        [said("", "failure"), {}],
+        [said("unreachable", "failure"), {}],
+        [said("red"), { rehearse_rollback: true }],
+      ])
+        assert.deepEqual(
+          startedOf({ inputs, ends: { deploy, bake: outcome } }),
+          ["bake", "auto-rollback", WAKE_JOB],
+          JSON.stringify([outcome, inputs]),
+        );
+    });
+
+    it("a pre-swap failure and a refused pre-flight start no watch and no post", () => {
+      const failedDeploy = {
+        result: "failure",
+        outputs: {
+          recorded: "new",
+          terminal: "failed",
+          "failed-phase": "pull",
+        },
+      };
+      assert.deepEqual(startedOf({ ends: { deploy: failedDeploy } }), [
+        "auto-rollback",
+        WAKE_JOB,
+      ]);
+      assert.deepEqual(
+        startedOf({ ends: { preflight: { result: "failure" } } }),
+        [WAKE_JOB],
+      );
+    });
+
+    it("a cancelled run and a success recorded before post nothing; a rollback run starts none of it", () => {
+      assert.equal(
+        simulate({
+          cancelled: true,
+          forced: {
+            deploy: { result: "success", ...deploy },
+            bake: said("green"),
+          },
+        })["public-post"],
+        false,
+      );
+      const existing = { outputs: { ...deploy.outputs, recorded: "existing" } };
+      assert.deepEqual(startedOf({ ends: { deploy: existing } }), [WAKE_JOB]);
+      for (const mode of ["rollback", "redeploy"])
+        assert.deepEqual(startedOf({ inputs: { mode }, ends: { deploy } }), []);
+    });
+
+    it("the second job is the first one again: steps, outputs, limits, no secret", () => {
+      assert.equal(again.needs, "bake");
+      assert.equal(again.steps, bake.steps, "one copy of the steps");
+      for (const key of [
+        "outputs",
+        "permissions",
+        "runs-on",
+        "timeout-minutes",
+      ])
+        assert.deepEqual(again[key], bake[key], key);
+      assert.equal(JSON.stringify(again).includes("secrets."), false);
+      assert.equal(environmentOf(again), undefined);
+      assert.deepEqual(bake.env, { SECOND_MACHINE: "false" });
+      assert.deepEqual(again.env, {
+        SECOND_MACHINE: "true",
+        FIRST_REGION: "${{ needs.bake.outputs.region }}",
+        FIRST_SEEN: "${{ needs.bake.outputs.seen }}",
+      });
+    });
+
+    it("the region step hands on the region, or nothing, and never fails the job", () => {
+      const region = bake.steps[0];
+      assert.equal(region.id, "machine");
+      assert.equal(region["continue-on-error"], true);
+      const home = mkdtempSync(path.join(tmpdir(), "bake-region-"));
+      const readRegion = (dir) => {
+        const out = path.join(home, "out");
+        writeFileSync(out, "");
+        const r = spawnSync(
+          "bash",
+          ["-e", "-c", region.run.replaceAll("/home/runner", dir)],
+          {
+            encoding: "utf8",
+            timeout: 30_000,
+            env: { ...process.env, GITHUB_OUTPUT: out },
+          },
+        );
+        assert.equal(r.status, 0, r.stderr);
+        return readFileSync(out, "utf8");
+      };
+      assert.equal(readRegion(path.join(home, "absent")), "region=\n");
+      mkdirSync(path.join(home, "runners/2.330.0"), { recursive: true });
+      const info = path.join(home, "runners/2.330.0/.setup_info");
+      writeFileSync(info, "[]");
+      assert.equal(readRegion(home), "region=\n");
+      writeFileSync(
+        info,
+        '[{"group":"Azure Region","detail":"Region: us-west-2\\nX: y"}]',
+      );
+      assert.equal(readRegion(home), "region=us-west-2\n");
+    });
+
+    it("every fact of both machines reaches the decision", () => {
+      const { env } = step("decide");
+      for (const [prefix, id] of [
+        ["BAKE", "bake"],
+        ["BAKE_AGAIN", "bake-again"],
+      ]) {
+        assert.equal(env[`${prefix}_RESULT`], `\${{ needs.${id}.result }}`);
+        for (const name of ["verdict", "detail", "region"])
+          assert.equal(
+            env[`${prefix}_${name.toUpperCase()}`],
+            `\${{ needs.${id}.outputs.${name} }}`,
+          );
+      }
+      for (const name of ["verdict", "detail", "region", "seen"])
+        assert.ok(bake.outputs[name], name);
+    });
+
+    const LOST = {
+      ...failed,
+      TERMINAL: "succeeded",
+      FAILED_PHASE: "",
+      FAILED_REASON: "",
+      BAKE_RESULT: "success",
+      BAKE_VERDICT: "unreachable",
+      BAKE_DETAIL:
+        "/v1/health unreachable (no answer in time) (3 probes in a row)",
+      BAKE_REGION: "us-west-2",
+      BAKE_AGAIN_RESULT: "success",
+      BAKE_AGAIN_REGION: "eastus",
+    };
+
+    it("run as written: a red second machine dispatches the rollback, held by a contracting migration", () => {
+      const env = {
+        ...LOST,
+        BAKE_AGAIN_VERDICT: "red",
+        BAKE_AGAIN_DETAIL: "/v1/health → 502 (3 probes in a row)",
+      };
+      const r = dryRun({ env });
+      assert.equal(r.outputs.action, "rollback");
+      assert.equal(r.outputs.target, PREV);
+      assert.equal(r.ghArgs.at(-1), `reason=${r.outputs.text}`);
+      assert.match(r.outputs.text, /^автооткат: .*us-west-2.*eastus.*502/);
+      // The range is read for a red verdict of the second machine too.
+      const held = dryRun({ env, sha: history.dropSha });
+      assert.equal(held.outputs.action, "notify");
+      assert.equal(held.ghArgs, null);
+      assert.match(held.outputs.text, /0091_drop\.sql не аддитивна/);
+    });
+
+    it("run as written: an unconfirmed or unfinished second watch notifies and dispatches nothing", () => {
+      for (const over of [
+        { BAKE_AGAIN_VERDICT: "unconfirmed", BAKE_AGAIN_DETAIL: "x" },
+        { BAKE_AGAIN_RESULT: "failure" },
+        { BAKE_AGAIN_RESULT: "cancelled" },
+        { BAKE_AGAIN_RESULT: "skipped" },
+      ]) {
+        const r = dryRun({ env: { ...LOST, ...over } });
+        assert.equal(r.outputs.action, "notify", JSON.stringify(over));
+        assert.equal(r.ghArgs, null);
+        assert.equal(r.notice.status, 0, r.notice.stderr);
+      }
+    });
+  });
 
   it("a red smoke dispatches mode=rollback to the previous SHA with a reason naming the probe", () => {
     const r = dryRun({ env: failed });
@@ -2138,7 +2429,8 @@ describe("4650: the automatic rollback after a release", () => {
       const envUses = Object.values(wf.jobs).flatMap((j) =>
         (j.steps ?? []).filter((s) => s.env?.REHEARSE_ROLLBACK === REHEARSE),
       );
-      assert.equal(uses.length, envUses.length);
+      // `bake-again` is an alias of the steps of `bake` (#5267): one use in the text.
+      assert.equal(uses.length, new Set(envUses).size);
       for (const s of [
         wf.jobs.preflight.steps[0],
         runnerPreflight,
@@ -2152,7 +2444,7 @@ describe("4650: the automatic rollback after a release", () => {
     it("the bake and the decision read it as a flag", () => {
       assert.match(
         bakeStep.run,
-        /auto-rollback\.mjs bake --sha "\$SHA" --rehearse "\$REHEARSE_ROLLBACK"$/m,
+        /auto-rollback\.mjs bake --sha "\$SHA" --rehearse "\$REHEARSE_ROLLBACK"/,
       );
       assert.match(step("decide").run, /--rehearse "\$REHEARSE_ROLLBACK"/);
     });

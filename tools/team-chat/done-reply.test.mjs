@@ -136,6 +136,23 @@ const baked = shape(
   job("bake", "completed", "success"),
   job("auto-rollback", "completed", "skipped"),
 );
+/** #5267: the first machine had no answer, the second one saw a healthy window. */
+const bakedAgain = shape(
+  "completed",
+  deployOk,
+  job("bake", "completed", "success"),
+  job("bake-again", "completed", "success"),
+  job("auto-rollback", "completed", "skipped"),
+);
+/** #5267: the second machine confirmed nothing, or did not finish: the owner is notified. */
+const unconfirmed = (again) =>
+  shape(
+    "completed",
+    deployOk,
+    job("bake", "completed", "success"),
+    job("bake-again", "completed", again),
+    job("auto-rollback", "completed", "success"),
+  );
 /** A red bake that dispatched a rollback (its record comes later). */
 const bakeRed = shape(
   "completed",
@@ -331,6 +348,27 @@ test("bake verdict: the newest run of the SHA before the record, judged by run s
     });
   }
   assert.equal(await bakeVerdict(p, record), "passed");
+});
+
+test("5267: a bake handed to a second machine counts only after that one's green window", async () => {
+  const p = new FakePlatform();
+  const record = { sha: sha("a"), createdAt: T0 };
+  p.run({ id: 1, c: "a", at: T0 - 20 * MIN, shape: bakedAgain });
+  assert.equal(await bakeVerdict(p, record), "passed");
+  p.reshape(
+    1,
+    shape(
+      "in_progress",
+      deployOk,
+      job("bake", "completed", "success"),
+      job("bake-again", "in_progress"),
+    ),
+  );
+  assert.equal(await bakeVerdict(p, record), "pending");
+  for (const again of ["success", "failure", "cancelled", "skipped"]) {
+    p.reshape(1, unconfirmed(again));
+    assert.equal(await bakeVerdict(p, record), "failed", again);
+  }
 });
 
 test("an automatic release counts after its bake like a manual one", async () => {

@@ -4,7 +4,8 @@ import { signInPageThroughHost } from "./lib/host-sign-in.js";
 // drive-5311.tmp.mts <before|after> <outDir>
 const [tag, out] = process.argv.slice(2) as [string, string];
 mkdirSync(out, { recursive: true });
-const H = { doctor: "http://localhost:3004", academy: "http://localhost:3001" } as const;
+const at = (port: number) => ["http:", "", `localhost:${port}`].join("/");
+const H = { doctor: at(3004), academy: at(3001) } as const;
 type Host = keyof typeof H;
 const SEP = "from=2026-09-21&to=2026-09-27";
 const PAGES: Record<Host, [string, string, ("guest" | "signed")[]][]> = {

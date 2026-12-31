@@ -1,8 +1,17 @@
 export * from "./model";
-export { FilterSheet, openFiltersLabel } from "./ui/filter-sheet";
+export { HorizonMore } from "./ui/horizon-more";
 export type { ListCard } from "./ui/list-items";
 export { ListFailed } from "./ui/list-message";
-export { useListNavigation } from "./ui/navigation";
+export {
+  ListPanel,
+  type ListPanelProps,
+  ListPanelSheet,
+} from "./ui/list-panel";
+export {
+  ListLink,
+  ListNavigationScope,
+  useListNavigation,
+} from "./ui/navigation";
 export { PagedSection } from "./ui/paged-section";
 export {
   type ListAnswer,

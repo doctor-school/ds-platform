@@ -195,9 +195,9 @@ export function academyFacetClauses(
 ): SQL[] {
   const search = textSearchCondition([events.title], facets.q);
   return [
-    ...FACET_KEYS.filter(
-      (key) => key !== except && facets[key].length > 0,
-    ).map((key) => facetClause(db, key, facets[key])),
+    ...FACET_KEYS.filter((key) => key !== except && facets[key].length > 0).map(
+      (key) => facetClause(db, key, facets[key]),
+    ),
     ...(search === undefined ? [] : [search]),
   ];
 }

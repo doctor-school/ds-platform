@@ -1,25 +1,54 @@
-import type {
-  AppliedFacets,
-  EventsFilterHost,
-  EventsFilterLabels,
-  EventsFilterOption,
-  EventsFilterOptions,
-  SpecialtyRef,
-} from "@ds/design-system/blocks";
 import {
+  EVENTS_PAGE_QUERY_CODEC,
   type RawQueryRecord,
-  rawQueryBoolean,
   rawQueryList,
-  rawQueryScalar,
 } from "@ds/schemas";
 
 import { withApplied } from "@ds/listing/model";
 
-import { FILTER_COPY } from "../copy/filter-copy";
+import { FILTER_COPY, type FilterLabels } from "../copy/filter-copy";
 import type { FeedFacetOptions } from "./feed";
 import { FACET_KEYS, listKeysOf, pageHref } from "./feed-url";
 
-const SPECIALTY_MODES = ["mine-and-adjacent", "all"] as const;
+/** Which storefront's facet set a page has (019 `filterSet`). */
+export type EventsFilterSet = "doctor" | "academy";
+
+/** The two named specialty scopes beside a picked list. */
+export type SpecialtyScopeMode = "mine-and-adjacent" | "all";
+const SPECIALTY_MODES: readonly string[] = ["mine-and-adjacent", "all"];
+
+export interface FacetChoice {
+  readonly id: string;
+  readonly label: string;
+}
+
+/**
+ * What the page's URL applies, of either host's set; a host reads and writes its
+ * own keys only.
+ */
+export interface AppliedFacets {
+  readonly query: string;
+  /** A picked list replaces the scope. */
+  readonly specialtyScope: SpecialtyScopeMode | readonly FacetChoice[];
+  readonly format: readonly string[];
+  readonly kind: readonly string[];
+  readonly city: readonly string[];
+  readonly nmoOnly: boolean;
+  readonly project: readonly string[];
+  readonly expert: readonly string[];
+  readonly topic: readonly string[];
+}
+
+/** The values the panel offers, by facet; one with none is left out. */
+export type EventsFilterOptions = {
+  [
+    K in
+      "format" | "kind" | "specialty" | "city" | "project" | "expert" | "topic"
+  ]?: FacetChoice[];
+} & {
+  /** Names of applied kinds this reading does not offer (019 EARS-7). */
+  appliedNames?: { kind: FacetChoice[] };
+};
 
 /**
  * What the feed read says about the default specialty scope (019 LD-9): with
@@ -33,7 +62,7 @@ export interface SpecialtyDefault {
 /** The specialty scope this visitor reads with nothing applied (019 LD-9). */
 export function defaultSpecialtyScopeOf({
   defaultScopeEmpty = false,
-}: SpecialtyDefault = {}): "mine-and-adjacent" | "all" {
+}: SpecialtyDefault = {}): SpecialtyScopeMode {
   return defaultScopeEmpty ? "all" : "mine-and-adjacent";
 }
 
@@ -50,20 +79,16 @@ export function specialtyScopeKindOf(
   raw: RawQueryRecord,
   specialtyDefault: SpecialtyDefault = {},
 ): SpecialtyScopeKind {
-  const { specialtyScope } = appliedFacetsOf(
-    raw,
-    undefined,
-    specialtyDefault,
-  );
+  const { specialtyScope } = appliedFacetsOf(raw, undefined, specialtyDefault);
   if (specialtyScope === "all") return "all";
   if (specialtyScope === "mine-and-adjacent") return "mineAndAdjacent";
   return "picked";
 }
 
 /**
- * The URL's facets as the panel's `AppliedFacets` (gate rows 58, 59): the
- * panel is presentational, the URL is the state (019 LD-1). A picked
- * specialty is named from `specialtyLabel` (the specialty read), else by its id.
+ * The URL's facets, each value read alone (050 EARS-10): a malformed one, or a
+ * format outside the fixed set, applies nothing (019 EARS-7). A picked specialty
+ * is named from `specialtyLabel` (the specialty read), else by its id.
  * A URL naming no scope reads as the default — «Моя и смежные», or
  * «Все специальности» when the doctor's «Моя и смежные» is empty (LD-9).
  */
@@ -72,34 +97,23 @@ export function appliedFacetsOf(
   specialtyLabel: (id: string) => string | undefined = () => undefined,
   { defaultScopeEmpty = false }: SpecialtyDefault = {},
 ): AppliedFacets {
-  const list = (key: string) => rawQueryList(raw[key]) ?? [];
-  const specialty = list("specialty");
-  const mode = specialty.length === 1 ? specialty[0] : undefined;
-  const specialtyScope: AppliedFacets["specialtyScope"] =
-    specialty.length === 0
-      ? defaultScopeEmpty
-        ? "all"
-        : "mine-and-adjacent"
-      : mode === "mine-and-adjacent"
-        ? "mine-and-adjacent"
-        : mode === "all"
-        ? "all"
-        : specialty
-            .filter((id) => !(SPECIALTY_MODES as readonly string[]).includes(id))
-            .map((id): SpecialtyRef => ({ id, label: specialtyLabel(id) ?? id }));
+  const state = EVENTS_PAGE_QUERY_CODEC.read(raw);
+  const scope = state.specialty;
+  const { format, kind, city, project, expert, topic } = state;
   return {
-    query: rawQueryScalar(raw.q) ?? "",
-    specialtyScope,
-    // The format set is fixed: a value outside it (a hand-edited URL) names
-    // no format, so it is not applied — never a chip or a count (EARS-7).
-    format: list("format").filter((id) => Object.hasOwn(FILTER_COPY.format, id)),
-    kind: list("kind"),
-    city: list("city"),
-    nmoOnly: rawQueryBoolean(raw.nmo) === true,
-    direction: [],
-    project: list("project"),
-    expert: list("expert"),
-    topic: list("topic"),
+    query: state.q ?? "",
+    specialtyScope: Array.isArray(scope)
+      ? scope
+          .filter((id) => !SPECIALTY_MODES.includes(id))
+          .map((id) => ({ id, label: specialtyLabel(id) ?? id }))
+      : (scope ?? defaultSpecialtyScopeOf({ defaultScopeEmpty })),
+    format,
+    kind,
+    city,
+    nmoOnly: state.nmo === true,
+    project,
+    expert,
+    topic,
   };
 }
 
@@ -115,26 +129,27 @@ export function appliedFacetsOf(
 export function withAppliedFacets(
   raw: RawQueryRecord,
   applied: AppliedFacets,
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
   { defaultScopeEmpty = false }: SpecialtyDefault = {},
 ): RawQueryRecord {
   const keys = listKeysOf(filterSet);
   if (filterSet === "academy") {
-    const { project, expert, topic } = applied;
-    return withApplied(raw, keys, { project, expert, topic });
+    const { project, expert, topic, query: q } = applied;
+    return withApplied(raw, keys, { project, expert, topic, q });
   }
   const scope = applied.specialtyScope;
   return withApplied(raw, keys, {
     format: applied.format,
     kind: applied.kind,
     city: applied.city,
-    specialty: Array.isArray(scope)
-      ? scope.map((ref) => ref.id)
-      : scope === defaultSpecialtyScopeOf({ defaultScopeEmpty })
-        ? undefined
-        : scope,
+    specialty:
+      typeof scope !== "string"
+        ? scope.map((ref) => ref.id)
+        : scope === defaultSpecialtyScopeOf({ defaultScopeEmpty })
+          ? undefined
+          : scope,
     nmo: applied.nmoOnly ? "true" : undefined,
-    q: applied.query.trim(),
+    q: applied.query,
   });
 }
 
@@ -161,10 +176,61 @@ export function withKnownKinds(
 ): RawQueryRecord {
   const applied = rawQueryList(raw.kind) ?? [];
   if (kinds === null || applied.length === 0) return raw;
-  const known = applied.filter((slug) => kinds.some((kind) => kind.slug === slug));
+  const known = applied.filter((slug) =>
+    kinds.some((kind) => kind.slug === slug),
+  );
   if (known.length === applied.length) return raw;
   const { kind: _dropped, ...rest } = raw;
   return known.length === 0 ? rest : { ...rest, kind: known };
+}
+
+/**
+ * The page's query without the picked specialties the book does not name (050
+ * EARS-10): no read, no chip, no count. An empty book is a failed read, so it
+ * drops nothing.
+ */
+export function withKnownSpecialties(
+  raw: RawQueryRecord,
+  book: readonly SpecialtyChoice[],
+): RawQueryRecord {
+  const applied = rawQueryList(raw.specialty) ?? [];
+  if (book.length === 0) return raw;
+  const known = applied.filter(
+    (id) =>
+      SPECIALTY_MODES.includes(id) || book.some((choice) => choice.code === id),
+  );
+  if (known.length === applied.length) return raw;
+  return { ...raw, specialty: known.length === 0 ? undefined : known };
+}
+
+/** Whether the URL picks a specialty by its code, not one of the two scopes. */
+export function picksSpecialty(raw: RawQueryRecord): boolean {
+  return (rawQueryList(raw.specialty) ?? []).some(
+    (id) => !SPECIALTY_MODES.includes(id),
+  );
+}
+
+/**
+ * The page's query without the Academy values the feed read does not know (050
+ * EARS-10). The api ignores a value that names no public record and offers every
+ * other picked one, so what its options lack was not applied. A read that failed
+ * names no option of any facet and drops nothing.
+ */
+export function withOfferedValues(
+  raw: RawQueryRecord,
+  read: FeedFacetOptions,
+): RawQueryRecord {
+  const next: RawQueryRecord = { ...raw };
+  for (const key of ["project", "expert", "topic"]) {
+    const offered = read[key];
+    const applied = rawQueryList(raw[key]);
+    if (offered === undefined || applied === undefined) continue;
+    const known = applied.filter((value) =>
+      offered.some((option) => option.slug === value),
+    );
+    if (known.length < applied.length) next[key] = known;
+  }
+  return next;
 }
 
 /** A specialty the doctor specialty combobox offers — its URL value and name. */
@@ -184,19 +250,22 @@ export interface SpecialtyChoice {
  * chip keeps its title (019 EARS-7).
  */
 export function filterOptionsOf(
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
   read: FeedFacetOptions,
   specialties: readonly SpecialtyChoice[],
   kinds: readonly KindTitle[] = [],
 ): EventsFilterOptions {
-  const named = (key: string): EventsFilterOption[] | undefined => {
+  const named = (key: string): FacetChoice[] | undefined => {
     const list = read[key] ?? [];
     return list.length === 0
       ? undefined
       : list.map((option) => ({ id: option.slug, label: option.title }));
   };
   const options: EventsFilterOptions = {};
-  const put = (key: keyof EventsFilterOptions, list?: EventsFilterOption[]) => {
+  const put = (
+    key: Exclude<keyof EventsFilterOptions, "appliedNames">,
+    list?: FacetChoice[],
+  ) => {
     if (list !== undefined) options[key] = list;
   };
   if (filterSet === "academy") {
@@ -231,22 +300,23 @@ export function filterOptionsOf(
  * carries no НМО flag (DEBT «PR for #1518»), so no read names it.
  */
 export function filterLabelsOf(
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
   read: FeedFacetOptions,
-): EventsFilterLabels {
-  const labels: EventsFilterLabels = { ...FILTER_COPY[filterSet] };
+): FilterLabels {
   const nmo = (read.nmo ?? []).filter((option) => option.count > 0);
-  if (filterSet === "doctor" && nmo.length >= 2) {
-    labels.nmoOnly = FILTER_COPY.nmoOnly;
-  }
-  return labels;
+  return {
+    ...FILTER_COPY[filterSet],
+    ...(filterSet === "doctor" && nmo.length >= 2
+      ? { nmoOnly: FILTER_COPY.nmoOnly }
+      : {}),
+  };
 }
 
 /** «Сбросить» — the page with none of the host's facets (row 58). */
 export function resetFacetsHref(
   listing: string,
   raw: RawQueryRecord,
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
 ): string {
   return pageHref(listing, withApplied(raw, listKeysOf(filterSet)));
 }
@@ -259,12 +329,15 @@ export function resetFacetsHref(
  */
 export function hasAppliedFacets(
   raw: RawQueryRecord,
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
   scopeDefault: SpecialtyDefault = {},
 ): boolean {
   const applied: RawQueryRecord = { ...raw };
   const specialty = rawQueryList(raw.specialty);
-  if (specialty?.length === 1 && specialty[0] === defaultSpecialtyScopeOf(scopeDefault)) {
+  if (
+    specialty?.length === 1 &&
+    specialty[0] === defaultSpecialtyScopeOf(scopeDefault)
+  ) {
     applied.specialty = undefined;
   }
   const cleared: RawQueryRecord = { ...raw };

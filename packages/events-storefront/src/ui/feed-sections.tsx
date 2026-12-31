@@ -26,6 +26,7 @@ import {
   type SpecialtyChoice,
   type SpecialtyScopeKind,
   specialtyScopeKindOf,
+  withOfferedValues,
 } from "../model/facets";
 import { feedTenseOf, liveReadHref, showMoreHref } from "../model/feed-url";
 import {
@@ -94,8 +95,11 @@ export async function readEmptyFeedState(
   /** The page read's 019 LD-9 fact — this visitor's default scope. */
   defaultScopeEmpty = false,
 ): Promise<EmptyFeedState> {
+  // A value the read ignored narrowed nothing, so it is no condition to drop.
+  query = withOfferedValues(query, titles);
   const book = await specialties();
-  const kindBook = (rawQueryList(query.kind) ?? []).length > 0 ? await kinds() : [];
+  const kindBook =
+    (rawQueryList(query.kind) ?? []).length > 0 ? await kinds() : [];
   return emptyFeedState(query, {
     defaultScopeEmpty,
     listing: config.routes.listing,
@@ -443,6 +447,7 @@ export async function FeedBlock({
         registeredSlugs={registeredSlugs}
         routes={config.routes}
         remaining={page.remaining + page.cards.length - cards.length}
+        capped={limit !== undefined}
         showMore={
           more === null
             ? null

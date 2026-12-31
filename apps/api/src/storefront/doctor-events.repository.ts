@@ -1,13 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNull,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleHandle } from "@ds/db";
 import {
   eventExperts,
@@ -208,7 +200,10 @@ export class DoctorEventsRepository {
     if (filters.formats.length > 0) {
       where.push(formatClause(filters.formats));
     }
-    const search = textSearchCondition([events.title, events.school], filters.q);
+    const search = textSearchCondition(
+      [events.title, events.school],
+      filters.q,
+    );
     if (search !== undefined) where.push(search);
 
     return where;

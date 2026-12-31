@@ -3,6 +3,9 @@
 import {
   type ComponentProps,
   type MouseEvent,
+  type ReactNode,
+  createContext,
+  useContext,
   useLayoutEffect,
   useRef,
   useTransition,
@@ -20,7 +23,7 @@ import { useRouter } from "next/navigation";
  * change supersedes one still being read. A `replace` that supersedes a push
  * therefore takes over its step: it is pushed too, or the step would be lost.
  */
-export function useListNavigation() {
+function useOwnNavigation() {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const pushing = useRef(false);
@@ -49,6 +52,29 @@ export function useListNavigation() {
       startTransition(() => router.refresh());
     },
   };
+}
+
+const NavigationContext = createContext<ReturnType<
+  typeof useOwnNavigation
+> | null>(null);
+
+/**
+ * One navigation for a page whose list stands in several places: the panel, the
+ * records and «Показать ещё» of a `side` list then share the pending change and
+ * its history step.
+ */
+export function ListNavigationScope({ children }: { children: ReactNode }) {
+  return (
+    <NavigationContext.Provider value={useOwnNavigation()}>
+      {children}
+    </NavigationContext.Provider>
+  );
+}
+
+/** The navigation of the page's {@link ListNavigationScope}, else one of its own. */
+export function useListNavigation() {
+  const own = useOwnNavigation();
+  return useContext(NavigationContext) ?? own;
 }
 
 /**

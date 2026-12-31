@@ -30,6 +30,7 @@ export function FeedFrame({
   tense,
   view,
   hrefs,
+  canonical,
   headAction,
   children,
 }: {
@@ -38,6 +39,11 @@ export function FeedFrame({
   tense: FeedTense;
   view: "feed" | "month";
   hrefs: Readonly<Record<FeedTense, string>>;
+  /**
+   * The page's address without its search and facets (050 EARS-11). React moves
+   * the link into the head; the mounting route is a thin one and cannot build it.
+   */
+  canonical?: string;
   headAction?: ReactNode;
   children: ReactNode;
 }) {
@@ -47,6 +53,7 @@ export function FeedFrame({
       className="bg-primary-surface text-primary-surface-foreground"
       data-feed-block="head"
     >
+      {canonical ? <link rel="canonical" href={canonical} /> : null}
       <Container variant="calendar">
         <div className="flex flex-col gap-5 pt-8 pb-6 layout:gap-7 layout:pt-14 layout:pb-10">
           <div className="flex flex-col gap-3">

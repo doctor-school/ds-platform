@@ -9,6 +9,7 @@ import {
   type KindTitle,
   type SpecialtyChoice,
   hasAppliedFacets,
+  withOfferedValues,
 } from "../model/facets";
 import {
   type BlockRead,
@@ -42,6 +43,7 @@ import type {
   EventsBlockRetryInput,
 } from "./events-block-retry";
 import { EmptyFeedBlock } from "./feed-list";
+import { MonthRegion } from "./month-region";
 import {
   type KindBook,
   type SpecialtyBook,
@@ -180,10 +182,10 @@ export async function MonthView({
   });
 
   return (
-    <section className="flex flex-col gap-7" data-testid="events-month-view">
+    <MonthRegion>
       {nav}
       {body}
-    </section>
+    </MonthRegion>
   );
 }
 
@@ -241,7 +243,9 @@ export async function MonthGridBlock({
   const empty =
     entries.ok &&
     entries.value.length === 0 &&
-    hasAppliedFacets(raw, config.filterSet, { defaultScopeEmpty })
+    hasAppliedFacets(withOfferedValues(raw, facetOptions), config.filterSet, {
+      defaultScopeEmpty,
+    })
       ? await readEmptyFeedState(
           config,
           raw,

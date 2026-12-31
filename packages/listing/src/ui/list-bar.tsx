@@ -3,18 +3,13 @@
 import { useRef } from "react";
 import {
   AppliedChip,
-  ChipFacet,
-  ComboFacet,
-  ModeOrListFacet,
-  SearchFacet,
-  SwitchFacet,
   useChipFocusReturn,
 } from "@ds/design-system/facet-fields";
 import { linkVariants } from "@ds/design-system/link";
-import { PUBLIC_LIST_QUERY_MAX } from "@ds/schemas";
 
 import { type DrawnFacet, countPicked, isNarrowed } from "../model/facets";
-import type { ListChoice } from "../model/settings";
+import type { ListSearch } from "../model/settings";
+import { FacetField, SearchField, isMode } from "./fields";
 import { FilterSheet, openFiltersLabel } from "./filter-sheet";
 import { useListScope } from "./list-scope";
 import { ListLink } from "./navigation";
@@ -23,88 +18,6 @@ const SEARCH_CHIP = "q";
 const REMOVE = "Убрать фильтр";
 /** A field of the bar: 440 px at most, as the canvas draws it, and wrapping. */
 const FIELD = "min-w-0 sm:min-w-64 sm:max-w-search sm:flex-1";
-
-const asOptions = (choices: readonly ListChoice[]) =>
-  choices.map(({ value, label }) => ({ id: value, label }));
-
-const isMode = (facet: DrawnFacet, value: string) =>
-  facet.kind === "mode-or-list" &&
-  facet.modes.some((mode) => mode.value === value);
-
-/** One facet as its kind draws it (050 EARS-2). */
-function FacetField({
-  facet,
-  showPicked,
-}: {
-  facet: DrawnFacet;
-  /** The chips under the field: in the sheet, whose page row is out of sight. */
-  showPicked: boolean;
-}) {
-  const { applied, setFacet } = useListScope();
-  const values = applied.facets[facet.key] ?? [];
-  const set = (next: readonly string[]) => setFacet(facet.key, next);
-  const options = asOptions(facet.options);
-
-  if (facet.kind === "chips") {
-    return (
-      <ChipFacet
-        label={facet.label}
-        options={options}
-        values={values}
-        onToggle={(id) =>
-          set(
-            values.includes(id)
-              ? values.filter((value) => value !== id)
-              : [...values, id],
-          )
-        }
-      />
-    );
-  }
-  if (facet.kind === "switch") {
-    const on = facet.options[0]!.value;
-    return (
-      <SwitchFacet
-        label={facet.label}
-        checked={values.includes(on)}
-        onChange={(checked) => set(checked ? [on] : [])}
-      />
-    );
-  }
-
-  const picked = values.filter((value) => !isMode(facet, value));
-  const combo = {
-    facet: facet.key,
-    labels: facet,
-    shared: {
-      emptyLabel: facet.emptyLabel,
-      searchLabel: facet.searchLabel,
-      countLabel: (shown: number, total: number) =>
-        shown === total
-          ? `${facet.totalLabel}: ${total}`
-          : `Подходит ${shown} из ${total}`,
-    },
-    options,
-    picked: picked.map((id) => ({
-      id,
-      label: options.find((option) => option.id === id)?.label ?? id,
-      onRemove: () => set(picked.filter((value) => value !== id)),
-    })),
-    onPick: (id: string) => set([...picked, id]),
-    removeFacet: REMOVE,
-    showPicked,
-    comboboxName: facet.label,
-  };
-  if (facet.kind === "pick") return <ComboFacet {...combo} />;
-  return (
-    <ModeOrListFacet
-      {...combo}
-      modes={asOptions(facet.modes)}
-      mode={picked.length > 0 ? null : (values[0] ?? facet.defaultMode)}
-      onMode={(mode) => set(mode === facet.defaultMode ? [] : [mode])}
-    />
-  );
-}
 
 /** The search text and every value picked in a field, removable, in one row. */
 function useChips(
@@ -156,12 +69,12 @@ export function ListBar({
   total,
   countLine,
 }: {
-  search?: { label: string; placeholder: string } | undefined;
+  search?: ListSearch | undefined;
   facets: readonly DrawnFacet[];
   total: number;
   countLine: string;
 }) {
-  const { applied, search, resetHref, reset, barRef } = useListScope();
+  const { applied, resetHref, reset, barRef } = useListScope();
   const chipsRef = useRef<HTMLDivElement | null>(null);
   const chips = useChips(facets, searchSettings?.label);
   const returnFocus = useChipFocusReturn(chipsRef, (id) => {
@@ -188,14 +101,7 @@ export function ListBar({
       <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap">
         {searchSettings ? (
           <div className={FIELD}>
-            <SearchFacet
-              label={searchSettings.label}
-              placeholder={searchSettings.placeholder}
-              draft={search.draft}
-              onDraft={search.change}
-              onEnter={search.commitNow}
-              maxLength={PUBLIC_LIST_QUERY_MAX}
-            />
+            <SearchField {...searchSettings} />
           </div>
         ) : null}
         {facets.map((facet) => (
@@ -203,7 +109,7 @@ export function ListBar({
             key={facet.key}
             className={inSheet ? `${FIELD} hidden sm:block` : FIELD}
           >
-            <FacetField facet={facet} showPicked={false} />
+            <FacetField facet={facet} showPicked={false} remove={REMOVE} />
           </div>
         ))}
         {inSheet ? (
@@ -222,7 +128,12 @@ export function ListBar({
             >
               <div className="flex flex-col gap-8">
                 {facets.map((facet) => (
-                  <FacetField key={facet.key} facet={facet} showPicked />
+                  <FacetField
+                    key={facet.key}
+                    facet={facet}
+                    showPicked
+                    remove={REMOVE}
+                  />
                 ))}
               </div>
             </FilterSheet>

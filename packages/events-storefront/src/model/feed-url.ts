@@ -1,4 +1,3 @@
-import type { EventsFilterHost } from "@ds/design-system/blocks";
 import { type ListUrlKeys, hrefOf } from "@ds/listing/model";
 import {
   EVENTS_PAGE_QUERY_CODEC,
@@ -6,9 +5,11 @@ import {
   addDoctorEventsFeedDays,
   encodeDoctorEventsFeedClubs,
   type RawQueryRecord,
+  rawQueryFromEntries,
   rawQueryScalar,
 } from "@ds/schemas";
 
+import type { EventsFilterSet } from "./facets";
 import type { EventsFeedHorizon, FeedTense } from "./feed";
 
 /**
@@ -26,18 +27,21 @@ const LEGACY_PARAMS = ["tab", "cursor", "cursorTrail", "page"] as const;
  * The facet keys of each host's `filterSet` (row 58) — the facets that reach
  * that host's reads; the rest of the codec never leaves the page.
  */
-export const FACET_KEYS: Readonly<Record<EventsFilterHost, readonly string[]>> =
+export const FACET_KEYS: Readonly<Record<EventsFilterSet, readonly string[]>> =
   {
     doctor: ["format", "kind", "specialty", "city", "nmo", "free", "q"],
-    academy: ["project", "expert", "topic"],
+    academy: ["project", "expert", "topic", "q"],
   };
 
 /**
  * What the list module replaces and resets of a host's URL: its facets, and the
  * horizon with the day — a new facet is a new reading.
  */
-export function listKeysOf(filterSet: EventsFilterHost): ListUrlKeys {
-  return { applied: FACET_KEYS[filterSet], extent: ["day", "from", "to", "count"] };
+export function listKeysOf(filterSet: EventsFilterSet): ListUrlKeys {
+  return {
+    applied: FACET_KEYS[filterSet],
+    extent: ["day", "from", "to", "count"],
+  };
 }
 
 /** The horizon keys a feed read takes besides the facets. */
@@ -56,6 +60,30 @@ function codecEntries(raw: RawQueryRecord): ListQueryEntry[] {
   return EVENTS_PAGE_QUERY_CODEC.reencode(raw).filter(
     ([key, value]) => DEFAULTS[key] !== value,
   );
+}
+
+/**
+ * The page's query with each of its own keys as the codec understood it (050
+ * EARS-10): every value stands alone and a malformed one is gone.
+ */
+export function pageQueryOf(raw: RawQueryRecord): RawQueryRecord {
+  const understood = rawQueryFromEntries(codecEntries(raw));
+  const { keys } = EVENTS_PAGE_QUERY_CODEC;
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, value]) => [
+      key,
+      keys.includes(key) ? understood[key] : value,
+    ]),
+  );
+}
+
+/**
+ * The page without its search, facets and length: its canonical address (050
+ * EARS-11). The view, the month and the tense are pages of their own.
+ */
+export function canonicalHref(listing: string, raw: RawQueryRecord): string {
+  const { view, month, tense } = raw;
+  return pageHref(listing, { view, month, tense });
 }
 
 /** The page at a raw query — the canonical href of any state the page writes. */
@@ -161,7 +189,7 @@ function onlyKeys(
 export function feedReadQuery(
   raw: RawQueryRecord,
   tenseParam: string,
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
   /** 023 EARS-15 — a school's clubs; an empty list is a filter too. No URL of the page carries it. */
   clubs?: readonly string[],
 ): URLSearchParams {
@@ -190,7 +218,7 @@ export function feedReadQuery(
 export function liveReadHref(
   livePath: string,
   raw: RawQueryRecord,
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
 ): string {
   return hrefOf(livePath, onlyKeys(codecEntries(raw), FACET_KEYS[filterSet]));
 }
@@ -201,7 +229,7 @@ export function liveReadHref(
  */
 export function monthReadQuery(
   raw: RawQueryRecord,
-  filterSet: EventsFilterHost,
+  filterSet: EventsFilterSet,
   period: { month: string } | { year: string },
 ): URLSearchParams {
   const facets = onlyKeys(codecEntries(raw), FACET_KEYS[filterSet]);

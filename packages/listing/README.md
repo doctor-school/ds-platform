@@ -33,15 +33,29 @@ take the section's `name`, the URL key of its own length. When such a section ca
 `ListFailed` with its own `retry`; without one «Повторить» reads the page again and
 `PublicList` then hands focus to the bar of the list it brought.
 
+## A list beside a panel
+
+The events pages (`packages/events-storefront/src/ui/event-list-panel.tsx`) draw
+their records themselves and take the bar and the length from the module:
+
+- `ListPanel` in the column and `ListPanelSheet` («Фильтры (N)») on a narrow
+  screen, from one `SideListSettings` (`layout: "side"`, `extent: "horizon"`), the
+  options of the read, the applied set and `hrefOf`, the page's address of a set;
+- `HorizonMore` under the records, always mounted: «Показать ещё» leads to the
+  extent the read names, with no stop at 1000;
+- `ListNavigationScope` around all of them, so that the records are marked busy
+  while a change is read (`useListNavigation().pending`).
+
+`hrefOf` is a function, so these are mounted by a client component of the page.
+Such a page is `module` in the registry too.
+
 ## Entry points
 
-| Import               | Holds                                                                                                 |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `@ds/listing`        | `PublicList`, `ListSkeleton`, `PagedSection`, `ListFailed`, `FilterSheet`, `useListNavigation`, model |
-| `@ds/listing/model`  | pure rules: the URL of a change, applied facets, the count line; no React, no router                  |
-| `@ds/listing/server` | `readPublicList`, `listMetadata`, `readShownCount`                                                    |
+| Import               | Holds                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ds/listing`        | `PublicList`, `ListSkeleton`, `PagedSection`, `ListFailed`, `ListPanel`, `ListPanelSheet`, `HorizonMore`, `ListNavigationScope`, `useListNavigation`, `ListLink`, model |
+| `@ds/listing/model`  | pure rules: the URL of a change, applied facets, the count line; no React, no router                                                                                    |
+| `@ds/listing/server` | `readPublicList`, `listMetadata`, `readShownCount`                                                                                                                      |
 
 It imports `@ds/schemas` and `@ds/design-system` only. The fields themselves are
-`@ds/design-system/facet-fields`, shared with `EventsFilter` until #4822 moves the
-events pages onto these settings together with the `side` bar and the horizon
-length.
+`@ds/design-system/facet-fields`.

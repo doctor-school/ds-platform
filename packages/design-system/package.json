@@ -46,7 +46,6 @@
     "./container": "./src/primitives/container.tsx",
     "./fields": "./src/primitives/fields/index.ts",
     "./facet-fields": "./src/blocks/facet-fields.tsx",
-    "./events-filter": "./src/blocks/events-filter.tsx",
     "./recording-spoiler": "./src/blocks/recording-spoiler.tsx",
     "./account-profile-card": "./src/blocks/account-profile-card.tsx",
     "./legal-document": "./src/blocks/legal-document.tsx",

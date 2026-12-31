@@ -1,9 +1,7 @@
-import type { ListFacet } from "./settings";
+import type { ListChoice, ListFacet } from "./settings";
 
 /** One option of a facet as the list read answers it (050 «Read contract»). */
-export interface ListFacetOption {
-  readonly value: string;
-  readonly label: string;
+export interface ListFacetOption extends ListChoice {
   readonly count: number;
 }
 
@@ -15,7 +13,7 @@ export interface AppliedList {
 
 /** A facet with the options of this read. */
 export type DrawnFacet = ListFacet & {
-  readonly options: readonly ListFacetOption[];
+  readonly options: readonly ListChoice[];
 };
 
 /**
@@ -25,7 +23,7 @@ export type DrawnFacet = ListFacet & {
  */
 export function drawnFacets(
   facets: readonly ListFacet[],
-  options: Readonly<Record<string, readonly ListFacetOption[]>>,
+  options: Readonly<Record<string, readonly ListChoice[]>>,
 ): DrawnFacet[] {
   return facets.flatMap((facet): DrawnFacet[] => {
     const read = options[facet.key] ?? [];
@@ -38,6 +36,23 @@ export function drawnFacets(
           )
         : read;
     return offered.length === 0 ? [] : [{ ...facet, options: offered }];
+  });
+}
+
+/**
+ * The facets a `side` panel draws (050 EARS-4): the values of a closed set and
+ * of a mode do not come with the list, so those two always have options.
+ */
+export function panelFacets(
+  facets: readonly ListFacet[],
+  options: Readonly<Record<string, readonly ListChoice[]>>,
+): DrawnFacet[] {
+  return facets.flatMap((facet): DrawnFacet[] => {
+    if (facet.kind === "chips") return [{ ...facet, options: facet.values }];
+    const offered = options[facet.key] ?? [];
+    return offered.length === 0 && facet.kind !== "mode-or-list"
+      ? []
+      : [{ ...facet, options: offered }];
   });
 }
 

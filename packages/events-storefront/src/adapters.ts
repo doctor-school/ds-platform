@@ -106,7 +106,7 @@ export const adaptPublicEventListing: EventsStorefrontAdapter = (
     nextBatch: horizon.nextBatch,
     ...(summary.events > 0 ? { summary } : {}),
     facetOptions: page.facets ?? {},
-    matching: cards.length + horizon.remaining,
+    matching: page.total ?? cards.length + horizon.remaining,
   };
 };
 
@@ -160,7 +160,7 @@ export const adaptDoctorEventsFeed: EventsStorefrontAdapter = (dto) => {
     remaining: feed.remaining,
     nextBatch: feed.nextBatch,
     facetOptions: feed.facets ?? {},
-    matching: cards.length + feed.remaining,
+    matching: feed.total ?? cards.length + feed.remaining,
     defaultScopeEmpty: feed.targeting.defaultScopeEmpty,
   };
 };

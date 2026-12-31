@@ -172,6 +172,7 @@ async function runPart(part, extra = [], target = ["main", "--expect-sha", SHA])
         boxObservingTests: () => [],
         removeReport: () => {},
         fetchHealth: async () => ({ status: 200, body: JSON.stringify({ version: SHA }) }),
+        watchStage: () => ({ signal: new AbortController().signal, stop: () => {} }),
         run: (argv, { env }) => {
           calls.push({ argv, env });
           return { status: 0 };

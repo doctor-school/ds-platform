@@ -16,6 +16,9 @@
  * it on another machine, or handed it to the `-third` one (#5306): the job that ran it is the
  * only one read. `UNREACHABLE_<NAME>` never counts as a pass.
  *
+ * A part that lost the stage in the middle of its tests (#5306) is red with that as its
+ * reason; what it had run until then still counts.
+ *
  * A test that passed on its second try (§6.5) is a passed one, and named.
  *
  * Writes `{ ok, description, block, tally, unstable }` to `--out` and prints the block; the exit is
@@ -41,6 +44,7 @@ import {
 import { decodePartResult, MACHINES, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
 
 const NOT_RUN = "not run";
+const LOST = "lost the stage during its tests";
 const UNREACHABLE = "stage unreachable from the third machine";
 
 /** Why a part gives no verdict, or null when it gave one. */
@@ -52,6 +56,7 @@ function partProblem({ result, data, refused, unreachable }, sha) {
   if (data?.refusal) return "refused";
   if (!data || !Array.isArray(data.legs) || data.legs.length === 0) return "no report";
   if (sha !== undefined && data.sha !== sha) return "another commit";
+  if (data.lost === true) return LOST;
   const green = [...data.legs, ...(data.live ?? [])].every((leg) => leg.ok === true);
   return green && result !== "success" ? `job ${result}` : null;
 }
@@ -93,14 +98,18 @@ export function mergeParts({ parts, citations, sha, grep, project }) {
   );
   legs.push(...problems.map(({ name, why }) => ({ name: `part ${name} (${why})`, ok: false })));
 
-  const union = (key) => [...new Set(ran.flatMap((p) => p.data.verdict?.[key] ?? []))];
+  const isLost = (name) => problems.some((p) => p.name === name && p.why === LOST);
+  // A leg that was cut off with its part ended in no way of its own.
+  const whole = ran.filter((p) => !isLost(p.name));
+  const union = (key) => [...new Set(whole.flatMap((p) => p.data.verdict?.[key] ?? []))];
   const verdict = {
-    parts: problems.map(({ name, why }) => `${name} (${why})`),
+    parts: problems.filter((p) => !isLost(p.name)).map(({ name, why }) => `${name} (${why})`),
+    lost: problems.filter((p) => isLost(p.name)).map(({ name }) => name),
     died: union("died"),
     exited: union("exited"),
     axeBlocking: union("axeBlocking"),
     keyJourneyRows: [],
-    suiteExited: ran.some((p) => p.data.verdict?.suiteExited === true),
+    suiteExited: whole.some((p) => p.data.verdict?.suiteExited === true),
     providers: ran.flatMap((p) => p.data.verdict?.providers ?? []),
     unstable: ran.flatMap((p) =>
       (p.data.verdict?.unstable ?? []).map((test) => ({ ...test, part: p.name })),

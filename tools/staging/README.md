@@ -477,7 +477,7 @@ whose changes since the newest green candidate reach neither production nor this
 (`tools/staging/stage-suite.mjs`, #3269). The run:
 
 1. **`converge`** (environment `stage`) sets the commit status `stage-suite` to
-   `pending` (after a hand-over by region, below, `converge-again` does, and the first job
+   `pending` (after a hand-over by region, below, the next job does, and the one before
    writes no status), downloads `images-<sha>.json` that its own run recorded and sends it
    over ssh to the box's forced command, `release stage-main <sha>`. While no connection to the
    box was made the call is sent again, 4 attempts in all (#5242, the rule of the
@@ -489,7 +489,7 @@ whose changes since the newest green candidate reach neither production nor this
    starts again as a fresh attempt, seed included (#5168).
    When none of the 4 attempts made a connection, nothing was started on the box: the job
    ends green with the output `unreachable`, and **`converge-again`** does the same on another
-   machine, once (#5284). A refusal of the box, a refused key or a connection that broke after
+   machine (#5284), then **`converge-third`** on a last one (#5306). A refusal of the box, a refused key or a connection that broke after
    it was made is red at once, and so is a path lost while the job polls the driver.
 2. **`suite-staff`, `suite-doors`, `suite-content`** (environment `stage`) run the suite in
    parts at the same time (#5178, «The parts of the suite» below). Each checks out the SHA and runs
@@ -536,24 +536,39 @@ whose changes since the newest green candidate reach neither production nor this
    `https://api-main.<base domain>/v1/health` for any HTTP status, without a password: 4
    attempts, under a minute. No reply in any of them, or later in the health read of
    `e2e-stage.mjs`, ends the job green with the output `unreachable` and no report, and
-   **`suite-<part>-again`** runs the part on another machine, once. The first job must not be
-   red, because the release gate reads every check-run of the commit; the verdict never takes
-   it for a pass. The slot run has the same jobs (`slot-suite-<part>-again`). They are
-   YAML aliases of the first job's steps, so there is one text. They run only
-   for a first job that handed its work over, for the reason here or the one below, and are
-   listed as skipped otherwise. Each job that talks to the box prints one line with its
+   **`suite-<part>-again`** runs the part on another machine. That job hands over by the same
+   rule, to **`suite-<part>-third`** (#5306), the last one: without an answer it is red. A job
+   that hands over must not be red, because the release gate reads every check-run of the
+   commit; the verdict never takes it for a pass. The slot run has the same jobs
+   (`slot-suite-<part>-again`, `-third`). They are YAML aliases of the first job's steps, so
+   there is one text. Each runs only when the job before it handed its work over, for the
+   reason here or the one below, and is listed as skipped otherwise. Each job that talks to the box prints one line with its
    region and the answer: `machine: region westus3; stage: HTTP 401 (attempt 1)`.
 
-   **The region `us-west-2` (#5291).** A first job there, the converge included, hands its
-   work to its `-again` job at once and asks the box nothing: up to 2026-12-30, 7 of 24 jobs
-   in that region lost the box, 0 of 108 elsewhere, and in 2 of the last 3 cases the path
+   **The region `us-west-2` (#5291).** A first or second job there, the converge included,
+   hands its work to the next job at once and asks the box nothing: up to 2026-12-31, 8 of 25
+   jobs in that region lost the box, 0 of 108 elsewhere, and in 3 of the last 4 cases the path
    broke after a good start. Its log says
    `machine: region us-west-2; stage: not asked, handed over by region`, so a count can tell
-   it from a lost path. The `-again` job works in every region with the checks above, and an
+   it from a lost path. The third job works in every region with the checks above, and an
    unreadable region counts as any other. The region stands in one step of `stage.yml`, «The
-   region of this machine»; delete the rule when the `-again` jobs that land there stop
-   losing the box over a comparable sample. So an `-again` job in a run does not by itself
-   mean that a machine lost the stage: the log of the first job names the reason.
+   region of this machine». Third jobs land there too seldom for a sample: to learn whether
+   the region has healed, take the rule out for a while. So an `-again` or `-third` job in a
+   run does not by itself mean that a machine lost the stage: the log of the job before it
+   names the reason.
+
+   **A part that loses the stage during its tests (#5306)** ends within 10 minutes, red, and is
+   not handed over. `tools/staging/stage-watch.mjs` asks the health address every 10 s beside
+   the tests, without the password (the edge's own 401 is an answer, and so is any other
+   status) and on a new connection each time, because on a lost path some connections still
+   work. When 15 of the last 45 requests got no answer, Playwright is stopped and writes its
+   reports, and no second try and no further leg starts. The log has a line
+   `stage watch: no answer to request 12 (…)` for each such request and then says
+   `this machine lost the stage: 15 of the last 31 requests got no answer`; a part that went
+   on to its end counts them once (`3 of 214 requests got no answer`). The verdict names it:
+   `; part content lost the stage`. To run the part again on another machine:
+   `gh run rerun <run-id> --failed`, while the golden data last. Only a run with `--part` is
+   watched.
 
 3. Always, pass or fail, the report dir is streamed as a tar to
    `upload-report <sha> attempt-<N>-run-<id>-<part>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;
@@ -579,11 +594,12 @@ whose changes since the newest green candidate reach neither production nor this
    judges the key journeys over all of them together. A part that is missing, cancelled, out
    of time or without a report is a failure that names it
    (`; no verdict of part doors (cancelled)`); one that no machine could run reads
-   `stage unreachable from the second machine`. The status carries the suite and
+   `stage unreachable from the third machine`. The status carries the suite and
    live-tier counts (`412 passed, 3 failed (live/academy/default), 12 skipped`), then
    every red verdict the counts cannot show, read from the run's `status-verdict.json`:
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus
-   `; suite exited non-zero` (a suite red with no failed test) or `; verdict file missing`.
+   `; suite exited non-zero` (a suite red with no failed test), `; part content lost the stage`
+   (above) or `; verdict file missing`.
    A live leg repeated because its video provider failed (staging spec §6.5) is named in a
    green status too: `; Kinescope outage: 1 repeat`, or `; Kinescope still down: 2 repeats`.
    Tests that failed and then passed on their second try (below) are among the passed ones and

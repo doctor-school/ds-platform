@@ -812,6 +812,26 @@
         "https://github.com/doctor-school/ds-platform/issues/4429#issuecomment-7344352927"
       ]
     },
+    "feature-007-stream-change-live-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/components/stream-config-form.tsx",
+        "apps/admin/messages/ru.json",
+        "packages/room/src/room-shell.tsx",
+        "packages/room/src/ui/presence-heartbeat.tsx",
+        "packages/room/src/ui/room-chat.tsx",
+        "packages/room/src/ui/room-view.tsx"
+      ],
+      "states": [
+        "stream-change-confirm",
+        "stream-change-refused",
+        "stream-change-locked",
+        "room-player-replaced"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/5236#issuecomment-8242912187"
+      ]
+    },
     "feature-012-event-expert-role-admin-v1": {
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [

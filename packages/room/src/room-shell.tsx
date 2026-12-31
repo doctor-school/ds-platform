@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createBrowserRoomApi } from "./client/room-api";
+import { useRoomStream } from "./client/use-room-stream";
 import type { RoomCopy, RoomShellProps } from "./types";
 import type { RoomStatusProbeAnswer } from "./model/room-player-state";
 import { PresenceHeartbeat } from "./ui/presence-heartbeat";
@@ -63,6 +64,15 @@ export function RoomShell({
   // the broadcast ended does not re-open itself (a new broadcast is a new grant).
   const [ended, setEnded] = useState(false);
   const onRoomClosed = useCallback(() => setEnded(true), []);
+  // 006 EARS-25 — above the player, the chat and the heartbeat: the last two hear
+  // of a newer stream, the first shows it.
+  const roomStream = useRoomStream({
+    stream: config.stream,
+    streamVersion: config.streamVersion,
+    readRoom: api.readRoom,
+    onRoomClosed,
+    onAccessRefused: enterAgain,
+  });
   // 006 EARS-7 (#1974) — closing the event stops the stream at once, but the room
   // hears of the close only on its next beat. A player failure is therefore the
   // moment to ask again: the heartbeat loop publishes its probe into this ref and
@@ -96,6 +106,7 @@ export function RoomShell({
             api={api}
             intervalSeconds={config.heartbeatIntervalSeconds}
             onRoomClosed={onRoomClosed}
+            onStreamVersion={roomStream.versionHeard}
             probeRef={statusProbe}
           />
           <RoomView
@@ -106,8 +117,7 @@ export function RoomShell({
             accountEventsHref={routes.accountEvents}
             linkComponent={linkComponent}
             brandMark={brandMark}
-            onRoomClosed={onRoomClosed}
-            onAccessRefused={enterAgain}
+            roomStream={roomStream}
             pendingStart={minutes === null ? startTime : undefined}
             ended={ended}
             probeRoomClosed={probeRoomClosed}

@@ -13,6 +13,7 @@ const CONFIG = {
   liveAt: LIVE_AT,
   presenceCount: 128,
   stream: { provider: "rutube", embedRef: "a682bead10b37ce96beef4f3a6d59b08" },
+  streamVersion: 0,
   chat: {
     url: "wss://live-channel.double/connection/websocket",
     token: "double-token",

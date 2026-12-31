@@ -81,6 +81,7 @@ const config = {
   liveAt: null,
   heartbeatIntervalSeconds: 30,
   stream: { provider: "vk", embedRef: "abc123" },
+  streamVersion: 1,
   chat,
 } as unknown as RoomConfig;
 
@@ -466,6 +467,7 @@ describe("006 EARS-7 a player failure re-probes the room status", () => {
         beatAt: new Date().toISOString(),
         presenceCount: 3,
         pollVersion: 0,
+        streamVersion: 1,
       }),
     }) as unknown as Response;
 
@@ -862,4 +864,143 @@ describe("006 EARS-10 no part of the room claims a broadcast before its start", 
       expect(container.textContent).not.toMatch(/Эфир (идёт|начнётся)/u);
     },
   );
+});
+
+/**
+ * 006 EARS-25 (#5236) — the operator changes the stream during the broadcast. The
+ * whole room is mounted, so a dropped wire between the channel or the heartbeat
+ * and the player fails here.
+ */
+describe("006 EARS-25 a change of the stream reaches the mounted room", () => {
+  const first = { provider: "youtube", embedRef: "dQw4w9WgXcQ" } as const;
+  const second = {
+    provider: "rutube",
+    embedRef: "caafe83ff1c6ed38d394635b83ece578",
+  } as const;
+  let server: { stream: typeof first | typeof second; streamVersion: number };
+  let calls: string[];
+
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const reads = () => calls.filter((path) => path === "room").length;
+  const publish = (data: unknown) =>
+    act(() => {
+      for (const handler of sdkHandlers.get("publication") ?? [])
+        handler({ channel: chat.channel, data });
+    });
+
+  beforeEach(async () => {
+    sdkHandlers.clear();
+    vi.useFakeTimers();
+    calls = [];
+    server = { stream: first, streamVersion: 1 };
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: unknown) => {
+        const path = String(input).split("/").pop()!;
+        calls.push(path);
+        const { stream, streamVersion } = server;
+        const body =
+          path === "room"
+            ? {
+                ...config,
+                eventId: "6f9b2f1e-8f1a-4b7e-9c3d-2a1b3c4d5e6f",
+                stream: { ...stream, viewerToken: null },
+                streamVersion,
+              }
+            : {
+                eventId: "6f9b2f1e-8f1a-4b7e-9c3d-2a1b3c4d5e6f",
+                beatAt: "2026-12-31T10:00:00.000Z",
+                presenceCount: 3,
+                pollVersion: 0,
+                streamVersion,
+              };
+        return { ok: true, status: 200, json: async () => body };
+      }),
+    );
+    render(
+      <RoomShell
+        slug="hsn-therapy"
+        config={
+          {
+            ...config,
+            stream: { ...first, viewerToken: null },
+          } as unknown as RoomConfig
+        }
+        context={context}
+        {...schedule}
+        displayName="Иван Петров"
+        copy={copy}
+        routes={routes}
+      />,
+    );
+    await pass(0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("006 EARS-25: the message replaces the player within three seconds, with no reload and the chat as it was", async () => {
+    const ledger = screen.getByTestId("room-chat-messages");
+    expect(screen.getByTestId("room-player-youtube")).toBeInTheDocument();
+    server = { stream: second, streamVersion: 2 };
+    publish({ type: "stream-changed", streamVersion: 2 });
+    expect(reads()).toBe(0);
+    await pass(3_000);
+    expect(reads()).toBe(1);
+    expect(screen.getByTestId("room-player-rutube")).toBeInTheDocument();
+    expect(screen.queryByTestId("room-player-youtube")).toBeNull();
+    expect(screen.getByTestId("room-chat-messages")).toBe(ledger);
+  });
+
+  it("006 EARS-25: a room that heard no message changes its player after the next heartbeat", async () => {
+    server = { stream: second, streamVersion: 2 };
+    await pass(config.heartbeatIntervalSeconds * 1000 - 1);
+    expect(screen.getByTestId("room-player-youtube")).toBeInTheDocument();
+    await pass(1);
+    await pass(3_000);
+    expect(screen.getByTestId("room-player-rutube")).toBeInTheDocument();
+  });
+
+  it("006 EARS-25: the same config saved again keeps the very player that plays", async () => {
+    const player = screen.getByTestId("room-player-youtube");
+    server = { stream: first, streamVersion: 2 };
+    publish({ type: "stream-changed", streamVersion: 2 });
+    await pass(3_000);
+    expect(reads()).toBe(1);
+    expect(screen.getByTestId("room-player-youtube")).toBe(player);
+  });
+
+  it("006 EARS-25: the new player starts the EARS-18 states anew", async () => {
+    // YouTube says that the video is gone; the retries of the old player run out.
+    const fail = () =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            origin: "https://www.youtube.com",
+            data: JSON.stringify({ event: "onError", info: 100 }),
+          }),
+        );
+      });
+    fail();
+    await pass(0);
+    expect(screen.getByTestId("room-player-failure")).toBeInTheDocument();
+    server = { stream: second, streamVersion: 2 };
+    publish({ type: "stream-changed", streamVersion: 2 });
+    await pass(3_000);
+    expect(screen.getByTestId("room-player-rutube")).toBeInTheDocument();
+    expect(screen.queryByTestId("room-player-failure")).toBeNull();
+  });
 });

@@ -194,15 +194,17 @@ export function isEventEditable(
 }
 
 /**
- * May the stream config be written in `state` (007 EARS-3)? Only before the
- * broadcast: once the room is live the config is locked. A `legacy` event never
- * has one (014 EARS-27).
+ * May the stream config be written in `state` (007 EARS-3, EARS-32)? Before and
+ * during the broadcast. A `legacy` event never has one (014 EARS-27).
  */
 export function isStreamConfigurable(
   state: EventLifecycleState,
   origin: EventOrigin,
 ): boolean {
-  return origin === "platform" && (state === "draft" || state === "published");
+  return (
+    origin === "platform" &&
+    (state === "draft" || state === "published" || state === "live")
+  );
 }
 
 /**

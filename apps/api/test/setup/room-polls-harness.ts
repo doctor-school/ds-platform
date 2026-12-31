@@ -14,6 +14,8 @@ import {
   RoomPollResultsMessageSchema,
   type RoomPollStateMessage,
   RoomPollStateMessageSchema,
+  type RoomStreamChangedMessage,
+  RoomStreamChangedMessageSchema,
 } from "@ds/schemas";
 import type pg from "pg";
 import { expect, vi } from "vitest";
@@ -71,13 +73,14 @@ export type ResultsPublication = Publication<RoomPollResultsMessage> & {
 /**
  * 052 — the api, a director, viewers signed in through the storefront, and a
  * stand-in for Centrifugo's HTTP API that keeps what it is sent. Shared by the
- * room's poll suite and the `agent_ro` one.
+ * room's poll suite, its stream suite (006 EARS-25) and the `agent_ro` one.
  */
 export class RoomPollsHarness {
   /** The production ceilings can be put back for one test. */
   readonly thresholds = { ...RELAXED_RATE_LIMIT };
   readonly publications: Publication[] = [];
   readonly resultsPublications: ResultsPublication[] = [];
+  readonly streamPublications: Publication<RoomStreamChangedMessage>[] = [];
   /** What Centrifugo answers a publication with. */
   centrifugoStatus = 200;
   app!: NestFastifyApplication;
@@ -110,6 +113,11 @@ export class RoomPollsHarness {
           ...sent,
           at,
           data: RoomPollResultsMessageSchema.strict().parse(sent.data),
+        });
+      if (sent.data.type === "stream-changed")
+        this.streamPublications.push({
+          ...sent,
+          data: RoomStreamChangedMessageSchema.strict().parse(sent.data),
         });
       return Response.json({ result: {} });
     };
@@ -159,6 +167,7 @@ export class RoomPollsHarness {
     ]);
     this.publications.length = 0;
     this.resultsPublications.length = 0;
+    this.streamPublications.length = 0;
   }
 
   async close(): Promise<void> {

@@ -109,6 +109,7 @@ const config = {
   liveAt: null,
   heartbeatIntervalSeconds: 600,
   stream: { provider: "vk", embedRef: "abc123" },
+  streamVersion: 0,
   chat: {
     url: "wss://rt.example/connection/websocket",
     token: "token",
@@ -496,6 +497,7 @@ describe("052 EARS-10 when the room reads", () => {
         beatAt: new Date(NOW).toISOString(),
         presenceCount: 5,
         pollVersion,
+        streamVersion: 0,
       });
     server.heartbeat = answer(0);
     await enterLive({ heartbeatIntervalSeconds: 60 });

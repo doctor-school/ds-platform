@@ -13,15 +13,21 @@ const kinescope = (token: string, expiresInSec = TTL): RoomStream => ({
   embedRef: "live-1",
   viewerToken: { value: token, expiresInSec },
 });
-const config = (stream: RoomStream | null) =>
-  ({ stream }) as unknown as RoomConfig;
+const config = (stream: RoomStream | null, streamVersion = 1) =>
+  ({ stream, streamVersion }) as unknown as RoomConfig;
 
 function setup(stream: RoomStream = kinescope("T1")) {
   const readRoom = vi.fn<() => Promise<RoomConfig>>();
   const onRoomClosed = vi.fn();
   const onAccessRefused = vi.fn();
   const view = renderHook(() =>
-    useRoomStream({ stream, readRoom, onRoomClosed, onAccessRefused }),
+    useRoomStream({
+      stream,
+      streamVersion: 1,
+      readRoom,
+      onRoomClosed,
+      onAccessRefused,
+    }),
   );
   return {
     ...view,
@@ -206,5 +212,121 @@ describe("006 EARS-22 the token every new player of the room is created with", (
     room.unmount();
     expect(await asked).toBe("none");
     expect(room.onAccessRefused).not.toHaveBeenCalled();
+  });
+});
+
+describe("006 EARS-25 the room follows a change of its stream", () => {
+  const youtube = (embedRef: string): RoomStream => ({
+    provider: "youtube",
+    embedRef,
+    viewerToken: null,
+  });
+  const pass = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const hear = (room: ReturnType<typeof setup>, version: number) =>
+    act(() => room.result.current.versionHeard(version));
+
+  beforeEach(() => {
+    forgetPageTokens();
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("006 EARS-25: a newer version is read once after the random delay, however often it is heard", async () => {
+    const room = setup(youtube("one"));
+    room.readRoom.mockResolvedValue(config(youtube("two"), 2));
+    hear(room, 2);
+    hear(room, 2);
+    await pass(1_499);
+    expect(room.readRoom).not.toHaveBeenCalled();
+    await pass(1);
+    expect(room.result.current.stream).toEqual(youtube("two"));
+    hear(room, 2);
+    hear(room, 1);
+    await pass(60_000);
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it("006 EARS-25: the same stream under a newer version leaves the player alone", async () => {
+    const room = setup(youtube("one"));
+    const before = room.result.current.stream;
+    room.readRoom.mockResolvedValue(config(youtube("one"), 2));
+    hear(room, 2);
+    await pass(3_000);
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+    expect(room.result.current.stream).toBe(before);
+  });
+
+  it("006 EARS-25: a hidden tab reads nothing until it is visible", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const room = setup(youtube("one"));
+    room.readRoom.mockResolvedValue(config(youtube("two"), 2));
+    hear(room, 2);
+    await pass(60_000);
+    expect(room.readRoom).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await pass(3_000);
+    expect(room.result.current.stream).toEqual(youtube("two"));
+  });
+
+  it("006 EARS-25: a failed read is repeated, each time later, and a refusal ends the repeats", async () => {
+    const room = setup(youtube("one"));
+    room.readRoom.mockRejectedValue(new RoomApiError(503, "room"));
+    hear(room, 2);
+    await pass(1_500);
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+    await pass(4_499);
+    expect(room.readRoom).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(room.readRoom).toHaveBeenCalledTimes(2);
+    room.readRoom.mockRejectedValue(new RoomApiError(409, "room", "ended"));
+    await pass(60_000);
+    expect(room.onRoomClosed).toHaveBeenCalledTimes(1);
+    expect(room.readRoom).toHaveBeenCalledTimes(3);
+  });
+
+  it("006 EARS-25: a change heard while the room is being read is read too", async () => {
+    const room = setup(youtube("one"));
+    let answer!: (c: RoomConfig) => void;
+    room.readRoom.mockReturnValueOnce(new Promise((done) => (answer = done)));
+    hear(room, 2);
+    await pass(1_500);
+    hear(room, 3);
+    room.readRoom.mockResolvedValueOnce(config(youtube("three"), 3));
+    answer(config(youtube("two"), 2));
+    await pass(3_000);
+    expect(room.readRoom).toHaveBeenCalledTimes(2);
+    expect(room.result.current.stream).toEqual(youtube("three"));
+  });
+
+  it("006 EARS-25: an answer that was overtaken by a newer one does not bring the earlier stream back", async () => {
+    const room = setup(youtube("one"));
+    let late!: (c: RoomConfig) => void;
+    room.readRoom.mockReturnValueOnce(new Promise((done) => (late = done)));
+    const asked = room.result.current.askRoomStatus();
+    room.readRoom.mockResolvedValueOnce(config(youtube("two"), 2));
+    hear(room, 2);
+    await pass(3_000);
+    await act(async () => {
+      late(config(youtube("one"), 1));
+      await asked;
+    });
+    expect(room.result.current.stream).toEqual(youtube("two"));
+    expect(await room.next()).toEqual(youtube("two"));
+  });
+
+  it("006 EARS-25: a room that was left reads nothing more", async () => {
+    const room = setup(youtube("one"));
+    hear(room, 2);
+    room.unmount();
+    await pass(60_000);
+    expect(room.readRoom).not.toHaveBeenCalled();
   });
 });

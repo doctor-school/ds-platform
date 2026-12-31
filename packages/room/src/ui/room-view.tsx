@@ -16,9 +16,9 @@ import { resolveEmbed } from "../model/room-player";
 import { useKinescopePlayer } from "../client/use-kinescope-player";
 import { usePlayerFailureState } from "../client/use-player-failure-state";
 import { useRoomStatusHold } from "../client/use-room-status-hold";
-import {
-  useRoomStream,
-  type StreamForNewPlayer,
+import type {
+  RoomStreamState,
+  StreamForNewPlayer,
 } from "../client/use-room-stream";
 import type { RoomStatusProbeAnswer } from "../model/room-player-state";
 import { roomPollSlot, type RoomPollTexts } from "../model/room-poll";
@@ -462,7 +462,7 @@ export function PlayerFrame({
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
   /**
    * 006 EARS-22 — the stream each new Kinescope player is created with
-   * ({@link useRoomStream}). Absent, the one of `config`.
+   * ({@link RoomStreamState}). Absent, the one of `config`.
    */
   streamForNewPlayer?:
     | ((fresh?: boolean) => Promise<StreamForNewPlayer>)
@@ -696,8 +696,7 @@ export function RoomView({
   pendingStart,
   ended = false,
   probeRoomClosed,
-  onRoomClosed,
-  onAccessRefused,
+  roomStream,
 }: {
   /** The room's ONE browser transport — `createBrowserRoomApi({ slug })`. */
   api: BrowserRoomApi;
@@ -723,17 +722,11 @@ export function RoomView({
   ended?: boolean;
   /** 006 EARS-7 (#1974) — handed to {@link PlayerFrame}; the shell's room-status probe. */
   probeRoomClosed?: (() => Promise<RoomStatusProbeAnswer>) | undefined;
-  /** 006 EARS-22 — a repeated read of the room was refused: the event is over … */
-  onRoomClosed: () => void;
-  /** … or this caller is admitted no more (EARS-6). */
-  onAccessRefused: () => void;
+  /** The stream the room plays, held by {@link RoomShell} (006 EARS-22, EARS-25). */
+  roomStream: RoomStreamState;
 }) {
-  const { stream, streamForNewPlayer, askRoomStatus } = useRoomStream({
-    stream: config.stream,
-    readRoom: api.readRoom,
-    onRoomClosed,
-    onAccessRefused,
-  });
+  const { stream, streamForNewPlayer, askRoomStatus, versionHeard } =
+    roomStream;
   const presenceCount = usePresenceCount();
   const { poll, lateVote, serverOffsetMs, select, submit } = useRoomPoll();
   // The phase in the view's own words, ended first: the eyebrow and the «О эфире»
@@ -795,6 +788,7 @@ export function RoomView({
             copy={copy}
             collapsed={collapsed}
             onIncomingWhileCollapsed={onIncomingWhileCollapsed}
+            onStreamVersion={versionHeard}
             ended={ended}
           />
         ) : (

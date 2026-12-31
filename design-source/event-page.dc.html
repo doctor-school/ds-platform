@@ -130,7 +130,6 @@
           <div><div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ inkFaint }}">Эфир прошёл</div><div style="font-size:15px;font-weight:700;color:{{ ink }};margin-top:3px">{{ dateYear }}</div></div>
           <sc-if value="{{ notOld }}" hint-placeholder-val="{{ true }}">
           <div><div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ inkFaint }}">Смотрели</div><div style="font-size:15px;font-weight:700;color:{{ ink }};margin-top:3px">214 коллег</div></div>
-          <div><div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:{{ inkFaint }}">Доступна ещё</div><div style="font-size:15px;font-weight:700;color:{{ ink }};margin-top:3px">30 дней</div></div>
           </sc-if>
           <div style="margin-left:auto;display:flex;gap:12px;flex-wrap:wrap">
             <sc-if value="{{ viewerExtras }}" hint-placeholder-val="{{ true }}">
@@ -810,7 +809,7 @@
           <div style="border:2px solid {{ hairline }};padding:18px;display:grid;grid-template-columns:1.6fr 1fr;gap:14px;background:{{ surface }}">
             <div style="display:flex;flex-direction:column;gap:10px"><span style="height:12px;width:70%;background:{{ hairline }}"></span><span style="height:10px;width:95%;background:{{ hairline }}"></span><span style="height:10px;width:88%;background:{{ hairline }}"></span><span style="height:10px;width:92%;background:{{ hairline }}"></span><span style="height:10px;width:60%;background:{{ hairline }}"></span><span style="height:10px;width:85%;background:{{ hairline }}"></span><span style="height:10px;width:90%;background:{{ hairline }}"></span></div>
             <div style="border:2px solid {{ border }};box-shadow:4px 4px 0 {{ shadow }};background:{{ surface }};padding:14px;display:flex;flex-direction:column;gap:9px;align-self:start;position:sticky;top:12px">
-              <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ tintInk }};background:{{ tint }};padding:4px 8px;align-self:flex-start">28 авг · 19:00</span>
+              <span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:{{ tintInk }};background:{{ tint }};padding:4px 8px;align-self:flex-start">28 авг 2026 · 19:00</span>
               <span style="font-size:10.5px;font-weight:800;color:{{ ink }}">Онлайн · НМО 2 балла · 50 Pul</span>
               <span style="font-size:11px;font-weight:800;color:{{ btnFg }};background:{{ btnBg }};padding:9px 12px;text-align:center">Участвовать</span>
             </div>
@@ -833,7 +832,7 @@
           <div style="border:2px solid {{ hairline }};background:{{ surface }};width:min(100%,260px);margin:0 auto;position:relative;padding:16px 14px 64px;display:flex;flex-direction:column;gap:10px">
             <span style="height:12px;width:75%;background:{{ hairline }}"></span><span style="height:10px;width:95%;background:{{ hairline }}"></span><span style="height:10px;width:88%;background:{{ hairline }}"></span><span style="height:10px;width:92%;background:{{ hairline }}"></span><span style="height:10px;width:64%;background:{{ hairline }}"></span>
             <div style="position:absolute;left:0;right:0;bottom:0;border-top:2px solid {{ border }};background:{{ surface }};padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
-              <span style="font-size:10.5px;font-weight:800;color:{{ ink }};line-height:1.4">50 Pul · у вас 70<br><span style="font-weight:700;color:{{ inkFaint }}">28 авг, 19:00</span></span>
+              <span style="font-size:10.5px;font-weight:800;color:{{ ink }};line-height:1.4">50 Pul · у вас 70<br><span style="font-weight:700;color:{{ inkFaint }}">28 авг 2026, 19:00</span></span>
               <span style="font-size:11.5px;font-weight:800;color:{{ btnFg }};background:{{ btnBg }};padding:10px 16px">Участвовать</span>
             </div>
           </div>
@@ -1049,8 +1048,8 @@ class Component extends DCLogic {
       heroBadgeStyle = badgeBase + ';background:oklch(.45 .02 250);transform:rotate(-2deg)';
       heroBadgeEl = recPlayer ? 'Запись доступна' : 'Запись готовится';
       if (recPlayer) heroBadgeStyle = badgeBase + ';background:#00693D';
-      if (recMontage) { regTimeLabel = 'Запись'; regTime = '92'; regTimeSub = 'минуты · было\n' + D.y + (isOld ? '' : '\nдоступна 30 дней'); regTimeSubM = 'мин · было ' + D.y; }
-      else if (recRaw) { regTimeLabel = 'Оригинал'; regTime = '124'; regTimeSub = 'минуты · было\n' + D.y + (isOld ? '' : '\nдоступна 30 дней'); regTimeSubM = 'мин · было ' + D.y; }
+      if (recMontage) { regTimeLabel = 'Запись'; regTime = '92'; regTimeSub = 'минуты · было\n' + D.y; regTimeSubM = 'мин · было ' + D.y; }
+      else if (recRaw) { regTimeLabel = 'Оригинал'; regTime = '124'; regTimeSub = 'минуты · было\n' + D.y; regTimeSubM = 'мин · было ' + D.y; }
       else { regTimeLabel = 'Было'; regTime = '19:00'; regTimeSub = D.y + '\n' + D.wd + ' · ' + Z + '\n90 минут'; regTimeSubM = D.y + ' · ' + Z; }
     } else if (isLive) {
       heroBadgeStyle = badgeBase + ';background:#C81E1E';
@@ -1223,7 +1222,7 @@ class Component extends DCLogic {
       showBalance: loggedIn && !isPast, hasAbout, isOld, notOld: !isOld, pastFresh: isPast && !isOld, progPast: isOld || !hasAbout, airedAlone: isPast && !recPlayer && !recPrep, viewerExtras: recPlayer && !guest && !isOld, guestExtras: guest && !isOld,
       notPast: !isPast, showRegCount: !isPast && !isCancelled, recPlayer, recRaw, recPrep, recViewer: recPlayer && !guest,
       recSpoiler: recMontage && !guest,
-      aboutTitle: 'О чём событие',
+      aboutTitle: isPast && !isOld ? 'О чём эфир' : 'О чём событие', // с таймкодами — «О чём эфир» (020 EARS-25)
       pastLead: isOld ? 'Показания к PRP при гонартрозе, доказательная база и рабочий протокол — на клиническом случае с наблюдением 6 месяцев.' : recPlayer
         ? 'Запись эфира 28 августа 2026: показания к PRP при гонартрозе, доказательная база и рабочий протокол — на клиническом случае с наблюдением 6 месяцев. Вопросы из чата вошли в запись. Таймкоды ниже ведут к главам' + (recRaw ? ' оригинала трансляции.' : '.')
         : 'Эфир прошёл 28 августа 2026: показания к PRP при гонартрозе, доказательная база и рабочий протокол — на клиническом случае с наблюдением 6 месяцев, затем ответы на вопросы из чата.',

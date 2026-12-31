@@ -27,11 +27,10 @@
       "remotePath": "project/academy-experts.dc.html"
     },
     "academy-home.dc.html": {
-      "sha256": "25378aff7ad0a83c9dfe7fdf3a71ce5ef36be03176c7d5209f8ef44744d43559",
-      "pulledSha256": "d479756a46234af1a0e475096268e564c00268bff8f40e24d1f69bceb975d884",
-      "pulledAt": "2026-12-07T08:49:45.299Z",
-      "remotePath": "project/academy-home.dc.html",
-      "note": "030 Stage A GO 2026-12-07 on board v1796632139-d1d5 (#3506); pulled at board v1796633136-3ed6"
+      "sha256": "4bc20cebe729d7e09795a7bdc229ca50e58e1854566371c3be140ae0a60cf586",
+      "pulledSha256": "e442458104810e5ffbbac084cbf921c511dbc0f72bc21302ea887e273eb2c21d",
+      "pulledAt": "2026-12-31T08:15:44.234Z",
+      "remotePath": "project/academy-home.dc.html"
     },
     "academy-index-demo.dc.html": {
       "sha256": "9dc40280ed121f67e058a5765f7c81f4eeae11c813b9a60b14aee33f63bf67ab",
@@ -161,9 +160,9 @@
       "remotePath": "project/auth.dc.html"
     },
     "doctor-cabinet.dc.html": {
-      "sha256": "f792b050544866a47efb6edbf2b6d84cd591b30d55b4af191c4dec00ff2b3bc9",
-      "pulledSha256": "b950219b3d7905d902bea1943a3dca662b8b43968595bc999ab9880f295d3b2f",
-      "pulledAt": "2026-12-31T07:33:27.954Z",
+      "sha256": "db88430bcfc51f2c29b87d8cb30b973a36fd663f6771f711d42a4c6074511922",
+      "pulledSha256": "26a0ae9037346442dd84dc64addc49e2288a6ad8156aefe49b0e514b79db3f3f",
+      "pulledAt": "2026-12-31T08:15:44.624Z",
       "remotePath": "project/doctor-cabinet.dc.html"
     },
     "doctor-community.dc.html": {
@@ -252,9 +251,9 @@
       "remotePath": "project/email-event-change.dc.html"
     },
     "event-page.dc.html": {
-      "sha256": "f876efd6928ec01e5bec83b240fa4a703f0ad92f30317c3077a38c16f78452cd",
-      "pulledSha256": "0e57887ab5eb0a019925d8a759470134df08095162c54d5da97ef7cbdc261640",
-      "pulledAt": "2026-12-31T07:33:25.357Z",
+      "sha256": "12981c633f7c65385269084179ec2ac78f08674c8533dcede20cd2d64b8235b0",
+      "pulledSha256": "8239dd96445e474eff8cd5c3abe226ddabd2c1c9831b1a79e2aa3e16bf2aea59",
+      "pulledAt": "2026-12-31T08:15:43.653Z",
       "remotePath": "project/event-page.dc.html"
     },
     "events-feed-kit.js": {

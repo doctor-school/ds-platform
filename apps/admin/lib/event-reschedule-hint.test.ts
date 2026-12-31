@@ -5,6 +5,7 @@ import { showsRescheduleHint } from "./event-reschedule-hint";
 const STORED = "2027-03-04T16:30:00.000Z";
 const online = {
   state: "published",
+  origin: "platform",
   startsAt: STORED,
   participationFormat: "online",
   venueTimeZone: null,
@@ -38,6 +39,7 @@ describe("007 EARS-28 — the hint follows the moment, whatever changed it", () 
   // 10:00 in Moscow, in person.
   const moscow = {
     state: "published",
+    origin: "platform",
     startsAt: "2027-04-23T07:00:00.000Z",
     participationFormat: "offline",
     venueTimeZone: "Europe/Moscow",

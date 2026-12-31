@@ -1,6 +1,6 @@
 import {
   type CopyEventRequest,
-  LocalStartSchema,
+  LocalDateTimeSchema,
   MSK_LOCAL_DATETIME,
   mskLocalToInstant,
 } from "@ds/schemas";
@@ -36,7 +36,7 @@ export function eventCopyRequest(
 } | null {
   if (!MSK_LOCAL_DATETIME.test(start.typed)) return null;
   const value: CopyEventRequest = start.inPerson
-    ? { startsAtLocal: LocalStartSchema.parse(start.typed.slice(0, 16)) }
+    ? { startsAtLocal: LocalDateTimeSchema.parse(start.typed.slice(0, 16)) }
     : { startsAt: mskLocalToInstant(start.typed).toISOString() };
   const url = `/v1/admin/events/${sourceId}/copy`;
   if (replacement?.asReplacement) {

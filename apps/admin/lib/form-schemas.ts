@@ -50,19 +50,26 @@ import {
   MaterialKindSchema,
   type EventAudience,
   EVENT_CITY_MAX_LENGTH,
+  type EventAdminDetail,
   type EventParticipationFormat,
   EventParticipationFormatSchema,
   type EventSpecialtyLink,
   MSK_LOCAL_DATETIME,
   EventSpecialtyLinkSchema,
+  UpdateEventRequestSchema,
 } from "@ds/schemas";
 import {
   CurrentPasswordFieldSchema,
   EmailFieldSchema,
 } from "@ds/design-system/fields";
 
-import type { EventCityFields } from "@/lib/event-city";
-import { typedInstant } from "@/lib/event-time";
+import { cityIsOptional, type EventCityFields } from "@/lib/event-city";
+import {
+  type StoredEventTime,
+  typedInstant,
+  typedLength,
+  type TypedTime,
+} from "@/lib/event-time";
 
 /**
  * Admin-form client validation schemas (#665), DERIVED from the `@ds/schemas` SSOT
@@ -110,6 +117,7 @@ function parseSpecialties(text: string): string[] {
 export function eventFormSchema({
   requireRecording,
   cityOptional = false,
+  stored,
 }: {
   /**
    * Whether the «Запись» block is part of THIS form — true on create with «Это
@@ -118,6 +126,8 @@ export function eventFormSchema({
   requireRecording: boolean;
   /** An in-person event that never had a city is saved without one (007 EARS-26). */
   cityOptional?: boolean;
+  /** The event under edit: a time nobody changed is read as it is stored. */
+  stored?: StoredEventTime;
 }) {
   // One of the two fields exists at a time, chosen by the audience (#2612): the
   // other is not on the screen, so what was typed there is neither checked nor
@@ -146,7 +156,10 @@ export function eventFormSchema({
         settlementId: z.string(),
         venueCity: z.string().trim().max(EVENT_CITY_MAX_LENGTH),
         venueTimeZone: z.string(),
-        durationMin: create.durationMin,
+        // Only the pair of the format is on the screen (007 EARS-27), so each of
+        // the two is checked in the refinement below.
+        endsAt: z.string(),
+        durationMin: z.unknown(),
         description: create.description,
         // «Место проведения» (#2517) — validated in the refinement below, not
         // here: it is a PLATFORM-only field. The legacy variant of the form does
@@ -234,21 +247,51 @@ export function eventFormSchema({
             ctx.addIssue({ code: "custom", path: ["venueTimeZone"] });
           }
         }
+        const typed: TypedTime = {
+          startsAt: values.startsAt,
+          endsAt: values.endsAt,
+          participationFormat: values.legacy
+            ? ""
+            : (format as EventParticipationFormat | ""),
+          venueTimeZone: values.venueTimeZone,
+        };
+        const hasStart = MSK_LOCAL_DATETIME.test(values.startsAt);
         // The clocks of a city can skip an hour, and no moment has that name.
-        if (
-          !legacyCreating &&
-          MSK_LOCAL_DATETIME.test(values.startsAt) &&
-          typedInstant({
-            startsAt: values.startsAt,
-            participationFormat: format as EventParticipationFormat | "",
-            venueTimeZone: values.venueTimeZone,
-          }) === null
-        ) {
+        if (hasStart && !legacyCreating && typedInstant(typed) === null) {
           ctx.addIssue({
             code: "custom",
             path: ["startsAt"],
             params: { reason: "skipped" },
           });
+        }
+        if (typed.participationFormat === "offline") {
+          const length = hasStart ? typedLength(typed, stored) : null;
+          const reason = !MSK_LOCAL_DATETIME.test(values.endsAt)
+            ? "required"
+            : typeof length === "string"
+              ? length
+              : null;
+          if (reason) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["endsAt"],
+              params: { reason },
+            });
+          }
+        } else {
+          // An архивный эфир already held in person may be as long as any other
+          // in-person event; every other start in МСК takes the create rule.
+          const { durationMin } =
+            values.legacy && !legacyCreating && format === "offline"
+              ? UpdateEventRequestSchema.shape
+              : create;
+          const length = durationMin.safeParse(values.durationMin);
+          if (!length.success) {
+            for (const issue of length.error.issues) {
+              const { message: _resolved, ...rest } = issue;
+              ctx.addIssue({ ...rest, path: ["durationMin"] } as never);
+            }
+          }
         }
 
         if (!values.legacy) {
@@ -287,14 +330,19 @@ export function eventFormSchema({
 /** The CREATE form's schema — the recording block is part of it. */
 export const EventFormSchema = eventFormSchema({ requireRecording: true });
 
-/** The EDIT form's schema — recordings live in the «Записи» tab by then. */
-export const EventEditFormSchema = eventFormSchema({ requireRecording: false });
-
-/** The EDIT form of an in-person event that never had a city (007 EARS-26). */
-export const EventEditWithoutCityFormSchema = eventFormSchema({
-  requireRecording: false,
-  cityOptional: true,
-});
+/**
+ * The EDIT form's schema for the event it shows — recordings live in the «Записи»
+ * tab by then, and an in-person event that never had a city needs none.
+ */
+export function eventEditFormSchema(
+  detail: StoredEventTime & Pick<EventAdminDetail, "venueCity">,
+) {
+  return eventFormSchema({
+    requireRecording: false,
+    cityOptional: cityIsOptional(detail),
+    stored: detail,
+  });
+}
 
 export interface EventRecordingFields {
   kind: RecordingKind;
@@ -307,6 +355,9 @@ export interface EventFormFields extends EventCityFields {
   school: string;
   /** `YYYY-MM-DDTHH:mm` by the clock of the city in person, МСК otherwise. */
   startsAt: string;
+  /** The end by the same clock, typed in person (007 EARS-27). */
+  endsAt: string;
+  /** The length in minutes, typed for every other event; the end follows it. */
   durationMin: number;
   description: string;
   /** «Место проведения» (#2517) — "" when unset. */

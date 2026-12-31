@@ -8,6 +8,7 @@ import {
 
 const vladivostok = {
   startsAt: "2027-04-23T00:00:00.000Z",
+  origin: "platform",
   participationFormat: "offline",
   venueTimeZone: "Asia/Vladivostok",
 } as const;

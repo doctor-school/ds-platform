@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareEventsAsShown,
+  eventDayCount,
   MOSCOW_TIME_ZONE,
   formatEventTime,
 } from "./event-time.js";
@@ -306,5 +307,49 @@ describe("compareEventsAsShown (004 EARS-12 «Order inside a day»)", () => {
         .sort(compareEventsAsShown(MOSCOW_TIME_ZONE))
         .map((item) => item.id),
     ).toEqual(["z", "a", "b"]);
+  });
+});
+
+describe("eventDayCount (004 EARS-22)", () => {
+  // 10:00 on 23 April 2027 in Владивосток, still 03:00 in Moscow.
+  const days = (
+    durationMin: number,
+    over: Partial<Parameters<typeof eventDayCount>[0]> = {},
+  ) =>
+    eventDayCount({
+      startsAt: "2027-04-23T00:00:00Z",
+      participationFormat: "offline",
+      venueTimeZone: "Asia/Vladivostok",
+      durationMin,
+      ...over,
+    });
+
+  it.each([
+    ["10:00 to 18:00 the next day", 32 * 60, 2],
+    ["10:00 to 00:00 — the last minute is of the first day", 14 * 60, 1],
+    ["10:00 to 00:01", 14 * 60 + 1, 2],
+    ["a full 48 hours ends on a third day", 2880, 3],
+    ["14 days", 20_160, 15],
+    ["90 minutes", 90, 1],
+  ])("004 EARS-22: %s", (_name, minutes, expected) => {
+    expect(days(minutes)).toBe(expected);
+  });
+
+  it("004 EARS-22: a meeting that ends after midnight is one day up to 12 hours", () => {
+    const evening = { startsAt: "2027-04-23T09:00:00Z" }; // 19:00
+    expect(days(330, evening)).toBe(1);
+    expect(days(720, evening)).toBe(1);
+    expect(days(721, evening)).toBe(2);
+  });
+
+  it("004 EARS-22: the days are counted by the clock of the city, and by Moscow's without one", () => {
+    // 15 hours: to 01:00 of the next day in the city, to 18:00 in Moscow.
+    expect(days(15 * 60)).toBe(2);
+    expect(days(15 * 60, { venueTimeZone: null })).toBe(1);
+  });
+
+  it("004 EARS-22: an online or hybrid event is never over several days", () => {
+    expect(days(1440, { participationFormat: "online" })).toBe(1);
+    expect(days(1440, { participationFormat: "hybrid" })).toBe(1);
   });
 });

@@ -124,13 +124,20 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       };
     }
 
-    async function create(fields: object) {
+    /** The end of an event of 90 minutes, or the 90 minutes themselves (EARS-27). */
+    function lengthOf(startsAtLocal: string | undefined) {
+      if (!startsAtLocal) return { durationMin: 90 };
+      const end = new Date(Date.parse(`${startsAtLocal}Z`) + 90 * 60_000);
+      return { endsAtLocal: end.toISOString().slice(0, 16) };
+    }
+
+    async function create(fields: { startsAtLocal?: string | undefined }) {
       const mp = multipartBody({
         payload: JSON.stringify({
           title: "Шов мениска",
           school: "Школа артроскопии",
           ...eventClassification("experts"),
-          durationMin: 90,
+          ...lengthOf(fields.startsAtLocal),
           ...fields,
         }),
       });
@@ -443,7 +450,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           startsAtMsk: TEN,
           startsAtLocal: undefined,
         }),
-      ).toEqual(["startsAtLocal: required", "startsAtMsk: format"]);
+      ).toEqual([
+        "startsAtLocal: required",
+        "endsAtLocal: required",
+        "startsAtMsk: format",
+        "durationMin: format",
+      ]);
       const { rows } = await pool.query(
         "SELECT 1 FROM events WHERE title = $1",
         [title],
@@ -726,7 +738,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
           startsAtLocal: "2032-04-23T11:00",
         },
       ],
-      ["another length", { durationMin: 24 * 60 }],
+      ["another end on the next day", { endsAtLocal: "2032-04-24T10:00" }],
     ])(
       "007 EARS-28: %s keeps the instant, writes no row and sends nothing",
       async (_name, fields) => {

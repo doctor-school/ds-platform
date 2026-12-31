@@ -11,6 +11,7 @@ const base: EventFormValues = {
   title: "Эфир",
   school: "Кардиошкола",
   startsAt: "2026-11-03T10:00",
+  endsAt: "2026-11-03T11:00",
   city: {
     cityTyped: false,
     settlementId: "",
@@ -93,9 +94,12 @@ describe("eventCreateVars", () => {
     });
     expect(vars).toMatchObject({
       startsAtLocal: "2026-11-03T10:00",
+      endsAtLocal: "2026-11-03T11:00",
       venueCity: "Дубай",
       venueTimeZone: "Asia/Dubai",
     });
     expect(vars).not.toHaveProperty("startsAtMsk");
+    // 007 EARS-27 — the length is the server's to compute from the two.
+    expect(vars).not.toHaveProperty("durationMin");
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  EventEditFormSchema,
-  EventEditWithoutCityFormSchema,
+  eventEditFormSchema,
   EventFormSchema,
   type EventFormFields,
 } from "./form-schemas";
@@ -19,6 +18,7 @@ function fields(over: Partial<EventFormFields> = {}): EventFormFields {
     title: "Эфир до платформы",
     school: "Кардиошкола",
     startsAt: "2024-05-01T10:00",
+    endsAt: "2024-05-01T11:00",
     cityTyped: false,
     settlementId: "",
     venueCity: "",
@@ -39,6 +39,16 @@ function fields(over: Partial<EventFormFields> = {}): EventFormFields {
     ...over,
   };
 }
+
+/** The stored event an edit form is opened on. */
+const stored = {
+  startsAt: "2024-05-01T07:00:00.000Z",
+  durationMin: 60,
+  participationFormat: "offline",
+  venueCity: "Москва",
+  venueTimeZone: "Europe/Moscow",
+  origin: "platform",
+} as const;
 
 describe("EventFormSchema — «Скрыть число записавшихся» (007 EARS-12, #2913)", () => {
   it("007 EARS-12: the option is a plain boolean — on and off both validate, a missing value is refused", () => {
@@ -162,7 +172,10 @@ describe("EventFormSchema — legacy эфир", () => {
     // keeping every other rule (here: the optional «Школа / серия»).
     const editing = fields({ legacy: true, school: "" });
     expect(EventFormSchema.safeParse(editing).success).toBe(false);
-    expect(EventEditFormSchema.safeParse(editing).success).toBe(true);
+    expect(
+      eventEditFormSchema({ ...stored, origin: "legacy" }).safeParse(editing)
+        .success,
+    ).toBe(true);
   });
 });
 
@@ -235,8 +248,9 @@ describe("EventFormSchema — the city of an in-person event (007 EARS-26)", () 
   });
 
   it("007 EARS-26: an in-person event that never had a city is saved without one", () => {
-    expect(paths({}, EventEditWithoutCityFormSchema)).toEqual([]);
-    expect(paths({}, EventEditFormSchema)).toEqual(["venueCity"]);
+    const without = { ...stored, venueCity: null, venueTimeZone: null };
+    expect(paths({}, eventEditFormSchema(without))).toEqual([]);
+    expect(paths({}, eventEditFormSchema(stored))).toEqual(["venueCity"]);
   });
 
   it("007 EARS-28: a time the clocks of the city skip is refused at the start", () => {
@@ -246,6 +260,7 @@ describe("EventFormSchema — the city of an in-person event (007 EARS-26)", () 
         venueCity: "Берлин",
         venueTimeZone: "Europe/Berlin",
         startsAt: "2027-03-28T02:30",
+        endsAt: "2027-03-28T12:00",
       }),
     ).toEqual(["startsAt"]);
   });

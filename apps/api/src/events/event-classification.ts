@@ -16,13 +16,15 @@ export type EventClassificationField =
   | "participationFormat"
   | "specialties"
   | "specialtyLinks"
-  // 007 EARS-26, EARS-28 (`event-city.ts`).
+  // 007 EARS-26 to EARS-28 (`event-city.ts`).
   | "settlementId"
   | "venueCity"
   | "venueTimeZone"
   | "startsAt"
   | "startsAtMsk"
-  | "startsAtLocal";
+  | "startsAtLocal"
+  | "endsAtLocal"
+  | "durationMin";
 
 /**
  * A deterministic refusal of an event write's classification. The admin

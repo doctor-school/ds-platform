@@ -133,7 +133,10 @@ eventId, minutes, attended, completed, basis }] }`, one entry for each participa
 who attended, read from the stored outcomes alone, computed and migrated alike.
 `minutes` is `null` where nobody measured them. `<event-id-or-slug>` resolves by
 the same `idOrSlug` the room gate uses. An event that has not ended is refused
-(exit 1, the message names its state). Staff accounts are left out, and an account
+(exit 1, the message names its state). Stdout holds the JSON alone, so it can be
+piped into a parser; the logs and the number of doctors go to stderr. The code is 0
+only when the whole JSON was handed over: a reader that closes the pipe before that
+gives 1, a wrong call 2 (`pnpm --filter` reports every failure as 1). Staff accounts are left out, and an account
 migrated from the old platform (an `old_platform_people` row) until it holds a
 `partner-data-sharing` consent row (043 EARS-16).
 

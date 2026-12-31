@@ -119,8 +119,8 @@ export type RoomStream = z.infer<typeof RoomStreamSchema>;
  * the count-only freshness window (`2 × heartbeatIntervalSeconds`). One missed
  * cadence remains fresh; if beats stop, the doctor ceases to count no later than
  * `2 × N`. This is not proof the person is physically watching, and the freshness
- * grace adds no sponsor minutes: those remain the distinct accepted-beat N-bucket
- * derivation. It is a server-side **aggregate** over append-only `presence_beats` —
+ * grace adds no sponsor minutes: those are computed from the distinct accepted-beat
+ * N-buckets when the event ends, and stored (ADR-0016 design §2.19). It is a server-side **aggregate** over append-only `presence_beats` —
  * an integer, never a per-doctor identity or the roster, so it leaks no PII
  * (EARS-8: aggregate presence ≠ another doctor's presence data). It is the initial
  * value the client renders; each heartbeat ack refreshes it (below). `0` is valid
@@ -245,10 +245,10 @@ export type RoomPresenceCountMessage = z.infer<
  *
  * Each accepted beat appends exactly one immutable row `(doctor, event, instant)`
  * to the durable append-only presence table (ADR-0003 §3) — the durable basis
- * for the per-doctor sponsor minutes (EARS-5 derives them, parameterized over N,
- * concurrent-tab-coalesced). The ack is **server-authoritative**: `eventId` is the
- * resolved room identity and `beatAt` is the **server-stamped** canonical instant
- * the row was appended at — never a client-supplied count or timestamp (a client
+ * for the per-doctor sponsor minutes (EARS-5: computed when the event ends and
+ * stored in the outcome, ADR-0016 design §2.19). The ack is
+ * **server-authoritative**: `eventId` is the resolved room identity and `beatAt`
+ * is the **server-stamped** canonical instant the row was appended at — never a client-supplied count or timestamp (a client
  * cannot inflate its own presence; requirements Constraints "server-authoritative
  * and durable"). It intentionally carries no minute total: the count/minutes are a
  * server-side derivation over the append table, never a value the client is told
@@ -286,7 +286,7 @@ export type PresenceHeartbeatAck = z.infer<typeof PresenceHeartbeatAckSchema>;
  * - `userId` is the opaque domain id — **never** an email, a phone or a roster
  *   identity (EARS-8).
  * - `minutes` are whole minutes of presence, `null` when nobody measured them
- *   (an event held only in person).
+ *   (no beats, at an event held only in person).
  * - `basis` says where the outcome comes from.
  */
 export const EventPresenceDoctorSchema = z.object({

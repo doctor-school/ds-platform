@@ -50,29 +50,32 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <nav aria-label="Вы здесь" style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-muted-foreground)">
 <x-import component-from-global-scope="DsDesignSystem.Link" href="doctor-course.dc.html" size="sm" tone="muted">Путь курса</x-import>
 <span aria-hidden="true">›</span>
+<sc-if value="{{ showModule }}" hint-placeholder-val="{{ true }}">
 <x-import component-from-global-scope="DsDesignSystem.Link" href="doctor-course.dc.html#module-1" size="sm" tone="muted">Модуль 1. Связки и сухожилия</x-import>
 <span aria-hidden="true">›</span>
+</sc-if>
 <span style="font-weight: var(--font-weight-semibold); color: var(--color-foreground)">Урок 1</span>
 </nav>
 <sc-if value="{{ noEntry }}" hint-placeholder-val="{{ true }}">
-<div style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-action)">Урок 1 · 5 шагов · академический час</div>
+<div style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-action)">Урок 1 · {{ lessonFacts }}</div>
 </sc-if>
 <sc-if value="{{ hasEntry }}" hint-placeholder-val="{{ false }}">
-<div style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-action)">Урок 1 · 6 шагов с входным тестом · академический час</div>
+<div style="font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-action)">Урок 1 · {{ lessonFacts }}</div>
 </sc-if>
-<h1 style="margin: 0; font-size: var(--font-size-panel-headline); line-height: var(--font-line-height-display); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-display)">Разрыв ПКС у бегуньи</h1>
+<h1 style="margin: 0; font-size: var(--font-size-panel-headline); line-height: var(--font-line-height-display); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-display)">{{ lessonTitle }}</h1>
 </div>
 </section>
 
 <!-- ═══ 2. Шаги урока · тот же отрезок пути курса: узел — один шаг ═══ -->
 <section data-screen-label="d-lesson · шаги урока" style="padding: var(--space-8) var(--space-gutter) 0">
 <div style="max-width: 56rem; margin: 0 auto">
-<ol aria-label="Шаги урока" style="margin: 0; padding: 0; list-style: none; display: flex; align-items: flex-start">
+<ol aria-label="Шаги урока" style="{{ stripStyle }}">
 <sc-for list="{{ steps }}" as="st" hint-placeholder-count="5">
-<li style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-2)">
+<li style="{{ st.cellStyle }}">
 <div style="align-self: stretch; display: flex; align-items: center">
 <span aria-hidden="true" style="{{ st.lineL }}"></span>
 <button type="button" aria-label="{{ st.label }}" aria-current="{{ st.current }}" aria-disabled="{{ st.disabled }}" onClick="{{ st.pick }}" style="{{ st.boxStyle }}">
+<sc-if value="{{ st.icoSeries }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 21v-8L6 7V3M12 13l6-6V3"></path></svg></sc-if>
 <sc-if value="{{ st.icoVideo }}" hint-placeholder-val="{{ true }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="3" y="5" width="18" height="14"></rect><path d="M10 9l5 3-5 3z" fill="currentColor"></path></svg></sc-if>
 <sc-if value="{{ st.icoMicro }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><rect x="8" y="3" width="12" height="14"></rect><path d="M4 8v13h11"></path></svg></sc-if>
 <sc-if value="{{ st.icoCase }}" hint-placeholder-val="{{ false }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 21c0-4 3-6.5 7-6.5s7 2.5 7 6.5"></path></svg></sc-if>
@@ -89,7 +92,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </ol>
 <!-- входной тест не отправлен: остальные шаги закрыты (024 EARS-18) -->
 <sc-if value="{{ entryLockNote }}" hint-placeholder-val="{{ false }}">
-<p style="display: flex; align-items: center; gap: var(--space-2); margin: var(--space-4) 0 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-snug); color: var(--color-muted-foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true" style="flex: none"><rect x="5" y="11" width="14" height="9"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg><span>Шаги 2–6 откроются после входного теста — при любом результате.</span></p>
+<p style="display: flex; align-items: center; gap: var(--space-2); margin: var(--space-4) 0 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-snug); color: var(--color-muted-foreground)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true" style="flex: none"><rect x="5" y="11" width="14" height="9"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg><span>Шаги 2–{{ stepCount }} откроются после входного теста — при любом результате.</span></p>
 </sc-if>
 </div>
 </section>
@@ -210,7 +213,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <x-import component-from-global-scope="DsDesignSystem.Alert" variant="info"><b>{{ entryScoreLine }}</b><br>Урок открыт — его шаги разбирают темы, где были ошибки.</x-import>
 </sc-if>
 <p style="margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); line-height: var(--font-line-height-prose); color: var(--color-muted-foreground)">{{ entryAfterLine }}</p>
-<div><x-import component-from-global-scope="DsDesignSystem.Button" on-click="{{ goNext }}">Перейти к шагу 2 — видео</x-import></div>
+<div><x-import component-from-global-scope="DsDesignSystem.Button" on-click="{{ goNext }}">Перейти к шагу 2 — {{ secondStep }}</x-import></div>
 </div>
 </sc-if>
 
@@ -278,9 +281,9 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 <span style="position: absolute; top: var(--space-4); left: var(--space-4); font-size: var(--font-size-eyebrow); font-weight: var(--font-weight-extrabold); letter-spacing: var(--font-letter-spacing-eyebrow); text-transform: uppercase; color: var(--color-primary-surface-soft)">Кадр видео</span>
 <button type="button" aria-label="Смотреть видео" style="appearance: none; margin: 0; padding: 0; width: 4rem; height: 4rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; background: var(--color-background); color: var(--color-foreground); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l12 7-12 7z"></path></svg></button>
 <div style="position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums">
-<span>04:12</span>
+<span>01:05</span>
 <span role="img" aria-label="Просмотрено 35 %" style="flex: 1; height: var(--space-1); background: var(--color-primary-surface-soft)"><span style="display: block; width: 35%; height: 100%; background: var(--color-background)"></span></span>
-<span>12:00</span>
+<span>03:00</span>
 </div>
 </div>
 </sc-if>
@@ -494,11 +497,11 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </sc-if>
 
-<!-- шаг · тест · сдан: урок пройден -->
+<!-- шаг · тест · сдан: урок пройден, а в длинном уроке до последнего шага — только шаг -->
 <sc-if value="{{ testPass }}" hint-placeholder-val="{{ false }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-6)">
 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-4) var(--space-6); background: var(--color-success-tint); border: var(--border-width-2) solid var(--color-success)">
-<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">Урок пройден</x-import>
+<x-import component-from-global-scope="DsDesignSystem.Badge" variant="success">{{ passBadge }}</x-import>
 <span style="flex: 1 1 12rem; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">{{ passLine }}</span>
 </div>
 <!-- результат: ответы по вопросам (024 EARS-33/34) -->
@@ -545,6 +548,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </sc-for>
 </ol>
 </section>
+<sc-if value="{{ lessonDone }}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; flex-direction: column; gap: var(--space-3)">
 <div style="font-size: var(--font-size-base); font-weight: var(--font-weight-extrabold)">Как вам урок?</div>
 <div role="group" aria-label="Оценка урока" style="display: flex; gap: var(--space-2)">
@@ -553,6 +557,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </sc-for>
 </div>
 </div>
+</sc-if>
 <a style="display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; box-sizing: border-box; min-height: 2.75rem; padding: var(--space-2-5) var(--space-6); font-size: var(--font-size-sm); font-weight: var(--font-weight-extrabold); text-decoration: none; color: var(--color-primary-foreground); background: var(--color-primary-action); border: var(--border-width-2) solid var(--color-border); box-shadow: var(--shadow-btn)" style-hover="transform: translate(2px,2px); box-shadow: var(--shadow-btn-hover)" href="doctor-course.dc.html">Дальше по пути — урок 2</a>
 </div>
 </sc-if>
@@ -625,7 +630,7 @@ a{color:var(--color-primary-action)}a:hover{color:var(--color-primary-hover)}
 </div>
 </dc-import>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props="{&quot;step&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;видео&quot;,&quot;микрообучение&quot;,&quot;клинический случай&quot;,&quot;материал партнёра&quot;,&quot;тест&quot;],&quot;default&quot;:&quot;материал партнёра&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;testState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;вопрос&quot;,&quot;ответ неверный&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;ответ неверный&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;формат&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один вариант&quot;,&quot;несколько вариантов&quot;,&quot;верно / неверно&quot;,&quot;порядок&quot;,&quot;пары&quot;,&quot;по картинке&quot;],&quot;default&quot;:&quot;пары&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;ответ&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;частично&quot;,&quot;готов к отправке&quot;],&quot;default&quot;:&quot;частично&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;вопросов в результате&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;10&quot;,&quot;3&quot;,&quot;20&quot;],&quot;default&quot;:&quot;10&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;входной тест&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;шаг закрыт&quot;,&quot;вступление&quot;,&quot;вопрос&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;в зачёт урока&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не входит&quot;,&quot;входит&quot;],&quot;default&quot;:&quot;входит&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;вопрос&quot;,&quot;сдана&quot;,&quot;не сдана&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;отзыв о материале&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;ссылка&quot;,&quot;форма&quot;,&quot;ошибка отправки&quot;,&quot;отправлен&quot;],&quot;default&quot;:&quot;отправлен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Материал&quot;},&quot;участие&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по желанию&quot;,&quot;обязательно&quot;],&quot;default&quot;:&quot;по желанию&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;событий в уроке&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;3&quot;],&quot;default&quot;:&quot;1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;формат события&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;семинар&quot;,&quot;конгресс&quot;],&quot;default&quot;:&quot;семинар&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;состояние события&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;запланировано&quot;,&quot;идёт сейчас&quot;,&quot;прошло · есть запись&quot;,&quot;прошло · без записи&quot;,&quot;отменено&quot;],&quot;default&quot;:&quot;запланировано&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;вы записаны&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;участие отмечено&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;длинное название&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:2400}}">
+<script type="text/x-dc" data-dc-script data-props="{&quot;шагов в уроке&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;5&quot;,&quot;20&quot;],&quot;default&quot;:&quot;20&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Длинный урок&quot;},&quot;место в уроке&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;начало&quot;,&quot;середина&quot;,&quot;конец&quot;],&quot;default&quot;:&quot;середина&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Длинный урок&quot;},&quot;step&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;видео&quot;,&quot;микрообучение&quot;,&quot;клинический случай&quot;,&quot;материал партнёра&quot;,&quot;тест&quot;],&quot;default&quot;:&quot;материал партнёра&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;testState&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;вопрос&quot;,&quot;ответ неверный&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;ответ неверный&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Шаг&quot;},&quot;формат&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;один вариант&quot;,&quot;несколько вариантов&quot;,&quot;верно / неверно&quot;,&quot;порядок&quot;,&quot;пары&quot;,&quot;по картинке&quot;],&quot;default&quot;:&quot;пары&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;ответ&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;пусто&quot;,&quot;частично&quot;,&quot;готов к отправке&quot;],&quot;default&quot;:&quot;частично&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;signedIn&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;dark&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;обычное&quot;,&quot;загрузка&quot;,&quot;ошибка&quot;],&quot;default&quot;:&quot;обычное&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;причина&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;правило изменилось&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Состояние&quot;},&quot;вопросов в результате&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;10&quot;,&quot;3&quot;,&quot;20&quot;],&quot;default&quot;:&quot;10&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Тест&quot;},&quot;входной тест&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;шаг закрыт&quot;,&quot;вступление&quot;,&quot;вопрос&quot;,&quot;сдан&quot;,&quot;не сдан&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;в зачёт урока&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;не входит&quot;,&quot;входит&quot;],&quot;default&quot;:&quot;входит&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Входной тест&quot;},&quot;досрочная сдача&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;нет&quot;,&quot;вопрос&quot;,&quot;сдана&quot;,&quot;не сдана&quot;],&quot;default&quot;:&quot;нет&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Досрочная сдача&quot;},&quot;отзыв о материале&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;ссылка&quot;,&quot;форма&quot;,&quot;ошибка отправки&quot;,&quot;отправлен&quot;],&quot;default&quot;:&quot;отправлен&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Материал&quot;},&quot;участие&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;по желанию&quot;,&quot;обязательно&quot;],&quot;default&quot;:&quot;по желанию&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;событий в уроке&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;1&quot;,&quot;3&quot;],&quot;default&quot;:&quot;1&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;формат события&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;эфир&quot;,&quot;семинар&quot;,&quot;конгресс&quot;],&quot;default&quot;:&quot;семинар&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;состояние события&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;запланировано&quot;,&quot;идёт сейчас&quot;,&quot;прошло · есть запись&quot;,&quot;прошло · без записи&quot;,&quot;отменено&quot;],&quot;default&quot;:&quot;запланировано&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;вы записаны&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;участие отмечено&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;длинное название&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Событие&quot;},&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:2400}}">
 class Component extends DCLogic {
   state = { isMobile: false, darkS: null, cur: null, reached: null, card: 1, caseAns: null, opt: null, img: null, tf: null, multi: null, ord: null, pairs: null, sel: null, test: null, rating: 0, fbS: null, fbText: null };
 
@@ -640,7 +645,7 @@ class Component extends DCLogic {
   }
   // A toolbar switch wins over what was clicked on the page before it.
   componentDidUpdate(prev) {
-    const keys = ['step', 'testState', 'формат', 'ответ', 'вопросов в результате', 'входной тест', 'в зачёт урока', 'досрочная сдача'];
+    const keys = ['step', 'testState', 'формат', 'ответ', 'вопросов в результате', 'входной тест', 'в зачёт урока', 'досрочная сдача', 'шагов в уроке', 'место в уроке'];
     if (prev && keys.some(k => prev[k] !== this.props[k])) this.setState({ cur: null, reached: null, test: null, opt: null, img: null, tf: null, multi: null, ord: null, pairs: null, sel: null, entryS: null, toS: null });
   }
   componentWillUnmount() {
@@ -716,15 +721,29 @@ class Component extends DCLogic {
     const ENTRY = { key: 'входной тест', type: 'Входной тест', ico: 'test', entry: true, title: 'Входной тест урока 1', meta: entryCounts ? '10 вопросов · порог 70 %' : '10 вопросов', rule: entryCounts ? 'Входной тест входит в зачёт урока: его нужно сдать не ниже 70 %' : 'Шаг засчитывается, когда ответы отправлены; результат не влияет на зачёт урока' };
 
     const BASE_STEPS = [
-      { key: 'видео', type: 'Серия', ico: 'video', title: 'Разрыв ПКС у бегуньи', meta: 'видео · 12 минут', rule: 'Шаг засчитывается, когда видео просмотрено на 100 %' },
+      { key: 'видео', type: 'Микролекция', ico: 'video', title: 'Разрыв ПКС у бегуньи', meta: 'видео · 3 минуты', rule: 'Шаг засчитывается, когда видео просмотрено на 100 %' },
       { key: 'микрообучение', type: 'Микрообучение', ico: 'micro', title: 'Ключевые признаки', meta: '6 карточек · 8 минут', rule: 'Шаг засчитывается, когда просмотрены все карточки' },
       { key: 'клинический случай', type: 'Клинический случай', ico: 'case', title: 'Разбор пациента', meta: '10 минут', rule: 'Шаг засчитывается, когда случай пройден до конца' },
       { key: 'материал партнёра', type: 'Материал для скачивания', ico: 'pdf', title: 'Методичка по протоколу', meta: 'PDF · 1,2 МБ', rule: 'Шаг засчитывается, когда материал открыт', partner: true },
       { key: 'тест', type: 'Тест', ico: 'test', title: 'Тест по уроку 1', meta: '10 вопросов · порог 80 %', rule: 'Урок засчитывается, когда пройдены все шаги и тест сдан не ниже 80 %' }
     ];
-    const STEPS = hasEntry ? [ENTRY].concat(BASE_STEPS) : BASE_STEPS;
+    // длинный урок (#5276): состав живого курса «Ортобиология» после #5257 — один урок из 20 шагов
+    const LONG = !toView && (p['шагов в уроке'] || '5') === '20';
+    const micro = title => ({ type: 'Микролекция', ico: 'video', title, meta: 'видео · 3 минуты', rule: 'Шаг засчитывается, когда видео просмотрено на 100 %' });
+    const quiz = title => ({ type: 'Тест', ico: 'test', title: 'Тест: ' + title, meta: '10 вопросов · порог 80 %', rule: 'Шаг засчитывается, когда тест сдан не ниже 80 %' });
+    const both = title => [micro(title), quiz(title)];
+    const LONG_STEPS = [].concat(
+      { type: 'Серия', ico: 'series', title: 'Опасная игра', meta: 'видео · 3 минуты', rule: 'Шаг засчитывается, когда серия просмотрена до конца' },
+      hasEntry ? [] : { type: 'Входной тест', ico: 'test', title: 'Входной тест', meta: '10 вопросов', rule: 'Шаг засчитывается, когда ответы отправлены; результат не влияет на зачёт урока' },
+      both('Рентген обманул'), both('Методы исследования'), both('Репарация кости'), both('Тактика лечения'), both('Что такое PRP'),
+      { type: 'Материал для скачивания', ico: 'pdf', title: 'PRP. Полное руководство', meta: 'PDF · 1,2 МБ', rule: 'Шаг засчитывается, когда материал открыт' },
+      quiz('Технологии и классификация PRP'), both('Когда использовать PRP'), both('Доказательная и правовая база'), both('Красные флаги несращения')
+    );
+    const BODY = LONG ? LONG_STEPS : BASE_STEPS;
+    const secondFrom = LONG ? 'серии' : 'микролекции';
+    const STEPS = hasEntry ? [ENTRY].concat(BODY) : BODY;
     const last = STEPS.length - 1;
-    const propIdx = hasEntry ? (ENTRY_MODE === 'шаг закрыт' ? 1 : 0) : Math.max(0, STEPS.findIndex(x => x.key === (p.step || 'видео')));
+    const propIdx = hasEntry ? (ENTRY_MODE === 'шаг закрыт' ? 1 : 0) : LONG ? ({ 'начало': 0, 'конец': last }[p['место в уроке']] ?? 10) : Math.max(0, STEPS.findIndex(x => x.key === (p.step || 'видео')));
     const cur = Math.min(last, s.cur === null || s.cur === undefined ? propIdx : s.cur);
     const reached0 = s.reached === null || s.reached === undefined ? (hasEntry ? (entrySubmitted ? 1 : 0) : propIdx) : s.reached;
     const reached = hasEntry && !entrySubmitted ? 0 : Math.max(reached0, cur);
@@ -733,7 +752,7 @@ class Component extends DCLogic {
 
     const testView = s.test || { 'вопрос': 'ask', 'ответ неверный': 'wrong', 'сдан': 'pass', 'не сдан': 'fail' }[p.testState || 'вопрос'] || 'ask';
     const isTest = sv0.ico === 'test' && !sv0.entry && !toView && !entryLockedView;
-    const lessonDone = signedIn && isTest && testView === 'pass';
+    const lessonDone = signedIn && isTest && testView === 'pass' && (!LONG || cur === last);
 
     const bw = 'var(--border-width-2)';
     const tones = {
@@ -745,8 +764,12 @@ class Component extends DCLogic {
     };
     const stWord = { done: 'Пройден', here: 'Вы здесь', open: 'Открыт', closed: 'Закрыт' };
     const side = m ? '2.75rem' : '3.5rem';
-    const line = on => 'flex:1 1 0;min-width:var(--space-1);height:0;border-top:var(--border-width-4) ' + (on ? 'solid var(--color-primary-action)' : 'dashed var(--color-muted-2)');
-    const noLine = 'flex:1 1 0;min-width:var(--space-1)';
+    const line = on => 'flex:1 1 0;min-width:0;height:0;border-top:var(--border-width-4) ' + (on ? 'solid var(--color-primary-action)' : 'dashed var(--color-muted-2)');
+    const noLine = 'flex:1 1 0;min-width:0';
+
+    // полоса шагов: пока шаги помещаются в ряд, они делят его поровну; дальше полоса переносится на следующий ряд (владелец, 2026-12-31, #5276)
+    const stripStyle = 'margin:0;padding:0;list-style:none;display:grid;align-items:start;grid-template-columns:repeat(auto-fit, minmax(' + (m ? '3rem' : '5.5rem') + ', 1fr));gap:' + (m ? 'var(--space-3)' : 'var(--space-5)') + ' 0';
+    const cellStyle = 'min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--space-2)';
 
     const steps = STEPS.map((x, i) => {
       let st = 'plain';
@@ -760,6 +783,7 @@ class Component extends DCLogic {
       const entryLocked = entryPre && i > 0;
       const ring = hasEntry && signedIn && i === cur && st !== 'here' ? ';outline:var(--border-width-4) solid var(--color-ring);outline-offset:var(--space-1)' : '';
       return {
+        cellStyle, icoSeries: x.ico === 'series',
         no: i + 1, type: x.type, title: x.title, typeMeta: x.type + ' · ' + x.meta,
         label: 'Шаг ' + (i + 1) + '. ' + x.type + '. ' + x.title + (stWord[st] ? '. ' + stWord[st] : '') + (entryLocked ? '. Откроется после входного теста' : ''),
         current: i === cur && signedIn ? 'step' : 'false',
@@ -956,7 +980,9 @@ class Component extends DCLogic {
       stReady, stLoading: dataState === 'загрузка', stError: dataState === 'ошибка',
       showOpen: stReady && guest, showStage: stReady && signedIn,
       ruleChanged: stReady && signedIn && !hasEntry && !toView && (p['причина'] || 'нет') === 'правило изменилось',
-      steps,
+      steps, stripStyle, stepCount: STEPS.length, showModule: !LONG,
+      lessonTitle: LONG ? 'Опасная игра' : 'Разрыв ПКС у бегуньи',
+      lessonFacts: STEPS.length + ' шагов' + (hasEntry || LONG ? ' с входным тестом' : '') + (LONG ? ' · 60 минут' : ' · академический час'),
       sv: toView
         ? { kicker: 'Досрочная сдача · 10 вопросов · порог 80 %', title: 'Тест по уроку 9', rule: 'Сдадите не ниже 80 % — засчитаются урок 9 и пропущенные шаги урока 8. Не сдадите — на пути ничего не изменится.', partner: false }
         : { kicker: 'Шаг ' + (cur + 1) + ' из ' + STEPS.length + ' · ' + sv0.type + ' · ' + sv0.meta, title: sv0.title, rule: entryLockedView ? 'Откроется после входного теста' : sv0.rule, partner: !!sv0.partner && !entryLockedView },
@@ -967,10 +993,11 @@ class Component extends DCLogic {
       entryCounts, entryNotCounts: !entryCounts,
       entryResult, entryBlind: entryResult && !entryCounts, entryPassed: entryResult && entryCounts && entryPassed, entryFailed: entryResult && entryCounts && !entryPassed,
       entryScoreLine: entryCounts ? 'Входной тест: ' + pct + ' % при пороге 70 %.' : 'Входной тест: ' + pct + ' %.',
+      secondStep: LONG ? 'серия' : 'микролекция',
       entryAfterLine: !entryCounts
-        ? 'Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.'
+        ? 'Урок открыт — дальше по шагам, начиная с ' + secondFrom + '. Результат входного теста не влияет на зачёт урока.'
         : entryPassed
-        ? (entryCounts ? 'Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с видео.' : 'Урок открыт — дальше по шагам, начиная с видео. Результат входного теста не влияет на зачёт урока.')
+        ? (entryCounts ? 'Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с ' + secondFrom + '.' : 'Урок открыт — дальше по шагам, начиная с ' + secondFrom + '. Результат входного теста не влияет на зачёт урока.')
         : (entryCounts ? 'Входной тест входит в зачёт урока: пересдайте его после шагов. Осталось попыток: 2. Следующая попытка — через 30 минут.' : 'Результат входного теста не влияет на зачёт урока.'),
       toScoreLine: 'Досрочная сдача: ' + pct + ' % при пороге 80 %.',
       xResults: (entryResult && entryCounts) || toPass || toFail,
@@ -979,8 +1006,8 @@ class Component extends DCLogic {
       stageHeadStyle: 'display:flex;flex-direction:column;gap:var(--space-2);padding:' + pad + ';border-bottom:' + bw + ' solid var(--color-border)',
       stageBodyStyle: 'display:flex;flex-direction:column;gap:var(--space-4);padding:' + pad,
       stageFootStyle: 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) var(--space-4);padding:var(--space-4) ' + pad + ';background:var(--color-section);border-top:' + bw + ' solid var(--color-border)',
-      isVideo: plainBody && sv0.ico === 'video', isMicro: plainBody && sv0.ico === 'micro', isCase: plainBody && sv0.ico === 'case', isPdf: plainBody && sv0.ico === 'pdf',
-      testAsk: (isTest && testView === 'ask') || entryAskV || toAsk, testWrong: isTest && testView === 'wrong', testFail: isTest && testView === 'fail', testPass: isTest && testView === 'pass',
+      isVideo: plainBody && (sv0.ico === 'video' || sv0.ico === 'series'), isMicro: plainBody && sv0.ico === 'micro', isCase: plainBody && sv0.ico === 'case', isPdf: plainBody && sv0.ico === 'pdf',
+      testAsk: (isTest && testView === 'ask') || entryAskV || toAsk, testWrong: isTest && testView === 'wrong', testFail: isTest && testView === 'fail', testPass: isTest && testView === 'pass', lessonDone, passBadge: lessonDone ? 'Урок пройден' : 'Шаг пройден',
       cardKicker: 'Карточка ' + card + ' из ' + CARDS.length, cardTitle: CARDS[card - 1],
       cardPrev: () => this.setState({ card: Math.max(1, card - 1) }),
       cardNext: () => this.setState({ card: Math.min(CARDS.length, card + 1) }),

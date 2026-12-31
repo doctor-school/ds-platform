@@ -78,11 +78,7 @@ function expected(event: PublicEvent, zone: string) {
     minute: "2-digit",
     hourCycle: "h23",
   }).format(instant);
-  const date = new Intl.DateTimeFormat("ru-RU", {
-    ...options,
-    day: "numeric",
-    month: "long",
-  }).format(instant);
+  const date = expectedEventDate(instant, zone);
   const weekday = new Intl.DateTimeFormat("ru-RU", {
     ...options,
     weekday: "long",
@@ -92,11 +88,7 @@ function expected(event: PublicEvent, zone: string) {
 }
 
 async function assertPageTime(page: Page, event: PublicEvent, zone: string) {
-  // The page states the year (020 EARS-2); the feed card does not.
-  const value = {
-    ...expected(event, zone),
-    date: expectedEventDate(new Date(event.startsAt), zone),
-  };
+  const value = expected(event, zone);
   await expect(page.getByTestId("event-page-hero")).toContainText(
     `${value.date}, ${value.time} (${value.label}) · ${event.durationMin} минут`,
   );
@@ -375,9 +367,7 @@ Then(
     const card = await reachFeedCard(page, link);
     const value = expected(s.event, MOSCOW);
     await expect(card.locator("[data-time-plate]")).toContainText(value.time);
-    await expect(card.locator("[data-time-plate]")).toContainText(
-      expectedEventDate(new Date(s.event.startsAt), MOSCOW),
-    );
+    await expect(card.locator("[data-time-plate]")).toContainText(value.date);
     await expect(card.locator("[data-time-plate]")).toContainText(
       wholeZoneLabel("МСК"),
     );

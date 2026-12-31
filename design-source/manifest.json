@@ -215,9 +215,9 @@
       "remotePath": "project/doctor-lk-congress.dc.html"
     },
     "doctor-school.dc.html": {
-      "sha256": "658cbbe3b832aea88348f123a562ac70ee07e4e245ef7e7dcdb92abffcbbddfb",
-      "pulledSha256": "2c4a8a7e682bab5e6fb8db8a867ee13ce2b27783d2a5024b638a095e2d44b437",
-      "pulledAt": "2026-12-29T12:48:55.600Z",
+      "sha256": "60041614c2277e03f925a01a9f7e01c073752c574f0ad50136a1db2d197bf9c9",
+      "pulledSha256": "a34b61da19569a08261f716cf87126deca1394fe1ac5173fd04a7b240268b9ae",
+      "pulledAt": "2026-12-31T03:34:40.197Z",
       "remotePath": "project/doctor-school.dc.html"
     },
     "doctor-series.dc.html": {

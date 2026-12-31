@@ -40,7 +40,7 @@ import {
 import { decodePartResult, PART_NAMES, SPLIT_LEGS } from "./suite-parts.mjs";
 
 const NOT_RUN = "not run";
-const UNREACHABLE = "stage unreachable from 2 machines";
+const UNREACHABLE = "stage unreachable from the second machine";
 
 /** Why a part gives no verdict, or null when it gave one. */
 function partProblem({ result, data, refused, unreachable }, sha) {

@@ -541,6 +541,16 @@ whose changes since the newest green candidate reach neither production nor this
    listed as skipped. Each job that talks to the box prints one line with its region and
    the answer: `machine: region westus3; stage: HTTP 401 (attempt 1)`.
 
+   **The region `us-west-2` (#5291).** A first job there, the converge included, hands its
+   work to its `-again` job at once and asks the box nothing: up to 2026-12-30, 7 of 24 jobs
+   in that region lost the box, 0 of 108 elsewhere, and in 2 of the last 3 cases the path
+   broke after a good start. Its log says
+   `machine: region us-west-2; stage: not asked, handed over by region`, so a count can tell
+   it from a lost path. The `-again` job works in every region with the checks above, and an
+   unreadable region counts as any other. The region stands in one step of `stage.yml`, «The
+   region of this machine»; delete the rule when the `-again` jobs that land there stop
+   losing the box over a comparable sample.
+
 3. Always, pass or fail, the report dir is streamed as a tar to
    `upload-report <sha> attempt-<N>-run-<id>-<part>` (`GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`;
    `reportAttemptKey` / `boxReportDir` in `e2e-stage.mjs`): it lands on the box at
@@ -565,7 +575,7 @@ whose changes since the newest green candidate reach neither production nor this
    judges the key journeys over all of them together. A part that is missing, cancelled, out
    of time or without a report is a failure that names it
    (`; no verdict of part doors (cancelled)`); one that no machine could run reads
-   `stage unreachable from 2 machines`. The status carries the suite and
+   `stage unreachable from the second machine`. The status carries the suite and
    live-tier counts (`412 passed, 3 failed (live/academy/default), 12 skipped`), then
    every red verdict the counts cannot show, read from the run's `status-verdict.json`:
    `; live/doctor/room died; key-journey D8,A3 failed; axe/academy blocking`, plus

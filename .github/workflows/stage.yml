@@ -41,6 +41,9 @@ name: Stage main
 # machine, once. In a healthy run the `-again` jobs are skipped and take no machine. The
 # first job must not be red: the release gate reads every check-run of the commit
 # (tools/deploy/ci-gate.mjs). A second machine without an answer is red.
+# A first job in the region us-west-2 hands its work over in the same way at once, without
+# asking the box (#5291); the step «The region of this machine» says why. The `-again` job
+# works in every region.
 #
 # Commit status `stage-suite` on the SHA: pending when the converge starts, then ONE
 # success / failure with counts only, written by `verdict`: success only if every part ran
@@ -175,11 +178,24 @@ jobs:
           region=$(find /home/runner -maxdepth 4 -name .setup_info -exec grep -ohE 'Region: [a-z0-9-]+' {} + 2>/dev/null | head -n 1) || true
           region=${region#Region: }
           echo "MACHINE=machine: region ${region:-unknown}" >> "$GITHUB_ENV"
+          # #5291: up to 2026-12-30, 7 of 24 jobs in this region lost the box, 0 of 108
+          # elsewhere, and 2 of the last 3 lost it after a good start, so a check at the
+          # start does not help. The `-again` jobs that land there still log their region
+          # and the answer: if they stop losing the box over a comparable sample, delete this.
+          if [[ "$region" == us-west-2 && "$GITHUB_JOB" != *-again ]]; then
+            echo "HAND_OVER=true" >> "$GITHUB_ENV"
+            echo "machine: region $region; stage: not asked, handed over by region"
+            echo "::warning::machines in $region often lose the stage box: this job did not ask it, its work runs on another machine"
+          fi
+      # After a hand-over by region every step up to «Start the release driver» is skipped;
+      # that one only sets the output `unreachable`.
       - name: Check the SHA
+        if: env.HAND_OVER != 'true'
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full sha: $SHA"; exit 1; }
 
       - name: Commit status — pending
+        if: env.HAND_OVER != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -190,6 +206,7 @@ jobs:
 
       # Before the manifest: a first checkout empties the workspace.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAND_OVER != 'true'
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -197,15 +214,18 @@ jobs:
           sparse-checkout: .github/actions/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/checkout-tree
+        if: env.HAND_OVER != 'true'
 
       # From this very run: the images part of main-candidate.yml recorded it.
       - name: Download images-<sha>.json
+        if: env.HAND_OVER != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: images-${{ github.sha }}
           path: manifest
 
       - name: Write the ssh key
+        if: env.HAND_OVER != 'true'
         env:
           STAGE_SSH_KEY: ${{ secrets.STAGE_SSH_KEY }}
           STAGE_SSH_KNOWN_HOSTS: ${{ secrets.STAGE_SSH_KNOWN_HOSTS }}
@@ -220,6 +240,10 @@ jobs:
       - name: Start the release driver
         id: start
         run: |
+          if [ "${HAND_OVER:-}" = true ]; then
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Sent again only while no connection to the box was made, by the rule of the
           # production release (#5242). 4 attempts of 20 s and their pauses: 140 s.
           . tools/deploy/lib/prod-ssh.sh
@@ -349,7 +373,7 @@ jobs:
           UNREACHABLE: ${{ steps.start.outputs.unreachable }}
         run: |
           why="stage main converge failed — suite not run"
-          [ "$UNREACHABLE" != "true" ] || why="stage unreachable from 2 machines — converge not started, suite not run"
+          [ "$UNREACHABLE" != "true" ] || why="stage unreachable from the second machine — converge not started, suite not run"
           [ "$GOLDEN" != "failure" ] || why="suite not run: golden data too old or of unknown age"
           gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
             -f state=failure -f context="$STATUS_CONTEXT" \
@@ -438,6 +462,10 @@ jobs:
         name: The stage answers this machine
         id: path
         run: |
+          if [ "${HAND_OVER:-}" = true ]; then
+            echo "unreachable=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           url="https://api-main.$STAGE_BASE_DOMAIN/v1/health"
           for n in 1 2 3 4; do
             rc=0
@@ -454,7 +482,7 @@ jobs:
           echo "$MACHINE; stage: no answer in 4 attempts (curl error $rc)"
           echo "unreachable=true" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_JOB" == *-again ]]; then
-            echo "::error::the stage gives no answer to a second machine either: this part did not run"
+            echo "::error::the stage gives no answer to the second machine: this part did not run"
             exit 1
           fi
           echo "::warning::this machine has no path to the stage: the part runs on another machine"

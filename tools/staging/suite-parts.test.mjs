@@ -427,7 +427,7 @@ describe("5178: one verdict over all parts", () => {
 
     for (const [label, again, why] of [
       ["failed", { PART_DOORS_AGAIN: "failure", REPORT_DOORS_AGAIN: red }, /./],
-      ["had no path either", { PART_DOORS_AGAIN: "failure", UNREACHABLE_DOORS_AGAIN: "true" }, /doors \(stage unreachable from 2 machines\)/],
+      ["had no path either", { PART_DOORS_AGAIN: "failure", UNREACHABLE_DOORS_AGAIN: "true" }, /doors \(stage unreachable from the second machine\)/],
       ["was cancelled", { PART_DOORS_AGAIN: "cancelled" }, /doors \(cancelled\)/],
       ["was skipped", { PART_DOORS_AGAIN: "skipped" }, /doors \(not run\)/],
       ["is missing", { PART_DOORS_AGAIN: "" }, /doors \(not run\)/],
@@ -469,7 +469,7 @@ describe("5178: one verdict over all parts", () => {
         ),
       );
       assert.equal(merged.ok, false);
-      assert.equal(merged.description, "suite not run: stage unreachable from 2 machines");
+      assert.equal(merged.description, "suite not run: stage unreachable from the second machine");
       assert.equal(merged.unreachable, true);
     });
 

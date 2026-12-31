@@ -1549,6 +1549,21 @@ describe("runE2eStage — the live legs", () => {
     assert.equal(child.status, 0, child.stderr);
   });
 
+  it("#5118: the staff legs of `main` keep the accounts of `main`", async () => {
+    const env = {
+      ...ENV,
+      DS_STAGE_AGENT_ADMIN_PASSWORD: "staff-password",
+      DS_STAGE_AGENT_ADMIN_TOTP_SECRET: "staff-factor",
+      DS_STAGE_AGENT_COMMITTEE_PASSWORD: "committee-password",
+      DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: "committee-factor",
+    };
+    const { calls, effects } = harness();
+    await runE2eStage(["main", "--local"], { env, effects });
+    const emails = (name) => [...new Set(calls.map((call) => call.env[name]).filter(Boolean))];
+    assert.deepEqual(emails("E2E_STAGE_ADMIN_EMAIL"), ["golden.admin.agent@example.test"]);
+    assert.deepEqual(emails("E2E_STAGE_COMMITTEE_EMAIL"), ["golden.committee.agent@example.test"]);
+  });
+
   it("selects the slot admin journeys and scopes the staff credentials to them", async () => {
     const env = {
       ...ENV,
@@ -1583,8 +1598,9 @@ describe("runE2eStage — the live legs", () => {
     );
     assert.equal(
       admin.env.E2E_STAGE_COMMITTEE_EMAIL,
-      "golden.committee.agent@example.test",
+      "golden.committee.agent.pr@example.test",
     );
+    assert.equal(admin.env.E2E_STAGE_ADMIN_EMAIL, "golden.admin.agent.pr@example.test");
     assert.equal(admin.env.E2E_DOCTOR_CONGRESS_SLUG, "golden-doctor-congress");
     assert.equal(
       admin.env.DS_STAGE_AGENT_COMMITTEE_PASSWORD,

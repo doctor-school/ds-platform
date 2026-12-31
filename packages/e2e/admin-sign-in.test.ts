@@ -13,7 +13,11 @@ const credentials = {
 
 type AuthPath = "/login" | "/mfa/challenge" | "/events";
 
-function signInPage(entries: AuthPath[], transitions: (AuthPath | null)[]) {
+function signInPage(
+  entries: AuthPath[],
+  transitions: (AuthPath | null)[],
+  refused = false,
+) {
   const origin = "https://admin.example.test";
   let path: AuthPath = "/login";
   const fillEmail = vi.fn(async () => {
@@ -34,7 +38,11 @@ function signInPage(entries: AuthPath[], transitions: (AuthPath | null)[]) {
     locator: (selector: string) =>
       selector === "#email" ? { fill: fillEmail } : {},
     getByTestId: (id: string) =>
-      id === "login-submit" ? { click: submit } : { getByRole: codeInput },
+      id === "login-submit"
+        ? { click: submit }
+        : id === "login-error"
+          ? { isVisible: async () => refused }
+          : { getByRole: codeInput },
     url: () => new URL(path, origin).href,
     waitForFunction: vi.fn(async (readState: () => string | false) => {
       const state = readState();
@@ -128,4 +136,19 @@ it("refuses an existing admin session without proof from this login", async () =
   );
   expect(submit).not.toHaveBeenCalled();
   expect(codeInput).not.toHaveBeenCalled();
+});
+
+it("#5118: names the account when the admin refuses its password to the end", async () => {
+  const entries = (): AuthPath[] => ["/login", "/login", "/login", "/login"];
+  const late = [null, null, null, null];
+  const refused = signInPage(entries(), [...late], true);
+  await expect(signInAsAdmin(refused.page, credentials)).rejects.toThrow(
+    /the admin refused the sign-in of operator@example\.test.*same account/,
+  );
+  expect(refused.submit).toHaveBeenCalledTimes(4);
+  // A slow page is no refusal.
+  const slow = signInPage(entries(), [...late]);
+  await expect(signInAsAdmin(slow.page, credentials)).rejects.toThrow(
+    /timed out while waiting for the MFA screen \(attempt 4\)$/,
+  );
 });

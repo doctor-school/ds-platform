@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { STAGE_AGENT_ADMIN, totpCode } from "../staging/idp.mjs";
+import { stageStaffFor, totpCode } from "../staging/idp.mjs";
 import {
   readAgentAdmin,
   signInAgentAdmin,
@@ -75,6 +75,7 @@ test("stageGate: an unusable token is refused without being quoted", async () =>
     );
 });
 
+const STAGE_AGENT_ADMIN = stageStaffFor("main").admin;
 const SECRETS = {
   [STAGE_AGENT_ADMIN.passwordEnvVar]: "pw-never-shown",
   [STAGE_AGENT_ADMIN.totpEnvVar]: "JBSWY3DPEHPK3PXP",
@@ -83,7 +84,7 @@ const SECRETS = {
 test("readAgentAdmin reads the agent admin's own file, and names the fix when it is incomplete", async () => {
   const reads = [];
   assert.deepEqual(
-    await readAgentAdmin(async (path, keys) => {
+    await readAgentAdmin("main", async (path, keys) => {
       reads.push([path, keys]);
       return SECRETS;
     }),
@@ -96,11 +97,11 @@ test("readAgentAdmin reads the agent admin's own file, and names the fix when it
     ],
   ]);
   await assert.rejects(
-    readAgentAdmin(async () => ({})),
+    readAgentAdmin("pr-7", async () => ({})),
     /reset-identities/,
   );
   await assert.rejects(
-    readAgentAdmin(async () => {
+    readAgentAdmin("pr-7", async () => {
       throw new Error("exited 255");
     }),
     /ssh access to the stage box/,
@@ -108,6 +109,7 @@ test("readAgentAdmin reads the agent admin's own file, and names the fix when it
 });
 
 const STAND = {
+  slot: "main",
   label: "slot main",
   origin: "https://admin-main.stage.example.test",
 };
@@ -157,6 +159,15 @@ test("signInAgentAdmin: password, then the current code", async () => {
     "pw-never-shown",
     totpCode(SECRETS[STAGE_AGENT_ADMIN.totpEnvVar], at),
   ]);
+});
+
+test("#5118: a PR slot is entered as the PR slots' own agent admin, with its own file", async () => {
+  const reads = [];
+  await readAgentAdmin("pr-7", async (path) => (reads.push(path), SECRETS));
+  assert.deepEqual(reads, ["/etc/ds-platform/stage-pr-agent-admin.env"]);
+  const page = fakePage(["login", "challenge", "in"]);
+  await signInAgentAdmin(page, { stand: { ...STAND, slot: "pr-7" }, secrets: SECRETS, now: page.now });
+  assert.equal(typed(page)[0], "golden.admin.agent.pr@example.test");
 });
 
 test("signInAgentAdmin: a refused (replayed) code waits for the next one", async () => {

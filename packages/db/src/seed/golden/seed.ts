@@ -523,6 +523,7 @@ export async function seedGolden(
     now,
     subjects,
     env.DS_STAGE_AGENT_COMMITTEE_SUB?.trim(),
+    env.DS_STAGE_AGENT_COMMITTEE_EMAIL?.trim() || undefined,
   );
   const issues = goldenReferentialIssues(dataset);
   if (issues.length > 0) {

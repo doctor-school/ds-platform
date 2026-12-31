@@ -77,8 +77,7 @@ import {
 import {
   GOLDEN_IDP_ACCOUNTS,
   GOLDEN_PASSWORD_ENV_VARS,
-  STAGE_AGENT_ADMIN,
-  STAGE_AGENT_COMMITTEE,
+  stageStaffFor,
 } from "./idp.mjs";
 import { GOLDEN_LIVE_ENV, LIVE_TIERS } from "./live-tiers.mjs";
 import { boxObservingGrep, boxObservingTests } from "./box-observing.mjs";
@@ -2285,14 +2284,14 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
       // Only one part may sign staff in: the others never see the credentials (#5178).
       const staffPart = part === undefined || suitePart(part).staff;
       if ((tier.host === "admin" || tier.staffAdmin) && staffPart) {
-        const staff =
-          tier.host === "admin"
-            ? [STAGE_AGENT_ADMIN, STAGE_AGENT_COMMITTEE]
-            : [STAGE_AGENT_ADMIN];
+        // The credentials in `env` are of the same pair: Environment `stage` for `main`,
+        // `stage-pr` for a PR slot (#5118).
+        const { admin, committee } = stageStaffFor(slot);
+        const staff = tier.host === "admin" ? [admin, committee] : [admin];
         legEnv.E2E_ADMIN_URL = `https://${slotHostnames(slot, baseDomain).admin}`;
-        legEnv.E2E_STAGE_ADMIN_EMAIL = STAGE_AGENT_ADMIN.username;
+        legEnv.E2E_STAGE_ADMIN_EMAIL = admin.username;
         if (tier.host === "admin")
-          legEnv.E2E_STAGE_COMMITTEE_EMAIL = STAGE_AGENT_COMMITTEE.username;
+          legEnv.E2E_STAGE_COMMITTEE_EMAIL = committee.username;
         // Playwright's error-time ARIA snapshot is independent of trace and
         // screenshot settings. Keep the MFA form out of published reports.
         legEnv.PLAYWRIGHT_NO_COPY_PROMPT = "1";

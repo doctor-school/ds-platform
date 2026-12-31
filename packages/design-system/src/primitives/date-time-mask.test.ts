@@ -110,6 +110,89 @@ describe("the text of a 24-hour date and time (007 EARS-26, #5207)", () => {
     expect(type("[завтра]", "23")).toBe("23.|");
   });
 
+  it("007 EARS-26: a whole value set without a beforeinput is read whole, whatever it begins with", () => {
+    const set = (previous: string, next: string) =>
+      editDateTimeText(previous, next, next.length).text;
+    // `2` is common to both: the rest alone would read as the 4th of April.
+    expect(set("23.04.2031 18:00", "24.04.2031 18:00")).toBe(
+      "24.04.2031 18:00",
+    );
+    expect(set("24.04.2031 18:00", "23.04.2031 18:00")).toBe(
+      "23.04.2031 18:00",
+    );
+    expect(set("23.04.2031 18:00", "2031-04-24T18:00")).toBe(
+      "24.04.2031 18:00",
+    );
+    // A date alone keeps the hours, as a paste of it does.
+    expect(set("23.04.2031 18:00", "24.04.2031")).toBe("24.04.2031 18:00");
+    expect(set("23.04.2031 18:00", "2031-04-24")).toBe("24.04.2031 18:00");
+  });
+
+  it("007 EARS-26: any real time set over any other without a beforeinput is the new one", () => {
+    // A fixed seed (mulberry32): the same pairs in every run.
+    let seed = 5207;
+    const below = (limit: number) => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let mixed = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+      return ((mixed ^ (mixed >>> 14)) >>> 0) % limit;
+    };
+    const minutes = (Date.UTC(2100, 0, 1) - Date.UTC(2000, 0, 1)) / 60_000;
+    const anyTime = () =>
+      new Date(Date.UTC(2000, 0, 1) + below(minutes) * 60_000)
+        .toISOString()
+        .slice(0, 16);
+    const wrong: string[] = [];
+    for (let pair = 0; pair < 5000; pair += 1) {
+      const previous = dateTimeText(anyTime());
+      const next = dateTimeText(anyTime());
+      const { text } = editDateTimeText(previous, next, next.length);
+      if (text !== next) wrong.push(`${previous} -> ${next}: ${text}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("007 EARS-26: without a beforeinput one typed or deleted character is still only that", () => {
+    const after = (previous: string, next: string, caret: number) => {
+      const { text, caret: at } = editDateTimeText(previous, next, caret);
+      return `${text.slice(0, at)}|${text.slice(at)}`;
+    };
+    expect(after("23.04.2031 10:00", "23.04.2031 810:00", 12)).toBe(
+      "23.04.2031 8|0:00",
+    );
+    expect(after("23.04.2031 10:00", "23.04.2031 10:007", 17)).toBe(
+      "23.04.2031 10:00|",
+    );
+    // What is left reads as a whole time too, and is not one yet.
+    expect(after("23.04.2031 10:00", "2.04.2031 10:00", 1)).toBe(
+      "2|.04.2031 10:00",
+    );
+    expect(after("3.04.2031 10:00", "23.04.2031 10:00", 1)).toBe(
+      "2|3.04.2031 10:00",
+    );
+  });
+
+  it("007 EARS-26: a dropped text is taken as a pasted one, though the caret stands before it", () => {
+    const drop = (before: string, dropped: string) => {
+      const at = before.indexOf("|");
+      const previous = before.replace("|", "");
+      const next = previous.slice(0, at) + dropped + previous.slice(at);
+      const { text, caret } = editDateTimeText(previous, next, at, {
+        inputType: "insertFromDrop",
+        selectedFrom: at,
+      });
+      return `${text.slice(0, caret)}|${text.slice(caret)}`;
+    };
+    for (const before of ["|", "01.01.2030 10:00|", "01.0|1.2030 10:00"]) {
+      expect(drop(before, "24.04.2031 18:00")).toBe("24.04.2031 18:00|");
+      expect(drop(before, "2031-04-24T18:00")).toBe("24.04.2031 18:00|");
+    }
+    expect(drop("01.0|1.2030 10:00", "24.04.2031")).toBe("24.04.2031| 10:00");
+    // Not read, not lost: the form refuses it.
+    expect(drop("|", "05.04.2031 6:00 PM")).toBe("05.04.2031 6:00 PM|");
+    expect(drop("23.04.|", "завтра")).toBe("23.04.завтра|");
+  });
+
   it("007 EARS-26: what the browser restores by undo is taken as it is", () => {
     expect(
       editDateTimeText("23.04.", "23.", 3, { inputType: "historyUndo" }),

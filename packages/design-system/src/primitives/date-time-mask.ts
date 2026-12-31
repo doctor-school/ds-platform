@@ -125,13 +125,24 @@ export function editDateTimeText(
   caret: number,
   {
     inputType = "",
-    selectedFrom = caret,
+    selectedFrom,
   }: {
     inputType?: string;
-    /** Where the selection began before the edit: a paste may begin like the old text. */
+    /**
+     * Where the selection began before the edit: a paste may begin like the old text.
+     * Not known when a script set the text, which sends no `beforeinput`.
+     */
     selectedFrom?: number | undefined;
   } = {},
 ): DateTimeEdit {
+  // The browser selects what was dropped, so the caret it gives stands before it.
+  const grown = next.length - previous.length;
+  if (
+    inputType === "insertFromDrop" &&
+    next.slice(0, caret) + next.slice(caret + grown) === previous
+  ) {
+    caret += grown;
+  }
   const asIs = { text: next, caret };
   if (inputType.startsWith("history")) return asIs;
 
@@ -143,20 +154,25 @@ export function editDateTimeText(
     suffix = "";
   }
   const end = before.length - suffix.length;
-  const limit = Math.min(caret, end, selectedFrom);
+  const limit = Math.min(caret, end, selectedFrom ?? caret);
   let start = 0;
   while (start < limit && before[start] === next[start]) start += 1;
   const typed = before === previous ? next.slice(start, caret) : next;
   const removed = before.slice(start, end);
 
   if (typed.length > 1) {
-    const whole = pastedWhole(typed.trim());
-    if (whole) return { text: whole, caret: whole.length };
-    const day = pastedDay(typed.trim());
-    if (day) {
-      const text = withDateTimeDay(previous, day);
-      const time = text.length > "дд.мм.гггг ".length;
-      return { text, caret: time ? "дд.мм.гггг".length : text.length };
+    // Without `selectedFrom` a beginning common to both texts may belong to the new
+    // one: the rest of `24.04.2031` after `23.04.2031` would read as the 4th.
+    const read = selectedFrom === undefined ? [next, typed] : [typed];
+    for (const pasted of read) {
+      const whole = pastedWhole(pasted.trim());
+      if (whole) return { text: whole, caret: whole.length };
+      const day = pastedDay(pasted.trim());
+      if (day) {
+        const text = withDateTimeDay(previous, day);
+        const time = text.length > "дд.мм.гггг ".length;
+        return { text, caret: time ? "дд.мм.гггг".length : text.length };
+      }
     }
     if (/[^\d.,:\s]/u.test(typed)) return asIs;
   }

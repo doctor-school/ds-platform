@@ -87,6 +87,24 @@ describe("DateTimeInput (#5207)", () => {
     expect(field()).toHaveValue("25.04.2031 18:00");
   });
 
+  it("007 EARS-26: a value set by a script or dropped in is the value of the field", () => {
+    const onValue = vi.fn();
+    render(<Field initial="2031-04-23T18:00" onValue={onValue} />);
+    fireEvent.input(field(), { target: { value: "24.04.2031 18:00" } });
+    expect(field()).toHaveValue("24.04.2031 18:00");
+    expect(onValue).toHaveBeenLastCalledWith("2031-04-24T18:00");
+    cleanup();
+
+    render(<Field onValue={onValue} />);
+    // The browser selects what was dropped.
+    fireEvent.input(field(), {
+      target: { value: "25.04.2031 18:00", selectionStart: 0 },
+      inputType: "insertFromDrop",
+    });
+    expect(field()).toHaveValue("25.04.2031 18:00");
+    expect(onValue).toHaveBeenLastCalledWith("2031-04-25T18:00");
+  });
+
   it("007 EARS-26: an impossible time stays typed and is its own value", async () => {
     const user = userEvent.setup();
     const onValue = vi.fn();

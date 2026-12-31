@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -54,18 +54,23 @@ describe("5306: what counts as a lost stage", () => {
   });
 });
 
-/** A small stage. `mode(n)` says how it treats its nth connection: a status, "hang" or a wait in ms. */
+/**
+ * A small stage. `mode(n, tested)` says how it treats its nth connection: a status, "hang" or a
+ * wait in ms; `tested` is true once a test of `runPart` has asked it.
+ */
 async function stage(mode) {
   let n = 0;
+  let tested = false;
   const sockets = new Set();
   const server = createServer((req, res) => {
+    tested ||= req.url.endsWith("?test");
     const how = req.socket.how;
     if (how === "hang") return;
     if (how > 1000) return void setTimeout(() => res.writeHead(200).end("late"), how - 1000);
     res.writeHead(how).end(JSON.stringify({ version: SHA }));
   });
   server.on("connection", (socket) => {
-    socket.how = mode(n);
+    socket.how = mode(n, tested);
     n += 1;
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
@@ -206,7 +211,7 @@ async function runPart(mode, { source, rule = { ...WATCH, everyMs: 100 } } = {})
   writeFileSync(
     path.join(root, "probe.spec.cjs"),
     `const { test, expect } = require(${JSON.stringify(PLAYWRIGHT)});
-const ask = async () => { const res = await fetch(${JSON.stringify(box.url)}, { headers: { connection: "close" } }); await res.text(); return res.status; };
+const ask = async () => { const res = await fetch(${JSON.stringify(`${box.url}?test`)}, { headers: { connection: "close" } }); await res.text(); return res.status; };
 ${source}`,
   );
   writeFileSync(
@@ -266,9 +271,11 @@ const TESTS = (n, body) => `for (let i = 0; i < ${n}; i += 1) test("t" + i, asyn
 const REAL = { concurrency: true, skip: process.platform === "win32" };
 describe("5306: a part that lost the stage, by a real Playwright run", REAL, () => {
   it("ends soon, red, with what it had, no second try and no further leg", { timeout: 60_000 }, async () => {
+    // Not before a test had its answer: on a slow machine the watch asks many times until then,
+    // and a part without any ended test has no pass to keep (#5338).
     const cases = [
-      ["a clean break", (n) => (n < 8 ? 200 : "hang")],
-      ["every second connection lost", (n) => (n % 2 ? "hang" : 200)],
+      ["a clean break", (n, tested) => (tested ? "hang" : 200)],
+      ["every second connection lost", (n, tested) => (tested && n % 2 ? "hang" : 200)],
     ];
     await Promise.all(cases.map(async ([label, mode]) => {
       const r = await runPart(mode, { source: `test("first", () => {});${TESTS(40, "expect(await ask()).toBe(200);")}` });
@@ -295,7 +302,7 @@ test("beside", async () => { await new Promise((r) => setTimeout(r, 2500)); });`
     assert.equal(r.code, 0, r.out);
     assert.deepEqual(r.started, ["suite", "second try", "live"]);
     assert.equal(r.data.lost, undefined);
-    assert.match(r.out, /stage watch: \d+ of \d+ requests got no answer/);
+    assert.match(r.out, /stage watch: [1-9]\d* of \d+ requests got no answer/);
   });
 
   it("a red or slow product is red by its tests, never by the connection", { timeout: 60_000 }, async () => {
@@ -308,6 +315,52 @@ test("beside", async () => { await new Promise((r) => setTimeout(r, 2500)); });`
       assert.ok(r.started.includes("second try"));
       assert.doesNotMatch(r.out, /lost the stage/);
     }));
+  });
+
+  it("5338: ends soon and keeps its report when Playwright loses the interrupt", { timeout: 60_000 }, async () => {
+    // Playwright 1.66 forgets a stop that reaches a worker while it removes the output folder of
+    // the test it is about to start, and runs that test to its limit. Here that takes a second.
+    const root = mkdtempSync(path.join(tmpdir(), "ds-5338-"));
+    dirs.push(root);
+    const removing = path.join(root, "removing");
+    writeFileSync(
+      path.join(root, "probe.spec.cjs"),
+      `const { test } = require(${JSON.stringify(PLAYWRIGHT)});
+const fs = require("node:fs");
+const { rm } = fs.promises;
+let ran = false;
+if (process.env.TEST_WORKER_INDEX) fs.promises.rm = async (...args) => {
+  if (ran) { fs.writeFileSync(${JSON.stringify(removing)}, String(process.ppid)); await new Promise((r) => setTimeout(r, 1000)); }
+  return rm(...args);
+};
+test("first", () => {});
+test("second", async () => { ran = true; });
+test("third", () => new Promise((r) => setTimeout(r, 30_000)));`,
+    );
+    writeFileSync(
+      path.join(root, "playwright.config.cjs"),
+      `module.exports = { testDir: __dirname, testMatch: "*.spec.cjs", workers: 1, retries: 0, timeout: 20_000, preserveOutput: "always",
+  outputDir: __dirname + "/out", reporter: [["json", { outputFile: __dirname + "/results.json" }]] };`,
+    );
+    const stop = new AbortController();
+    let lostAt;
+    const poll = setInterval(() => {
+      if (!existsSync(removing)) return;
+      clearInterval(poll);
+      lostAt = Date.now();
+      stop.abort();
+    }, 20);
+    const { status } = await runUntil(["node", CLI, "test", "-c", "playwright.config.cjs"].join(" "), {
+      stop: stop.signal, cwd: root, stdio: "ignore", env: { ...process.env, FORCE_COLOR: "0" },
+    });
+    clearInterval(poll);
+    const afterLoss = Date.now() - lostAt;
+    assert.notEqual(status, 0);
+    assert.ok(afterLoss < 10_000, `${afterLoss} ms after the loss`);
+    const { suites } = JSON.parse(readFileSync(path.join(root, "results.json"), "utf8"));
+    const ends = suites[0].specs.map(({ title, tests }) => [title, tests[0].status]);
+    assert.deepEqual(ends, [["first", "expected"], ["second", "expected"], ["third", "skipped"]]);
+    assert.throws(() => process.kill(Number(readFileSync(removing, "utf8")), 0), /ESRCH/, "nothing is left running");
   });
 
   it("a process that does not end on the first word is ended by force", { timeout: 20_000 }, async () => {

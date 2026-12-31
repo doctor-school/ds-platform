@@ -12,7 +12,7 @@
  * an answer, a 500 of the api or a 502 of the edge too. The request carries no password: the
  * edge answers it with a 401 itself, so an api that is slow or down plays no part.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /**
@@ -25,6 +25,23 @@ export const WATCH = Object.freeze({ everyMs: 10_000, last: 45, lost: 15 });
 
 /** How long Playwright may take to stop its tests and write its reports. */
 const GRACE_MS = 60_000;
+
+/**
+ * How long a Playwright worker may take to stop. Playwright 1.66 forgets a stop that reaches
+ * a worker just before a test body, and then waits for that test's own limit, which on the
+ * stage is longer than `GRACE_MS`: the group would be killed before it wrote a report (#5338).
+ */
+const WORKER_MS = 5_000;
+const WORKER = "/playwright/lib/worker/workerProcessEntry.js";
+
+/** The Playwright workers in a process group. */
+function workersOf(group) {
+  const { stdout } = spawnSync("ps", ["-A", "-ww", "-o", "pid=,pgid=,args="], { encoding: "utf8", maxBuffer: 2 ** 26 });
+  return (stdout ?? "").split("\n").flatMap((line) => {
+    const [, pid, pgid, args] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? [];
+    return Number(pgid) === group && args.includes(WORKER) ? [Number(pid)] : [];
+  });
+}
 
 /** Takes one request after the other (`true` = no answer) and says whether the stage is lost. */
 export function lossRule({ last, lost } = WATCH) {
@@ -81,7 +98,8 @@ export function watchStage({ url, fetchHealth, log, rule = WATCH }) {
 /**
  * Runs a shell command like `spawnSync`, but without blocking this process, and ends it
  * when `stop` is aborted. Its whole process group gets one SIGINT, on which Playwright stops
- * its tests and writes its reports; what is left after `graceMs` is killed.
+ * its tests and writes its reports. A worker that is still there after `WORKER_MS` is killed,
+ * so that Playwright goes on to its reports; what is left after `graceMs` is killed too.
  *
  * Not for Windows, which has no process groups.
  *
@@ -91,13 +109,14 @@ export async function runUntil(command, { stop, graceMs = GRACE_MS, ...options }
   if (stop.aborted) return { status: 1 };
   // `detached`: a group of its own, so the signal reaches Playwright behind pnpm and its shells.
   const child = spawn(command, { stdio: "inherit", ...options, shell: true, detached: true });
-  const signalGroup = (signal) => {
+  const send = (pid, signal) => {
     try {
-      return process.kill(-child.pid, signal);
+      return process.kill(pid, signal);
     } catch {
       return false;
     }
   };
+  const signalGroup = (signal) => send(-child.pid, signal);
   const interrupt = () => signalGroup("SIGINT");
   stop.addEventListener("abort", interrupt, { once: true });
   const ended = new Promise((resolve) => {
@@ -109,8 +128,15 @@ export async function runUntil(command, { stop, graceMs = GRACE_MS, ...options }
   stop.removeEventListener("abort", interrupt);
   if (!stop.aborted) return { status };
   // pnpm may end before the Playwright it started: wait for the last process of the group.
-  const deadline = Date.now() + graceMs;
-  while (signalGroup(0) && Date.now() < deadline) await sleep(100);
+  const interruptedAt = Date.now();
+  let workersEnded = false;
+  while (signalGroup(0) && Date.now() < interruptedAt + graceMs) {
+    if (!workersEnded && Date.now() >= interruptedAt + WORKER_MS) {
+      workersEnded = true;
+      for (const pid of workersOf(child.pid)) send(pid, "SIGKILL");
+    }
+    await sleep(100);
+  }
   signalGroup("SIGKILL");
   return { status: (await ended) || 1 };
 }

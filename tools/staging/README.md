@@ -567,7 +567,10 @@ whose changes since the newest green candidate reach neither production nor this
    `this machine lost the stage: 15 of the last 31 requests got no answer`. When the part
    ends, the log always has the count once, also when no request was lost
    (`stage watch: 0 of 214 requests got no answer`), so a healthy run shows that the watch
-   ran. The verdict names a lost part:
+   ran. A part that was cancelled, ran into its time limit or crashed ends without that count.
+   A Playwright worker that has not stopped 5 s after the interrupt is ended, because
+   Playwright 1.66 can lose the interrupt just before a test body (#5338); the reports are
+   written all the same. The verdict names a lost part:
    `; part content lost the stage`. Repeat converge and suite together (skill
    `run-prod-deploy` → «`stage-suite` red, no new candidate»), not `--failed`: the tests that
    ran have changed data on the slot, and only a converge seeds them again. Only a part in

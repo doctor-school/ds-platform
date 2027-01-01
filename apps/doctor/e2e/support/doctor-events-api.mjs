@@ -819,6 +819,10 @@ const server = createServer((request, response) => {
     return json(response, 200, EVENT_PAGE);
   }
 
+  // #4550 — a school whose read never answers.
+  if (url.pathname === "/v1/learning/schools/double-school-hangs")
+    return undefined;
+
   // Test-only control: flip the live scenario mid-run so a spec can prove the
   // block clears itself on the next read rather than on a reload.
   if (url.pathname === "/__e2e/feed" && request.method === "GET") {

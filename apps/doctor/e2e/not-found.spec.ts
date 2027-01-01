@@ -6,6 +6,7 @@ import {
   expectStorefrontNotFound,
   notFoundHeading,
 } from "@ds/e2e/not-found-page";
+import { serverErrorHeading, serverErrorRetry } from "@ds/e2e/server-error-page";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -139,4 +140,16 @@ test("#4550: a public event answers 200 with one read, and its prefetch reads no
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Боль в спине: разбор случая");
   expect(await reads(), "reads of a page load").toBe(1);
+});
+
+// 023 EARS-4 (#4550) — the response waits for the school read, so a read that
+// hangs must end in the failed page, never in a tab without a response.
+test("EARS-4: a school read that hangs ends in the failed page with the retry", async ({
+  page,
+}) => {
+  test.setTimeout(45_000);
+  const response = await page.goto("/schools/double-school-hangs", { timeout: 20_000 });
+  expect(response?.status(), "a failed read is not a 404").not.toBe(404);
+  await expect(serverErrorHeading(page)).toBeVisible();
+  await expect(serverErrorRetry(page)).toBeVisible();
 });

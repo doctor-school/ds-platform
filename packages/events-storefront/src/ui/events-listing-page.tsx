@@ -16,7 +16,9 @@ import {
   type KindTitle,
   type SpecialtyChoice,
   filterOptionsOf,
+  picksSpecialty,
   withKnownKinds,
+  withKnownSpecialties,
 } from "../model/facets";
 import {
   type BlockRead,
@@ -25,10 +27,12 @@ import {
 } from "../model/feed";
 import {
   canonicalFeedRedirect,
+  canonicalHref,
   dayHref,
   feedTenseOf,
   monthHref,
   pageMonthOf,
+  pageQueryOf,
   pageViewOf,
   tenseHref,
   viewHref,
@@ -49,7 +53,7 @@ import {
   readRequestFrom,
 } from "../server";
 import { CompactMonth } from "./compact-month";
-import { FacetPanel, FacetSheet } from "./facet-panel";
+import { EventListPanel, EventListSheet } from "./event-list-panel";
 import { FeedFrame } from "./feed-frame";
 import { FeedReadScope } from "./feed-read-scope";
 import {
@@ -79,10 +83,16 @@ interface PanelInput {
 }
 
 /**
- * The page's facet options and labels: the feed read's option block, the
- * specialty book and the kind dictionary.
+ * What the panel is drawn from: the feed read's option block, the specialty
+ * book and the kind dictionary.
  */
-async function panelOptions({ config, feed, specialties, kinds }: PanelInput) {
+async function panelProps({
+  config,
+  raw,
+  feed,
+  specialties,
+  kinds,
+}: PanelInput) {
   const [read, book, kindBook] = await Promise.all([feed, specialties, kinds]);
   const block = read.ok ? read.value.facetOptions : {};
   return {
@@ -91,34 +101,22 @@ async function panelOptions({ config, feed, specialties, kinds }: PanelInput) {
     specialties: book,
     // 019 LD-9: the read fell back to every specialty, and the panel shows it.
     defaultScopeEmpty: read.ok && read.value.defaultScopeEmpty === true,
+    matching: read.ok ? read.value.matching : null,
+    filterSet: config.filterSet,
+    listing: config.routes.listing,
+    raw,
+    noun: eventNounOf(config.copy),
   };
 }
 
 /** The column's facet panel (≥1024 px, row 56). */
 export async function FacetColumn(input: PanelInput) {
-  return (
-    <FacetPanel
-      filterSet={input.config.filterSet}
-      listing={input.config.routes.listing}
-      raw={input.raw}
-      {...await panelOptions(input)}
-    />
-  );
+  return <EventListPanel {...await panelProps(input)} />;
 }
 
 /** «Фильтры (N)» and its sheet (below 1024 px, row 60). */
 export async function FacetSheetSection(input: PanelInput) {
-  const [read, panel] = await Promise.all([input.feed, panelOptions(input)]);
-  return (
-    <FacetSheet
-      filterSet={input.config.filterSet}
-      listing={input.config.routes.listing}
-      raw={input.raw}
-      {...panel}
-      matching={read.ok ? read.value.matching : null}
-      noun={eventNounOf(input.config.copy)}
-    />
-  );
+  return <EventListSheet {...await panelProps(input)} />;
 }
 
 /**
@@ -238,7 +236,16 @@ export async function EventsListingPage({
     (rawQueryList(requested.kind) ?? []).length > 0
       ? await fetchEventKindTitles()
       : null;
-  const raw = withKnownKinds(requested, kindBook);
+  // The specialty book names a picked specialty; a code it does not carry is
+  // dropped the same way, so the reads wait for it only then.
+  const specialties: Promise<SpecialtyChoice[]> =
+    config.filterSet === "doctor"
+      ? fetchSpecialtyChoices()
+      : Promise.resolve([]);
+  const known = withKnownKinds(pageQueryOf(requested), kindBook);
+  const raw = picksSpecialty(known)
+    ? withKnownSpecialties(known, await specialties)
+    : known;
 
   const view = pageViewOf(raw);
   const tense = feedTenseOf(raw);
@@ -248,10 +255,6 @@ export async function EventsListingPage({
   // One feed read serves the day feed, the counted subline, the facet
   // options and the sheet's «Показать N» — in either view.
   const feed = fetchEventsFeed(config, raw, request);
-  const specialties: Promise<SpecialtyChoice[]> =
-    config.filterSet === "doctor"
-      ? fetchSpecialtyChoices()
-      : Promise.resolve([]);
   const kinds: Promise<KindTitle[]> = Promise.resolve(kindBook ?? []);
   const mine = readMyEvents(config.contentSet.myEventsPath, session);
 
@@ -294,6 +297,7 @@ export async function EventsListingPage({
         }
         tense={tense}
         view={view}
+        canonical={canonicalHref(listing, raw)}
         hrefs={{
           upcoming: tenseHref(listing, raw, "upcoming"),
           past: tenseHref(listing, raw, "past"),
@@ -328,7 +332,9 @@ export async function EventsListingPage({
             </Suspense>
           </aside>
           <div
-            className="flex min-w-0 flex-1 flex-col gap-10"
+            // A result shorter than the panel stays in view beside a panel the
+            // visitor has scrolled to; a longer one has no room to stick.
+            className="flex min-w-0 flex-1 flex-col gap-10 lg:sticky lg:top-4"
             data-testid="events-main-column"
           >
             {/* The leading slot opens the content column, below the brand

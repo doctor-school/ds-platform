@@ -11,16 +11,17 @@ import {
   rawQueryList,
   rawQueryScalar,
 } from "@ds/schemas";
-import type {
-  DayAgendaRow,
-  EventListItem,
-  EventsFilterHost,
-} from "@ds/design-system/blocks";
+import type { DayAgendaRow, EventListItem } from "@ds/design-system/blocks";
 
 import type { FeedCopy } from "../copy/feed-copy";
 import { type EventsStorefrontHostConfig, eventPageHref } from "../host-config";
 import { type PluralNoun, formatEventCount } from "./event-count";
-import { type KindTitle, hasAppliedFacets, resetFacetsHref } from "./facets";
+import {
+  type EventsFilterSet,
+  type KindTitle,
+  hasAppliedFacets,
+  resetFacetsHref,
+} from "./facets";
 import { FACET_KEYS, pageHref, withoutFeedQuery } from "./feed-url";
 import { isRecordingPlayable } from "./recording-cta";
 
@@ -542,7 +543,7 @@ export async function emptyFeedState(
     noun: PluralNoun;
     copy: FeedCopy;
     /** The host's facet set — only its keys are conditions of this page. */
-    filterSet: EventsFilterHost;
+    filterSet: EventsFilterSet;
     /** The read's facet options — a facet value is named by its title. */
     titles?: FeedFacetOptions;
     /** The kind dictionary — names an applied kind the read does not offer (019 EARS-7). */

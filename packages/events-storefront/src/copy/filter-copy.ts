@@ -1,37 +1,39 @@
-import type { EventsFilterLabels } from "@ds/design-system/blocks";
-
 import { type PluralNoun, formatEventCount } from "../model/event-count";
 import { EVENT_FORMAT_WORDS } from "./listing-copy";
 
+/** The texts of a field whose list has its own search. */
+export interface PickCopy {
+  readonly label: string;
+  readonly placeholder: string;
+  readonly addPlaceholder: string;
+  readonly searchPlaceholder: string;
+  /** A line under the caption. */
+  readonly hint?: string;
+}
+
+/** The texts of one host's panel; a facet without one is not drawn. */
+export interface FilterLabels {
+  readonly query: { readonly label: string; readonly placeholder: string };
+  readonly specialty?: PickCopy & {
+    readonly mine: string;
+    readonly all: string;
+  };
+  readonly format?: string;
+  readonly kind?: string;
+  readonly city?: PickCopy;
+  readonly nmoOnly?: string;
+  readonly project?: PickCopy;
+  readonly expert?: PickCopy;
+  readonly topic?: PickCopy;
+}
+
 /**
  * The facet panel's copy — one module for both storefronts (wave-2 entry gate
- * rows 58–60, the #2076 canvas `design-source/events-feed.dc.html`
- * `filterProps`). A host states only its `filterSet`; the labels of both sets
- * live here.
+ * rows 58–60, 050 EARS-23, the canvas `design-source/events-feed.dc.html`). A
+ * host states only its `filterSet`; the labels of both sets live here.
  */
-const SHARED = {
-  panel: "Фильтры",
-  title: "Фильтры",
-  appliedCount: (count: number) => `Применено: ${count}`,
-  reset: "Сбросить",
-  removeFacet: "Убрать",
-  combobox: {
-    emptyLabel: "Ничего не найдено",
-    searchLabel: "Найти",
-    countLabel: (shown: number, total: number) =>
-      `Найдено ${shown} из ${total}`,
-    loadMoreLabel: "Показать ещё",
-    loadingMoreLabel: "Загружаем…",
-    loadMoreErrorLabel: "Повторить",
-  },
-} satisfies Pick<
-  EventsFilterLabels,
-  "panel" | "title" | "appliedCount" | "reset" | "removeFacet" | "combobox"
->;
-
 export const FILTER_COPY = {
   doctor: {
-    ...SHARED,
     query: { label: "Поиск по названию", placeholder: "Например, PRP" },
     specialty: {
       label: "Специальность",
@@ -50,9 +52,9 @@ export const FILTER_COPY = {
       addPlaceholder: "Добавить город",
       searchPlaceholder: "Начните вводить город",
     },
-  } satisfies EventsFilterLabels,
+  } satisfies FilterLabels,
   academy: {
-    ...SHARED,
+    query: { label: "Поиск по названию", placeholder: "Например, программа" },
     project: {
       label: "Проект",
       placeholder: "Все проекты",
@@ -71,12 +73,19 @@ export const FILTER_COPY = {
       addPlaceholder: "Добавить тему",
       searchPlaceholder: "Например, метрики",
     },
-  } satisfies EventsFilterLabels,
+  } satisfies FilterLabels,
+  title: "Фильтры",
+  /** The search inside an opened list. */
+  searchLabel: "Найти",
+  emptyLabel: "Ничего не найдено",
   /** 019 EARS-2 — the same words as the card's format mark. */
   format: EVENT_FORMAT_WORDS,
   /** The doctor «Только с НМО» switch — rendered only when the read distinguishes НМО. */
   nmoOnly: "Только с НМО",
   sheetDescription: "Фасеты ленты событий",
+  /** Read out when the applied set changes: «Найдено: 12 событий». */
+  found: (count: number, noun: PluralNoun) =>
+    `Найдено: ${formatEventCount(count, noun)}`,
   /** The sheet's close action, stating the live count: «Показать 12 событий». */
   showN: (count: number, noun: PluralNoun) =>
     `Показать ${formatEventCount(count, noun)}`,

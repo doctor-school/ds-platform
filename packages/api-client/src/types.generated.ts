@@ -5735,13 +5735,17 @@ export interface components {
             facets?: {
                 city: {
                     count: number;
+                    label?: string;
                     slug: string;
                     title: string;
+                    value?: string;
                 }[];
                 kind: {
                     count: number;
+                    label?: string;
                     slug: string;
                     title: string;
+                    value?: string;
                 }[];
             };
             from: string;
@@ -5762,6 +5766,7 @@ export interface components {
             tense: "upcoming" | "past";
             to: string;
             today: string;
+            total?: number;
             totalCount: number;
         };
         DoctorEventsMonthGridDto: {
@@ -8565,18 +8570,24 @@ export interface components {
             facets?: {
                 expert: {
                     count: number;
+                    label?: string;
                     slug: string;
                     title: string;
+                    value?: string;
                 }[];
                 project: {
                     count: number;
+                    label?: string;
                     slug: string;
                     title: string;
+                    value?: string;
                 }[];
                 topic: {
                     count: number;
+                    label?: string;
                     slug: string;
                     title: string;
+                    value?: string;
                 }[];
             };
             horizon?: {
@@ -8592,6 +8603,7 @@ export interface components {
                 hasMore: boolean;
                 nextCursor: string | null;
             };
+            total?: number;
         };
         PublishedPointsRuleVersionDto: {
             createdAt: string;
@@ -15131,6 +15143,7 @@ export interface operations {
                 limit?: number;
                 month?: string;
                 project?: string[];
+                q?: string;
                 timeframe?: "upcoming" | "past";
                 to?: string;
                 topic?: string[];
@@ -15253,6 +15266,7 @@ export interface operations {
             query?: {
                 expert?: string[];
                 project?: string[];
+                q?: string;
                 topic?: string[];
             };
             header?: never;
@@ -15276,6 +15290,7 @@ export interface operations {
             query: {
                 expert?: string[];
                 project?: string[];
+                q?: string;
                 topic?: string[];
                 year: string;
             };

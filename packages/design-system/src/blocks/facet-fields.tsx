@@ -11,8 +11,8 @@ import { Combobox, type ComboboxOption } from "./combobox";
 /**
  * The fields a list is searched and filtered with (050 EARS-2): a searchable
  * value list, a closed set of chips, a switch, a mode with a list, and the
- * search text. `EventsFilter` and the list module (`@ds/listing`) compose the
- * same fields, so a facet looks and behaves one way on every list.
+ * search text. The list module (`@ds/listing`) composes them, so a facet looks
+ * and behaves one way on every list.
  *
  * PRESENTATIONAL BY CONTRACT: values in, the next value out. No field knows a
  * URL, a list or an event, and every string is app-supplied.

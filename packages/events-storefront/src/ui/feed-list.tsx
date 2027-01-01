@@ -1,12 +1,15 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
 import { Button } from "@ds/design-system/button";
 import { EmptyState, EventList } from "@ds/design-system/blocks";
+import { HorizonMore, ListLink, useListNavigation } from "@ds/listing";
 
 import { FEED_COPY } from "../copy/feed-copy";
 import type { EventsStorefrontHostConfig } from "../host-config";
 import {
+  type EmptyFeedAction,
   type EmptyFeedState,
   type EventsFeedCard,
   type FeedTense,
@@ -18,8 +21,9 @@ import { useViewerZone } from "./use-viewer-zone";
 /**
  * The day feed (019 EARS-3; gate rows 30–40): the read's cards in the
  * design-system `EventList`, grouped by the day of the shown time («Будущие») or
- * by month newest first («Прошедшие»), with the one forward «Показать ещё» link
- * that widens the horizon in the URL (019 LD-2, D2). Times re-format to the
+ * by month newest first («Прошедшие»), with the module's «Показать ещё» over the
+ * horizon of the read (019 LD-2, D2; 050 EARS-23), or with the one link of a
+ * capped feed to the full listing. Times re-format to the
  * viewer zone after hydration (004 «Amendment — 2026-10-02»).
  */
 export function FeedList({
@@ -29,6 +33,7 @@ export function FeedList({
   routes,
   remaining,
   showMore,
+  capped = false,
   empty,
 }: {
   cards: readonly EventsFeedCard[];
@@ -38,20 +43,33 @@ export function FeedList({
   registeredSlugs: readonly string[];
   routes: Pick<EventsStorefrontHostConfig["routes"], "eventPage">;
   showMore: { href: string; label: string } | null;
+  /** The link leads to the full listing instead of widening this one. */
+  capped?: boolean;
   empty: EmptyFeedState;
 }) {
   const viewerZone = useViewerZone();
+  const { pending } = useListNavigation();
+  const feed = useRef<HTMLElement | null>(null);
 
   if (feedReadsEmpty({ cards, remaining })) {
     return <EmptyFeedBlock empty={empty} testId="events-feed-empty" />;
   }
   const more =
-    showMore === null ? null : (
+    capped && showMore !== null ? (
       <Button asChild className="mt-8" size="lg" variant="outline">
         <Link data-testid="events-feed-show-more" href={showMore.href}>
           {showMore.label}
         </Link>
       </Button>
+    ) : (
+      <HorizonMore
+        more={showMore}
+        shown={cards.length}
+        recordAt={(index) =>
+          feed.current?.querySelectorAll("[data-webinar-card]")[index]
+        }
+        testId="events-feed-show-more"
+      />
     );
   if (cards.length === 0) {
     // The extent is short of the matches beyond it: only the way to them.
@@ -70,7 +88,12 @@ export function FeedList({
     copy: FEED_COPY,
   });
   return (
-    <section data-feed-block="feed" data-testid="events-feed">
+    <section
+      ref={feed}
+      aria-busy={pending || undefined}
+      data-feed-block="feed"
+      data-testid="events-feed"
+    >
       <EventList
         items={items}
         selectedTab={tense}
@@ -100,8 +123,10 @@ export function EmptyFeedBlock({
   empty: EmptyFeedState;
   testId: string;
 }) {
+  const { pending } = useListNavigation();
   return (
     <section
+      aria-busy={pending || undefined}
       className="border-2 border-dashed border-border"
       data-feed-block="feed"
       data-testid={testId}
@@ -115,13 +140,20 @@ export function EmptyFeedBlock({
               action: (
                 <div className="flex flex-wrap justify-center gap-3">
                   {empty.widen ? (
-                    <Button asChild className="max-w-full whitespace-normal text-center">
-                      <Link href={empty.widen.href}>{empty.widen.label}</Link>
+                    <Button
+                      asChild
+                      className="max-w-full whitespace-normal text-center"
+                    >
+                      <EmptyFeedLink {...empty.widen} />
                     </Button>
                   ) : null}
                   {empty.reset ? (
-                    <Button asChild variant="outline" className="max-w-full whitespace-normal text-center">
-                      <Link href={empty.reset.href}>{empty.reset.label}</Link>
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="max-w-full whitespace-normal text-center"
+                    >
+                      <EmptyFeedLink {...empty.reset} />
                     </Button>
                   ) : null}
                 </div>
@@ -130,5 +162,15 @@ export function EmptyFeedBlock({
           : {})}
       />
     </section>
+  );
+}
+
+/** An action of the empty state: a change of the list, as one of the panel. */
+function EmptyFeedLink({ href, label, ...props }: EmptyFeedAction) {
+  const { go } = useListNavigation();
+  return (
+    <ListLink {...props} href={href} onFollow={() => go(href)}>
+      {label}
+    </ListLink>
   );
 }

@@ -1,9 +1,8 @@
-import type { EventsFilterHost } from "@ds/design-system/blocks";
 import type { EventAudience } from "@ds/schemas";
 
 import type { PluralNoun } from "./model/event-count";
 import type { EventPagesByAudience } from "./model/expert-broadcasts";
-import type { SpecialtyScopeKind } from "./model/facets";
+import type { EventsFilterSet, SpecialtyScopeKind } from "./model/facets";
 import type { EventsStorefrontAdapter } from "./model/feed";
 
 /**
@@ -50,8 +49,8 @@ export type EventsStorefrontHostConfig = {
     /** The one adapter of §4.5: the feed read's DTO → the feed page model. */
     adapt: EventsStorefrontAdapter;
   };
-  /** The facet set the panel renders — the design-system `EventsFilter` `host` (row 58, #2578). */
-  filterSet: EventsFilterHost;
+  /** The facet set of the panel (row 58, #2578): `eventListSettings`. */
+  filterSet: EventsFilterSet;
   /**
    * The page head (gate row 19, 019 `headerCopy`). The subline is either fixed
    * copy, the counted form «N <eventNoun> · M <schoolNoun>» over the read's

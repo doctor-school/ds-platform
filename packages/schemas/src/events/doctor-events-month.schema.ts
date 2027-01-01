@@ -11,6 +11,7 @@ import {
   parseDoctorEventsFeedQuery,
 } from "./doctor-events-feed.schema.js";
 import type { RawQueryValue } from "../listing/list-query.js";
+import { PublicListSearchSchema } from "../listing/public-list.js";
 import { MonthBroadcastEntrySchema, YEAR_PARAM } from "./events.schema.js";
 
 /**
@@ -86,7 +87,7 @@ export const DoctorEventsMonthQuerySchema = z
     city: z.array(z.string().min(1)).default([]),
     nmo: z.boolean().optional(),
     free: z.boolean().optional(),
-    q: z.string().min(1).optional(),
+    q: PublicListSearchSchema,
   })
   .strict();
 export type DoctorEventsMonthQuery = z.infer<

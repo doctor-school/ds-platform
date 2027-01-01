@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 /**
  * 019 EARS-8 (#1523) — the URL is the single source of the screen.
@@ -61,7 +61,8 @@ test("019 EARS-8.20: the forward control carries the whole state and drops nothi
   expect(params.has("tense")).toBe(false);
   expect(params.getAll("format")).toEqual(["online", "hybrid"]);
   expect(params.get("specialty")).toBe("all");
-  expect(params.getAll("city")).toEqual(["msk"]);
+  // No read offers a city, so the value applies nothing (050 EARS-10).
+  expect(params.has("city")).toBe(false);
   expect(params.get("nmo")).toBe("true");
   expect(params.get("q")).toBe("сердце");
   // Only the extent moved: «Будущие» steps by a COUNT (019 LD-2, #2908) — the
@@ -82,7 +83,6 @@ test("019 EARS-8.20: the forward control carries the whole state and drops nothi
     "format",
     "format",
     "specialty",
-    "city",
     "nmo",
     "q",
   ]);
@@ -91,6 +91,95 @@ test("019 EARS-8.20: the forward control carries the whole state and drops nothi
   // ranking or campaign parameter cannot ride the feed's own links.
   expect(params.has("sort")).toBe(false);
   expect(params.has("utm_source")).toBe(false);
+});
+
+test.describe("050 EARS-23 — the page on the list module", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  const search = (page: Page) =>
+    page
+      .getByTestId("events-column")
+      .getByRole("searchbox", { name: "Поиск по названию" });
+  const panel = (page: Page) =>
+    page.getByTestId("events-column").getByRole("region", { name: "Фильтры" });
+
+  test("050 EARS-10: one wrong value in a link costs nothing else: no chip, no count, and the rest applies", async ({
+    page,
+  }) => {
+    // An unknown kind is dropped by the kind dictionary, which the stand-in does
+    // not serve; that rule is `withKnownKinds` in `@ds/events-storefront`.
+    for (const wrong of [
+      "format=teleport",
+      "kind=Не слаг!",
+      "city=Казань",
+      "month=2026-99",
+      "count=many",
+    ]) {
+      await page.goto(`/events?${wrong}&format=online&specialty=all&q=сердце`);
+      await expect(panel(page).getByText("Применено: 3")).toBeVisible();
+      await expect(
+        panel(page).getByRole("button", {
+          name: "Онлайн",
+          exact: true,
+          pressed: true,
+        }),
+      ).toBeVisible();
+      await expect(search(page)).toHaveValue("сердце");
+      await expect(page.locator('section[id^="day-"]').first()).toBeVisible();
+    }
+    // A specialty the book does not name returns the visitor's default scope.
+    await page.goto("/events?specialty=takoy-net&format=online");
+    await expect(panel(page).getByText("Применено: 1")).toBeVisible();
+    await expect(
+      panel(page).getByRole("button", { name: "Моя и смежные", pressed: true }),
+    ).toBeVisible();
+  });
+
+  test("050 EARS-14: a short result is in view beside a panel scrolled to the top of the screen", async ({
+    page,
+  }) => {
+    // The stand-in has no in-person event, so the format empties the feed.
+    await page.goto("/events?specialty=all");
+    await panel(page).evaluate((el) =>
+      window.scrollBy(0, el.getBoundingClientRect().top - 16),
+    );
+    await panel(page)
+      .getByRole("button", { name: "Очно", exact: true })
+      .click();
+    await expect(page.getByTestId("events-feed-empty")).toBeInViewport({
+      ratio: 1,
+    });
+  });
+
+  test("050 EARS-9, EARS-18: the text applies after a pause or at once on Enter, replaces its history step, and keeps the focus from the first letter", async ({
+    page,
+  }) => {
+    await page.goto("/events?specialty=all");
+    await expect(search(page)).toHaveAttribute("maxlength", "160");
+    await search(page).click();
+    for (const letter of "сердце") {
+      await page.keyboard.type(letter, { delay: 60 });
+      await expect(search(page)).toBeFocused();
+    }
+    await expect(page).toHaveURL(/q=/);
+    await expect(search(page)).toBeFocused();
+    await page.keyboard.type(" и сосуды");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get("q") === "сердце и сосуды",
+    );
+    await expect(search(page)).toBeFocused();
+    await panel(page)
+      .getByRole("button", { name: "Онлайн", exact: true })
+      .click();
+    await expect(page).toHaveURL(/format=online/);
+    // One step for the facet, none for the text.
+    await page.goBack();
+    await expect(page).toHaveURL(
+      (url) =>
+        !url.searchParams.has("format") &&
+        url.searchParams.get("q") === "сердце и сосуды",
+    );
+  });
 });
 
 test.describe("with JavaScript disabled", () => {

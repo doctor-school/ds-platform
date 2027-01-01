@@ -18,3 +18,4 @@ Empty.
 | `apps/portal/app/partners/page.tsx`  | — host-only | permanent | module                                  |
 | `apps/portal/app/projects/page.tsx`  | — host-only | permanent | exception: moves to the module in #4824 |
 | `apps/portal/app/webinars/page.tsx`  | — host-only | permanent | module                                  |
+| `apps/portal/app/events/page.tsx`    | — host-only | permanent | module                                  |

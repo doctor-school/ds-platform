@@ -24,7 +24,9 @@ import type {
   PublicEventFacetOption,
   PublicEventFacetOptions,
 } from "@ds/schemas";
+import { textSearchCondition } from "../common/text-search.js";
 import { projectPubliclyVisible } from "../taxonomy/project-public-visibility.js";
+import { facetOption } from "./facet-option.js";
 
 type Db = DrizzleHandle["db"];
 
@@ -35,9 +37,9 @@ type Db = DrizzleHandle["db"];
  * Every hop carries 012's public allow-list (014-design §9): an ACTIVE,
  * undeleted link to a PUBLISHED, undeleted record (an expert also not
  * content-removed, and named — the speaker projection's eligibility). A
- * draft or retired record is therefore indistinguishable from a slug nothing
- * carries: both select no event. Values of one facet OR together; the facets
- * AND together.
+ * draft or retired record is therefore indistinguishable from a slug that never
+ * existed: both are ignored ({@link knownAcademyFacets}). Values of one facet OR
+ * together; the facets and the search by title AND together.
  */
 
 /** No facet applied — the reads that take facets default to this. */
@@ -49,10 +51,15 @@ export const NO_ACADEMY_FACETS: AcademyEventFacets = {
 
 /** The facet half of a parsed listing query. */
 export function academyFacetsOf(query: AcademyEventFacets): AcademyEventFacets {
-  return { project: query.project, expert: query.expert, topic: query.topic };
+  return {
+    project: query.project,
+    expert: query.expert,
+    topic: query.topic,
+    q: query.q,
+  };
 }
 
-type FacetKey = keyof AcademyEventFacets;
+type FacetKey = Exclude<keyof AcademyEventFacets, "q">;
 const FACET_KEYS: readonly FacetKey[] = ["project", "expert", "topic"];
 
 interface FacetHop {
@@ -66,8 +73,10 @@ interface FacetHop {
   recordId: AnyPgColumn;
   slug: AnyPgColumn<{ data: string }>;
   title: SQL<string>;
-  /** 012's public allow-list at both hops. */
-  eligible: SQL[];
+  /** 012's public allow-list of the link … */
+  linked: SQL[];
+  /** … and of the record. */
+  isPublic: SQL[];
 }
 
 /** The `event → record` hop of one facet, with its eligibility. */
@@ -82,11 +91,11 @@ function facetHop(key: FacetKey): FacetHop {
         recordId: projects.id,
         slug: projects.slug,
         title: sql<string>`${projects.title}`,
-        eligible: [
+        linked: [
           eq(eventProjects.status, "active"),
           isNull(eventProjects.deletedAt),
-          projectPubliclyVisible,
         ],
+        isPublic: [projectPubliclyVisible],
       };
     case "expert":
       return {
@@ -97,9 +106,11 @@ function facetHop(key: FacetKey): FacetHop {
         recordId: experts.id,
         slug: experts.slug,
         title: sql<string>`concat_ws(' ', ${experts.familyName}, ${experts.givenName}, ${experts.patronymic})`,
-        eligible: [
+        linked: [
           eq(eventExperts.status, "active"),
           isNull(eventExperts.deletedAt),
+        ],
+        isPublic: [
           eq(experts.status, "published"),
           isNull(experts.deletedAt),
           isNull(experts.contentRemovedAt),
@@ -116,9 +127,11 @@ function facetHop(key: FacetKey): FacetHop {
         recordId: directions.id,
         slug: directions.slug,
         title: sql<string>`${directions.title}`,
-        eligible: [
+        linked: [
           eq(eventDirections.status, "active"),
           isNull(eventDirections.deletedAt),
+        ],
+        isPublic: [
           eq(directions.status, "published"),
           isNull(directions.deletedAt),
         ],
@@ -135,31 +148,67 @@ function facetClause(db: Db, key: FacetKey, slugs: string[]): SQL {
       .select({ id: hop.eventId })
       .from(hop.link)
       .innerJoin(hop.record, hop.on)
-      .where(and(...hop.eligible, inArray(hop.slug, slugs))),
+      .where(and(...hop.linked, ...hop.isPublic, inArray(hop.slug, slugs))),
   );
 }
 
+/** The public records `slugs` name, by slug and title. */
+function publicRecords(db: Db, key: FacetKey, slugs: string[]) {
+  const hop = facetHop(key);
+  return db
+    .select({ slug: hop.slug, title: hop.title })
+    .from(hop.record)
+    .where(and(...hop.isPublic, inArray(hop.slug, slugs)));
+}
+
 /**
- * The applied facets as `events` predicates, AND-composed by the caller's
- * `and(...)`; `except` leaves one facet out — a facet's own option counts
- * read under the OTHER facets' selections (014-design §9).
+ * 050 EARS-10, EARS-19 — the facets without the values that name no public
+ * record; a facet left with none is not applied. The rule does not look at the
+ * reading's events, so the feed, the month and the live strip of one link
+ * ignore the same values.
+ */
+export async function knownAcademyFacets(
+  db: Db,
+  facets: AcademyEventFacets,
+): Promise<AcademyEventFacets> {
+  const [project, expert, topic] = await Promise.all(
+    FACET_KEYS.map(async (key) => {
+      if (facets[key].length === 0) return [];
+      const known = await publicRecords(db, key, facets[key]);
+      return facets[key].filter((slug) =>
+        known.some((record) => record.slug === slug),
+      );
+    }),
+  );
+  return { project: project!, expert: expert!, topic: topic!, q: facets.q };
+}
+
+/**
+ * The applied facets and the search as `events` predicates, AND-composed by the
+ * caller's `and(...)`; `except` leaves one facet out — a facet's own option
+ * counts read under the OTHER facets' selections (014-design §9).
  */
 export function academyFacetClauses(
   db: Db,
   facets: AcademyEventFacets,
   except?: FacetKey,
 ): SQL[] {
-  return FACET_KEYS.filter(
-    (key) => key !== except && facets[key].length > 0,
-  ).map((key) => facetClause(db, key, facets[key]));
+  const search = textSearchCondition([events.title], facets.q);
+  return [
+    ...FACET_KEYS.filter((key) => key !== except && facets[key].length > 0).map(
+      (key) => facetClause(db, key, facets[key]),
+    ),
+    ...(search === undefined ? [] : [search]),
+  ];
 }
 
 /**
  * The facet panel's options over the events `base` selects (the read's tense,
  * no facet): every eligible record linked to one of them, with `count` — those
  * events carrying it under the other facets' selections. A record no base
- * event carries is not an option; one whose count is zero under the other
- * facets stays listed at `0` (014 EARS-12). Ordered by title, then slug.
+ * event carries is not an option, unless it is picked: the visitor has to see
+ * and remove it (050 EARS-4). One whose count is zero under the other facets
+ * stays listed at `0` (014 EARS-12). Ordered by title, then slug.
  */
 export async function academyFacetOptions(
   db: Db,
@@ -179,14 +228,22 @@ export async function academyFacetOptions(
         .from(hop.link)
         .innerJoin(hop.record, hop.on)
         .innerJoin(events, eq(events.id, hop.eventId))
-        .where(and(...base, ...hop.eligible))
+        .where(and(...base, ...hop.linked, ...hop.isPublic))
         .groupBy(hop.recordId)
         .orderBy(asc(hop.title), asc(hop.slug));
-      return rows.map((row) => ({
-        slug: row.slug,
-        title: row.title,
-        count: Number(row.count),
-      }));
+      const missing = facets[key].filter(
+        (slug) => !rows.some((row) => row.slug === slug),
+      );
+      if (missing.length === 0) return rows.map((row) => facetOption(row));
+      const picked = await publicRecords(db, key, missing);
+      // The database orders the titles, so the added records join by a sort here.
+      return [...rows, ...picked.map((row) => ({ ...row, count: 0 }))]
+        .map((row) => facetOption(row))
+        .sort(
+          (a, b) =>
+            a.title.localeCompare(b.title, "ru") ||
+            a.slug.localeCompare(b.slug),
+        );
     }),
   );
   return { project: project!, expert: expert!, topic: topic! };

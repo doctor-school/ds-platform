@@ -6,6 +6,7 @@ import {
   filterOptionsOf,
   resetFacetsHref,
   withKnownKinds,
+  withOfferedValues,
 } from "./facets";
 import { pageHref } from "./feed-url";
 
@@ -88,6 +89,14 @@ describe("the URL's facets as the panel's applied set (019 EARS-7)", () => {
     expect(withKnownKinds({ kind: "ghost", q: "сон" }, dictionary)).toEqual({ q: "сон" });
     // No kind applied, nothing to check.
     expect(withKnownKinds({ q: "сон" }, dictionary)).toEqual({ q: "сон" });
+  });
+
+  it("050 EARS-10: a city applies nothing until the read offers it; the rest of the query stays", () => {
+    const raw = { city: ["Казань"], format: "online" };
+    expect(withOfferedValues(raw, { city: [] })).toEqual({ city: [], format: "online" });
+    expect(
+      withOfferedValues(raw, { city: [{ slug: "Казань", title: "Казань", count: 1 }] }),
+    ).toEqual(raw);
   });
 
   it("EARS-7: a failed kind-dictionary read drops nothing — an applied kind is never lost to a transient failure", () => {

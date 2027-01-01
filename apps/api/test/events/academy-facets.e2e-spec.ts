@@ -303,11 +303,16 @@ describe.skipIf(!process.env.DATABASE_URL)(
       }
     });
 
-    it("014 EARS-12: a well-formed slug nothing carries reads empty, a malformed one is a 400", async () => {
-      const unknown = `&project=fx-unknown-${randomUUID()}`;
-      expect((await listing(unknown)).data).toEqual([]);
-      expect(await monthIds(unknown)).toEqual([]);
-      expect(await monthCount(unknown)).toBe(0);
+    it("014 EARS-12 / 050 EARS-10: a public record no event carries reads empty, a slug that names none is ignored, a malformed one is a 400", async () => {
+      const idle = `&project=${idleProjectSlug}`;
+      expect((await listing(idle)).data).toEqual([]);
+      expect(await monthIds(idle)).toEqual([]);
+      expect(await monthCount(idle)).toBe(0);
+
+      const unknown = `&project=fx-unknown-${randomUUID()}&topic=${topicSlug}`;
+      expect((await listing(unknown)).data.map((c) => c.id)).toEqual([both]);
+      expect(await monthIds(unknown)).toEqual([both]);
+      expect(await monthCount(unknown)).toBe(1);
 
       for (const url of [
         `/v1/public/events?timeframe=upcoming&project=${encodeURIComponent("Not A Slug")}`,
@@ -358,17 +363,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
       expect(facets.expert.find((o) => o.slug === expertSlug)).toEqual({
         slug: expertSlug,
         title: `Фасетова Анна ${tag}`,
+        value: expertSlug,
+        label: `Фасетова Анна ${tag}`,
         count: 2,
       });
       // Project and topic count under `expert`: only the three-facet event.
       expect(facets.project.find((o) => o.slug === projectSlug)).toEqual({
         slug: projectSlug,
         title: `Проект ${tag}`,
+        value: projectSlug,
+        label: `Проект ${tag}`,
         count: 1,
       });
       expect(facets.topic.find((o) => o.slug === topicSlug)).toEqual({
         slug: topicSlug,
         title: `Тема ${tag}`,
+        value: topicSlug,
+        label: `Тема ${tag}`,
         count: 1,
       });
       // A project no Academy event carries is not an option at all.
@@ -380,14 +391,14 @@ describe.skipIf(!process.env.DATABASE_URL)(
     it("014 EARS-12: a zero-yield option stays listed with count 0", async () => {
       const page = await listing(`&topic=${topicSlug}`);
       // Under `topic`, the expert-only event drops, but the expert still has
-      // the three-facet event; the project too. Narrow further by an unknown
-      // topic: every option stays listed, at zero.
+      // the three-facet event; the project too. Narrow further by a project no
+      // event carries: every option stays listed, at zero.
       expect(
         page.facets!.expert.find((o) => o.slug === expertSlug)?.count,
       ).toBe(1);
-      const empty = await listing(`&topic=fx-unknown-${randomUUID()}`);
-      expect(empty.facets!.project.find((o) => o.slug === projectSlug)).toEqual(
-        { slug: projectSlug, title: `Проект ${tag}`, count: 0 },
+      const empty = await listing(`&project=${idleProjectSlug}`);
+      expect(empty.facets!.topic.find((o) => o.slug === topicSlug)?.count).toBe(
+        0,
       );
       expect(
         empty.facets!.expert.find((o) => o.slug === expertSlug)?.count,

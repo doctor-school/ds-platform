@@ -7,7 +7,7 @@
  * and follows only the names a declaration mentions — other top-level
  * declarations of its file, and imports, each through re-exports (named,
  * renamed, `export *`) to the file that declares it — until one of them is
- * `PublicList` or `PagedSection` of `@ds/listing`. So a plain page exported
+ * `PublicList`, `PagedSection` or `ListPanel` of `@ds/listing`. So a plain page exported
  * beside a list page is judged by itself. A namespace import and a dynamic
  * `import("…")` count as every export of the module.
  *
@@ -30,8 +30,11 @@ import fg from "fast-glob";
 import ts from "typescript";
 
 const LISTING = "@ds/listing";
-/** The parts of the module that draw a list; the rest is states and rules. */
-const LIST_PARTS = ["PublicList", "PagedSection"];
+/**
+ * The parts of the module that make a page's list, the panel of a `side` list
+ * among them: such a page draws its records itself. The rest is states and rules.
+ */
+const LIST_PARTS = ["PublicList", "PagedSection", "ListPanel"];
 
 /** The module that mounts a list part, repo-relative, and the part's name. */
 export interface ListingMount {
@@ -65,7 +68,7 @@ type ExportsMap = Record<string, string | Record<string, string>>;
 
 /**
  * A lookup over one repo tree; every module is parsed once. It answers with the
- * first module on the walk that takes one of `parts` (either list part by
+ * first module on the walk that takes one of `parts` (any list part by
  * default) from `@ds/listing`.
  */
 export function createListingLookup(

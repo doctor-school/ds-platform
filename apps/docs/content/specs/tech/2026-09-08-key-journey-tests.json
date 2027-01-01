@@ -1802,6 +1802,22 @@
       ]
     },
     {
+      "rows": ["A1"],
+      "leg": "live/academy/default",
+      "file": "e2e/webinars-search.spec.ts",
+      "project": "e2e",
+      "titles": [
+        [
+          "the Academy events search",
+          "050 EARS-5, EARS-23 @journey: a visitor finds an event by the words of its title, and the feed, «Идёт сейчас» and the month show the same set"
+        ],
+        [
+          "the Academy events search",
+          "050 EARS-10: one wrong value in a link costs nothing else: no chip, no count, and the rest applies"
+        ]
+      ]
+    },
+    {
       "rows": ["A4"],
       "leg": "live/academy/default",
       "file": "e2e/my-events.spec.ts",

@@ -176,30 +176,7 @@ export type {
   FilterBarTextFieldProps,
   AppliedFilter,
 } from "./filter-bar";
-// 019 EARS-7 — the ONE shared events facet panel (events-facets.dc.html);
-// both storefronts mount it with their own `host` facet set and none of them
-// owns a private copy.
-export {
-  EventsFilter,
-  countAppliedFacets,
-  defaultAppliedFacets,
-} from "./events-filter";
-export type {
-  EventsFilterProps,
-  EventsFilterHost,
-  EventsFilterOption,
-  EventsFilterOptions,
-  EventsFilterLabels,
-  EventsFilterComboFacet,
-  EventsFilterComboLabels,
-  EventsFilterComboPaging,
-  AppliedFacets,
-  AppliedCountOptions,
-  FacetPanelState,
-  SpecialtyRef,
-  SpecialtyScopeMode,
-} from "./events-filter";
-// 050 — the facet fields every list composes (`EventsFilter`, `@ds/listing`).
+// 050 — the facet fields every list composes (`@ds/listing`).
 export {
   AppliedChip,
   ChipFacet,

@@ -46,8 +46,8 @@ export function useListScope(): Scope {
 const EMPTY: AppliedList = { q: "", facets: {} };
 const searchText = (text: string) => text.normalize("NFKC").trim();
 
-/** The length of the list: what the URL states, and the rules of a step. */
-export interface ListExtent {
+/** A length stated as a number of records: the URL's, and the rules of a step. */
+interface CountExtent {
   readonly count: number;
   /** The length of a new reading; the URL does not state it. */
   readonly first: number;
@@ -56,55 +56,87 @@ export interface ListExtent {
 }
 
 /**
- * The one state of a list: what the URL applies, and — until the answer to a
- * change arrives — what the visitor has just asked for, the length included.
- * Every action builds on that latest state, never on the answer on the screen,
- * so a second change keeps the first (050 EARS-16). Nothing else is kept.
+ * `horizon` — the length is a span of dates only the read knows (019 LD-2), so
+ * the scope has no step of its own: `HorizonMore` takes the read's.
+ */
+type ListExtent = CountExtent | "horizon";
+
+/**
+ * {@link ListState} of a list whose page is rendered on the server: its address
+ * is given as data.
  */
 export function ListScope({
   path,
   raw,
   facetKeys,
-  applied: fromUrl,
-  extent,
-  children,
+  ...state
 }: {
   path: string;
   raw: RawQueryRecord;
   facetKeys: readonly string[];
   applied: AppliedList;
+  extent: CountExtent;
+  children: ReactNode;
+}) {
+  const keys = listUrlKeys(facetKeys);
+  return (
+    <ListState
+      {...state}
+      hrefOf={(next, length) =>
+        listHref(
+          path,
+          {
+            ...withApplied(raw, keys, { ...next.facets, q: next.q }),
+            ...(length === undefined ? {} : { count: String(length) }),
+          },
+          keys,
+        )
+      }
+    />
+  );
+}
+
+/**
+ * The one state of a list: what the URL applies, and — until the answer to a
+ * change arrives — what the visitor has just asked for, the length included.
+ * Every action builds on that latest state, never on the answer on the screen,
+ * so a second change keeps the first (050 EARS-16). Nothing else is kept.
+ */
+export function ListState({
+  hrefOf: hrefFor,
+  applied: fromUrl,
+  extent,
+  children,
+}: {
+  /** The page's address of a state; without a length, that of a new reading. */
+  hrefOf: (next: AppliedList, length?: number) => string;
+  applied: AppliedList;
   extent: ListExtent;
   children: ReactNode;
 }) {
+  const { first, ...length }: CountExtent =
+    extent === "horizon" ? { count: 0, first: 0, step: 0, total: 0 } : extent;
   const navigation = useListNavigation();
   const [{ applied, count }, setAsked] = useOptimistic({
     applied: fromUrl,
-    count: extent.count,
+    count: length.count,
   });
-  const keys = listUrlKeys(facetKeys);
-  const hrefFor = (next: AppliedList, length?: number) =>
-    listHref(
-      path,
-      {
-        ...withApplied(raw, keys, { ...next.facets, q: next.q }),
-        ...(length === undefined ? {} : { count: String(length) }),
-      },
-      keys,
-    );
-
   const apply = (next: AppliedList, replace = false) => {
     if (hrefFor(next) === hrefFor(applied)) return;
     navigation.go(hrefFor(next), {
       replace,
-      before: () => setAsked({ applied: next, count: extent.first }),
+      before: () => setAsked({ applied: next, count: first }),
     });
   };
   // The total on the screen says nothing about another reading still to come.
-  const more = nextCount({
-    count,
-    step: extent.step,
-    total: applied === fromUrl ? extent.total : Infinity,
-  });
+  const more =
+    extent === "horizon"
+      ? null
+      : nextCount({
+          count,
+          step: length.step,
+          total: applied === fromUrl ? length.total : Infinity,
+        });
   const moreHref = hrefFor(applied, more ?? count);
   const search = useSearchDraft({
     value: applied.q,

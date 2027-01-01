@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 
+import { ListNavigationScope } from "@ds/listing";
 import type { RawQueryRecord } from "@ds/schemas";
 
 import { type PluralNoun, formatEventCount } from "../model/event-count";
@@ -44,6 +45,9 @@ const FeedReadContext = createContext<Scope | null>(null);
  * refresh, so the screen ends as a full load would leave it. When the server
  * renders the page again (a navigation), its own read replaces the recovered
  * one.
+ *
+ * It is also the one navigation of the page's list (050 EARS-9, EARS-16): the
+ * panel, «Показать ещё» and the records share the change being read.
  */
 export function FeedReadScope({ children }: { children: ReactNode }) {
   const [recovered, setRecovered] = useState<{
@@ -65,7 +69,7 @@ export function FeedReadScope({ children }: { children: ReactNode }) {
         publish,
       }}
     >
-      {children}
+      <ListNavigationScope>{children}</ListNavigationScope>
     </FeedReadContext.Provider>
   );
 }

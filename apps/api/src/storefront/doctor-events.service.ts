@@ -222,6 +222,7 @@ export class DoctorEventsService {
       ...clampRequestedEdge(bounded.horizon, query.tense, rows, query, beyond),
       days,
       totalCount: filtered.length,
+      total: filtered.length + beyond.remaining,
       // «показать ещё» is a URL edit, not a client paging state (LD-2/EARS-8):
       // the server names the next cursor, the client writes it into the address.
       nextCount: beyond.nextCount,
@@ -591,7 +592,7 @@ export class DoctorEventsService {
    * The doctor facet options (wave-2 gate §4.3 D9). `kind` is the Academy SQL
    * option rule over the feed's own predicate (014-design §9): counted under
    * the `format` facet in SQL, and under the constant card facts
-   * (`nmo` / `free` / `city`) — which hold for every event or for none, so a
+   * (`nmo` / `free`) — which hold for every event or for none, so a
    * selection they reject zeroes every count. `city` gets no option here:
    * the facet comes with the settlement of #4952 (019 LD-4).
    */
@@ -743,28 +744,27 @@ function cardFacetsOf(row: DoctorFeedRow): CardFacetFields {
 
 /**
  * The card-level facets — the ones 007 does not yet author as columns
- * (`nmo` / `free` / `city`; `format` and `kind` are columns and live in the SQL
- * predicate). Today they are constant facts of every event
+ * (`nmo` / `free`; `format` and `kind` are columns and live in the SQL
+ * predicate). A `city` is ignored (050 EARS-10, EARS-19): no read offers one
+ * until the settlements of #4952. Today they are constant facts of every event
  * ({@link eventEconomyFacts}), so they keep or drop a read whole and never
  * change which bound «показать ещё» names. ONE predicate, shared by the day
  * feed and the month grid (019-design §3, EARS-4).
  */
 function applyCardFacets<T extends CardFacetFields>(
   cards: T[],
-  facets: Pick<DoctorEventsFeedQuery, "nmo" | "free" | "city">,
+  facets: Pick<DoctorEventsFeedQuery, "nmo" | "free">,
 ): T[] {
   return cards.filter((card) => {
     if (facets.nmo === true && !card.nmo) return false;
     if (facets.free === true && card.pulCost !== 0) return false;
-    // The city facet has no source yet (019 LD-4): it will compare the
-    // settlement, not the name on the card, because names repeat (#4952).
-    return facets.city.length === 0;
+    return true;
   });
 }
 
 /** Whether the constant card facts pass the read's card-level facets. */
 function constantCardFactsMatch(
-  facets: Pick<DoctorEventsFeedQuery, "nmo" | "free" | "city">,
+  facets: Pick<DoctorEventsFeedQuery, "nmo" | "free">,
 ): boolean {
   return (
     applyCardFacets(

@@ -7,8 +7,11 @@ interface PickLabels extends ComboFacetLabels {
   readonly searchPlaceholder: string;
   /** The name of the search inside the opened list («Найти проект»). */
   readonly searchLabel: string;
-  /** The size of the opened list, before its number («Всего проектов»). */
-  readonly totalLabel: string;
+  /**
+   * The size of the opened list, before its number («Всего проектов»). Without
+   * it the list counts «Найдено 3 из 62».
+   */
+  readonly totalLabel?: string;
   /** What the opened list says when its search finds nothing. */
   readonly emptyLabel: string;
 }
@@ -72,11 +75,40 @@ export interface ListLayout {
   readonly renderSkeleton: () => ReactNode;
 }
 
+/** The search field of a list. */
+export interface ListSearch {
+  readonly label: string;
+  readonly placeholder: string;
+}
+
+/**
+ * The settings of a list whose bar is a panel beside the records and whose
+ * length is a horizon of dates (050 EARS-23, 019 LD-2): the events pages. Such a
+ * page draws its records itself, in several blocks and views; the module draws
+ * the panel (`ListPanel`, `ListPanelSheet`) and «Показать ещё» (`HorizonMore`).
+ */
+export interface SideListSettings {
+  readonly layout: "side";
+  readonly extent: "horizon";
+  readonly search?: ListSearch;
+  readonly facets: readonly ListFacet[];
+  readonly copy: {
+    /** The header of the panel and of the sheet. */
+    readonly title: string;
+    /** Read out with the sheet's title; never drawn. */
+    readonly sheetDescription: string;
+    /** «Найдено: 12 событий», read out when the applied set changes. */
+    readonly found: (total: number) => string;
+    /** The button that closes the sheet: «Показать 12 событий». */
+    readonly show: (total: number) => string;
+  };
+}
+
 /** Everything a page says about its list (050-design «What a page supplies»). */
 export interface ListSettings<Item> {
   /** The page's route; the canonical address. */
   readonly path: string;
-  readonly search?: { readonly label: string; readonly placeholder: string };
+  readonly search?: ListSearch;
   readonly facets: readonly ListFacet[];
   /** How many records «Показать ещё» adds; the first size is the contract's. */
   readonly step: number;

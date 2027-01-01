@@ -74,14 +74,14 @@
  *      blocking finding (tech spec §3 rule 3 «Honest limit»).
  *   4. LIST — every page row declares in the `list` column whether the page
  *      shows a list of records (#4824, feature 050 design D9): `—` it shows
- *      none; `module` its list is `PublicList` or `PagedSection` of
- *      `@ds/listing`; `exception: <reason>` a list drawn otherwise. A layout row
+ *      none; `module` its list is `PublicList`, `PagedSection` or, beside its
+ *      records, `ListPanel` of `@ds/listing`; `exception: <reason>` a list drawn otherwise. A layout row
  *      takes `—`. A missing or unknown value and an exception without a reason
  *      are findings, and so is a stale exception, whose page already reaches
- *      `PublicList` (`PagedSection` alone may page one section of it). The
+ *      `PublicList` or `ListPanel` (`PagedSection` alone may page one section of it). The
  *      declaration is compared with what the page's default export uses,
  *      followed declaration by declaration (`lib/listing-mount.ts`, limits
- *      included): `module` must reach one of the two parts, `—` must not. Markup is never read, so a list drawn by hand on a page
+ *      included): `module` must reach one of the three parts, `—` must not. Markup is never read, so a list drawn by hand on a page
  *      declared `—` is the reviewer's to see; the registry diff shows the claim.
  *
  * Out of scope by design: `loading` / `error` / `not-found` / `template` /
@@ -195,16 +195,16 @@ function checkList(
   if (exception && !exception[1])
     return `\`${path}\`: an exception without a reason — name the row of the 050 table «Which lists use the module» or the Issue that moves the list (\`#N\`)`;
   if (exception) {
-    const moved = mountOf(path, ["PublicList"]);
+    const moved = mountOf(path, ["PublicList", "ListPanel"]);
     return moved
-      ? `\`${path}\`: a stale exception — ${moved.file} imports \`PublicList\` of \`@ds/listing\`, declare \`module\``
+      ? `\`${path}\`: a stale exception — ${moved.file} imports \`${moved.part}\` of \`@ds/listing\`, declare \`module\``
       : null;
   }
   if (list !== "—" && list !== "module")
     return `\`${path}\`: unknown \`list\` value «${list}» — one of ${LIST_VALUES}`;
   const mount = mountOf(path);
   if (list === "module" && !mount)
-    return `\`${path}\`: declared \`module\`, but nothing it uses reaches \`PublicList\` or \`PagedSection\` of \`@ds/listing\``;
+    return `\`${path}\`: declared \`module\`, but nothing it uses reaches \`PublicList\`, \`PagedSection\` or \`ListPanel\` of \`@ds/listing\``;
   if (list === "—" && mount)
     return `\`${path}\`: declared \`—\`, but ${mount.file} imports \`${mount.part}\` of \`@ds/listing\` — the page shows a list, declare \`module\``;
   return null;

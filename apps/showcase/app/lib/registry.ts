@@ -210,16 +210,20 @@ export const SHOWCASE_REGISTRY: ShowcaseEntry[] = [
   // 044 EARS-23 — the «Все фильтры» panel's debounced text control, shown
   // inside the FilterBar more-filters preview (#2317).
   { id: "FilterBarTextField", section: "blocks" },
+  // 050 EARS-2 — the fields the list module composes, one section (#4822).
+  { id: "facet-fields", section: "blocks" },
+  { id: "SearchFacet", section: "blocks" },
+  { id: "ComboFacet", section: "blocks" },
+  { id: "ModeOrListFacet", section: "blocks" },
+  { id: "ChipFacet", section: "blocks" },
+  { id: "SwitchFacet", section: "blocks" },
+  { id: "AppliedChip", section: "blocks" },
 
-  // ── Events facet panel (019 EARS-7, #1522) — the ONE shared events-filter
-  // panel of both storefronts, catalogued per host facet set (doctor · Академия).
   // ── Post-live secondary-cut disclosure (014 EARS-8, #1345) — «Смотреть
   // оригинал трансляции», catalogued with and without its hint line.
   { id: "recording-spoiler", section: "blocks" },
   { id: "RecordingSpoiler", section: "blocks" },
 
-  { id: "events-filter", section: "blocks" },
-  { id: "EventsFilter", section: "blocks" },
   { id: "Combobox", section: "blocks" },
   { id: "FormSection", section: "blocks" },
   { id: "FormFieldGroup", section: "blocks" },

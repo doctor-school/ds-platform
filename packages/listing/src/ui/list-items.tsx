@@ -1,8 +1,9 @@
 "use client";
 
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { Button } from "@ds/design-system/button";
 
+import { useAddedRecordFocus } from "./added-record-focus";
 import { ListLink } from "./navigation";
 
 /** One record of a list, drawn. */
@@ -13,8 +14,6 @@ export interface ListCard {
 
 /**
  * The records of a list and «Показать ещё» under them (050 EARS-12, EARS-18).
- * The link keeps focus after a step; once the last records are in and it is
- * gone, focus goes to the first added card's link.
  */
 export function ListItems({
   items,
@@ -33,17 +32,10 @@ export function ListItems({
   onFollow: () => void;
 }) {
   const listRef = useRef<HTMLUListElement | null>(null);
-  const shownBefore = useRef<number | null>(null);
-
-  useLayoutEffect(() => {
-    const before = shownBefore.current;
-    if (before === null || busy) return;
-    shownBefore.current = null;
-    const active = document.activeElement;
-    if (more !== null || (active !== null && active !== document.body)) return;
-    listRef.current?.children[before]
-      ?.querySelector<HTMLElement>("a[href], button")
-      ?.focus();
+  const stepped = useAddedRecordFocus({
+    gone: more === null,
+    busy,
+    recordAt: (index) => listRef.current?.children[index],
   });
 
   return (
@@ -63,7 +55,7 @@ export function ListItems({
                 href={more.href}
                 data-testid="list-show-more"
                 onFollow={() => {
-                  shownBefore.current = items.length;
+                  stepped(items.length);
                   onFollow();
                 }}
               >

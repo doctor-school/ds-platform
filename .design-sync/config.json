@@ -265,7 +265,7 @@
     "RichTextEditor": {
       "cardMode": "column"
     },
-    "EventsFilter": {
+    "ComboFacet": {
       "cardMode": "column"
     },
     "FilterBar": {

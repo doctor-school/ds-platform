@@ -738,7 +738,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // … while another facet that selects nothing keeps every option at 0.
       const narrowed = await readFeed({
         specialtyCode: adjacentCarryingCode,
-        query: "?city=Нигдеград",
+        query: "?nmo=true",
       });
       expect(narrowed.facets?.kind.map((entry) => entry.slug)).toEqual(
         kinds.map((entry) => entry.slug),
@@ -748,6 +748,30 @@ describe.skipIf(!process.env.DATABASE_URL)(
       );
       // No card carries a city today (007 authors none) — so no city option.
       expect(feed.facets?.city).toEqual([]);
+    });
+
+    it("050 EARS-10, EARS-19: a city no read offers is ignored; the rest of the query applies", async () => {
+      const plain = await readFeed({ specialtyCode: adjacentCarryingCode });
+      const linked = await readFeed({
+        specialtyCode: adjacentCarryingCode,
+        query: "?city=Нигдеград",
+      });
+      expect(linked.totalCount).toBeGreaterThan(0);
+      expect(linked.days).toEqual(plain.days);
+      expect(linked.facets).toEqual(plain.facets);
+    });
+
+    it("050 EARS-4: a search that matches nothing keeps every kind of the list, each at 0", async () => {
+      const all = await readFeed({ specialtyCode: adjacentCarryingCode });
+      const none = await readFeed({
+        specialtyCode: adjacentCarryingCode,
+        query: "?q=такогоназваниянет",
+      });
+      expect(none.totalCount).toBe(0);
+      expect(none.facets?.kind.map((entry) => entry.slug)).toEqual(
+        all.facets?.kind.map((entry) => entry.slug),
+      );
+      expect(none.facets?.kind.every((entry) => entry.count === 0)).toBe(true);
     });
 
     it("NEW: a facet-narrowed feed names the next bound and the remainder of the narrowed set — `format` and `kind` live in the one SQL predicate (row 58, #1805)", async () => {

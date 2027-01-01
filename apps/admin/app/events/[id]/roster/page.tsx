@@ -581,7 +581,11 @@ export default function CongressRosterPage() {
                   {row.number}
                 </span>
               ),
-              label: (row) => row.cells.fullName,
+              label: (row) =>
+                t("congressRoster.rowLabel", {
+                  number: row.number,
+                  name: row.cells.fullName,
+                }),
             }}
             columns={columns}
             rows={rows}

@@ -264,28 +264,23 @@ test.describe("031 the experts catalogue over the real API", () => {
       await expect(cards(page)).toHaveCount(24);
       await expectFitsAndPassesAxe(page);
 
-      const people = await names(page).allTextContents();
       await search(page).focus();
-      const stops: string[] = [];
-      for (let stop = 0; stop < 27; stop += 1) {
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName("Проект");
+      for (const card of await cards(page).all()) {
         await page.keyboard.press("Tab");
-        stops.push(
-          (await page.evaluate(() => {
-            const at = document.activeElement;
-            const label = at?.getAttribute("aria-labelledby");
-            return (
-              at?.getAttribute("aria-label") ??
-              (label ? document.getElementById(label) : at)?.textContent
-            );
-          })) ?? "",
-        );
+        await expect(card).toBeFocused();
+        const lines = await card
+          .locator("> div:last-child > p")
+          .allTextContents();
+        await expect(card).toHaveAccessibleName(lines.join(" "));
       }
-      expect(stops).toEqual([
-        "Проект",
-        ...people,
-        "Показать ещё",
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName("Показать ещё");
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveAccessibleName(
         "Присоединиться",
-      ]);
+      );
 
       await page.goto(
         `${CATALOGUE}?q=${encodeURIComponent(NOBODY)}&project=golden-volume-project-2`,

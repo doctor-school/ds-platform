@@ -445,17 +445,17 @@ export function FilterBar({
             variant="secondary"
             aria-expanded={panelOpen}
             aria-controls={panelId}
-            aria-label={
+            aria-description={
               moreFilters.appliedCount > 0
-                ? `${moreFilters.label}, ${moreFilters.appliedCountLabel(moreFilters.appliedCount)}`
+                ? moreFilters.appliedCountLabel(moreFilters.appliedCount)
                 : undefined
             }
             onClick={() => setPanelOpen((open) => !open)}
           >
             <SlidersIcon />
-            {moreFilters.label}
+            {moreFilters.label}{" "}
             {moreFilters.appliedCount > 0 ? (
-              <Badge variant="count" aria-hidden="true">
+              <Badge variant="count">
                 {moreFilters.appliedCount}
               </Badge>
             ) : null}

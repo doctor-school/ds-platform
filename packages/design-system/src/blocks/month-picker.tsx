@@ -199,7 +199,7 @@ const MonthPicker = React.forwardRef<
         {...props}
       >
         <summary
-          aria-label={pickerLabel}
+          aria-label={`${triggerLabel} — ${pickerLabel}`}
           className={cn(
             buttonVariants({ variant: "outline" }),
             // The trigger keeps its own layout: full-width in the toolbar cell,

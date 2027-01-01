@@ -301,6 +301,14 @@ export function SeriesBody({
       </Avatar>
     );
 
+  const showWatched = (o: SeriesOption) => !gone && watchedEnd(progress, o.partId);
+  const pickLabel = (o: SeriesOption) => {
+    const { name, photo } = o.expert;
+    const speaker = photo ? name : [expertInitials(name), name].filter(Boolean).join(" ");
+    const label = S.pick(speaker, o.approach);
+    return showWatched(o) ? `${label}. ${S.state.done}` : label;
+  };
+
   const expandButton = (
     <Button
       ref={expandRef}
@@ -500,16 +508,16 @@ export function SeriesBody({
                   key={o.partId}
                   type="button"
                   disabled={!hydrated || busy || gone}
-                  aria-label={S.pick(o.expert.name, o.approach)}
+                  aria-label={pickLabel(o)}
                   onClick={() => choose(o.partId)}
                   className={optionButton}
                 >
-                  {photo(o)}
+                  {photo(o)}{" "}
                   <span className="flex min-w-0 flex-auto flex-col gap-0.5">
-                    {o.expert.name ? <span className="break-words text-base font-extrabold leading-snug">{o.expert.name}</span> : null}
+                    {o.expert.name ? <span className="break-words text-base font-extrabold leading-snug">{o.expert.name}</span> : null}{" "}
                     <span className="text-sm font-semibold text-muted-foreground">{o.approach}</span>
-                  </span>
-                  {!gone && watchedEnd(progress, o.partId) ? <Badge variant="success">{S.state.done}</Badge> : null}
+                  </span>{" "}
+                  {showWatched(o) ? <Badge variant="success">{S.state.done}</Badge> : null}
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="square" aria-hidden="true" className="flex-none">
                     <path d="M9 6l6 6-6 6" />
                   </svg>

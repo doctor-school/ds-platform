@@ -284,7 +284,7 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
 
     await desk.getByTestId("roster-attendance-day").selectOption(DAY_1);
     const presence = table.getByRole("button", {
-      name: `Присутствие · день ${DAY_1_SHORT}`,
+      name: `Присутствие день ${DAY_1_SHORT}`,
       exact: true,
     });
     // S1-3: «Присутствие» over a smaller «день ДД.ММ», one sort button.
@@ -475,7 +475,7 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     await expect(desk.getByTestId("roster-total")).toHaveText("Найдено: 1");
     await expect(dayBox(desk, DAY_2_LABEL)).not.toBeChecked();
     await visible(
-      desk.getByRole("button", { name: MARKED, exact: true }),
+      desk.getByRole("button", { name: `1 · ${MARKED}`, exact: true }),
     ).click();
     const former = desk
       .getByTestId("participant-card-panel")

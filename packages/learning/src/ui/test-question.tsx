@@ -351,7 +351,7 @@ function MatchGrid({
               onClick={() => tapLeft(left.id)}
               className={tapButton(sel === left.id)}
             >
-              {lPair !== null ? <span aria-hidden="true" className={markBox}>{lPair}</span> : null}
+              {lPair !== null ? <span aria-hidden="true" className={markBox}>{lPair}</span> : null}{" "}
               <span className="min-w-0 wrap-break-word">{left.text}</span>
             </button>
             {right ? (
@@ -361,7 +361,7 @@ function MatchGrid({
                 onClick={() => tapRight(right.id)}
                 className={tapButton(false)}
               >
-                {rPair !== null ? <span aria-hidden="true" className={markBox}>{rPair}</span> : null}
+                {rPair !== null ? <span aria-hidden="true" className={markBox}>{rPair}</span> : null}{" "}
                 <span className="min-w-0 wrap-break-word">{right.text}</span>
               </button>
             ) : (

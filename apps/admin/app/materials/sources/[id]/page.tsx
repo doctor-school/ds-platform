@@ -116,7 +116,7 @@ export default function FeedSourcePostsPage() {
 
   const source = page?.source;
   const platform = source?.platform ?? "telegram";
-  const platformName = t(`feedSources.platforms.${platform}`);
+  const openOriginal = t(`feedPosts.openOriginal.${platform}`);
   const address = source
     ? feedSourceAddressLabel(source.platform, source.address)
     : "";
@@ -221,11 +221,11 @@ export default function FeedSourcePostsPage() {
                   aria-label={t("feedPosts.openOriginalLabel", {
                     kind: t(`feedPosts.kindsInLabel.${row.kind}`),
                     date: formatMskDateTime(row.publishedAt),
-                    platform: platformName,
+                    action: openOriginal,
                   })}
                   data-testid={`feed-post-original-${row.id}`}
                 >
-                  {t(`feedPosts.openOriginal.${platform}`)}
+                  {openOriginal}
                 </a>
               </DsLink>
             ),

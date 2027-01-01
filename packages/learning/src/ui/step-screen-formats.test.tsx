@@ -214,26 +214,26 @@ describe("024 EARS-34 — a test question renders by its format (doctor-lesson.d
     expect(left("Лахман")).toHaveAccessibleName("Лахман — выбран, нажмите пару справа.");
     expect(left("ПКС")).toHaveAccessibleName("ПКС — соединить с выбранным пунктом слева.");
     fireEvent.click(left("ПКС"));
-    expect(left("Лахман")).toHaveAccessibleName("Лахман — в паре 1. Нажмите, чтобы разорвать пару.");
-    expect(left("ПКС")).toHaveAccessibleName("ПКС — в паре 1. Нажмите, чтобы разорвать пару.");
-    expect(left("Лахман")).toHaveTextContent("1Лахман");
-    expect(left("ПКС")).toHaveTextContent("1ПКС");
+    const paired = (pair: number, text: string) =>
+      screen.getByRole("button", { name: `Пара ${pair}. ${text}. Нажмите, чтобы разорвать пару.` });
+    expect(paired(1, "Лахман")).toHaveTextContent("1 Лахман");
+    expect(paired(1, "ПКС")).toHaveTextContent("1 ПКС");
     expect(screen.getByText("Осталось сопоставить: 2")).toBeInTheDocument();
     // A right with no left selected waits for one.
     expect(left("Мениск")).toHaveAccessibleName("Мениск — сначала выберите пункт слева.");
     // A second tap on a paired right unpairs it.
-    fireEvent.click(left("ПКС"));
+    fireEvent.click(paired(1, "ПКС"));
     expect(left("Лахман")).toHaveAccessibleName("Лахман — выбрать.");
     expect(screen.getByText("Осталось сопоставить: 3")).toBeInTheDocument();
     // Re-pairing a right moves it to the new left.
     fireEvent.click(left("Лахман"));
     fireEvent.click(left("ПКС"));
     fireEvent.click(left("Вальгус"));
-    fireEvent.click(left("ПКС"));
+    fireEvent.click(paired(1, "ПКС"));
     expect(left("Лахман")).toHaveAccessibleName("Лахман — выбрать.");
-    expect(left("ПКС")).toHaveAccessibleName("ПКС — в паре 3. Нажмите, чтобы разорвать пару.");
+    expect(paired(3, "ПКС")).toHaveTextContent("3 ПКС");
     // A tap on a paired left unpairs it and selects it.
-    fireEvent.click(left("Вальгус"));
+    fireEvent.click(paired(3, "Вальгус"));
     expect(left("Вальгус")).toHaveAttribute("aria-pressed", "true");
     expect(left("ПКС")).toHaveAccessibleName("ПКС — соединить с выбранным пунктом слева.");
     expect(answer()).toBeDisabled();

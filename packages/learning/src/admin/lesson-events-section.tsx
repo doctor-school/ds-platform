@@ -306,7 +306,7 @@ function LessonEventRow({
               <Button
                 size="sm"
                 variant="outline"
-                aria-label={C.upLabel(no)}
+                aria-label={`${C.up} — ${C.upLabel(no)}`}
                 disabled={busy || !onUp}
                 onClick={() => onUp?.()}
               >
@@ -315,7 +315,7 @@ function LessonEventRow({
               <Button
                 size="sm"
                 variant="outline"
-                aria-label={C.downLabel(no)}
+                aria-label={`${C.down} — ${C.downLabel(no)}`}
                 disabled={busy || !onDown}
                 onClick={() => onDown?.()}
               >

@@ -551,6 +551,14 @@ describe("024 EARS-14 — one module is the canvas's exception", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("EARS-14: the lesson number and title stay separate words in the outline link text", () => {
+    const path = coursePath({ signedIn: false });
+    render(<CoursePath courseSlug="kardio" config={CONFIG} initial={path} />);
+    const link = outline().getByRole("link", { name: "Урок 2. ЭКГ" });
+    expect(link.textContent).toBe("2 ЭКГ");
+    expect(link).toHaveAttribute("href", "#node-" + path.modules[0]!.lessons[1]!.steps[0]!.id);
+  });
+
   it("EARS-14: a single-module course shows no module plate and no module row — the outline lists its lessons", () => {
     render(<CoursePath courseSlug="kardio" config={CONFIG} initial={coursePath()} />);
     expect(screen.queryByRole("heading", { level: 3, name: /^Модуль 1\. / })).toBeNull();

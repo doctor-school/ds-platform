@@ -124,7 +124,6 @@ const MediaDropzone = React.forwardRef<HTMLInputElement, MediaDropzoneProps>(
       <div className={cn("flex flex-col gap-3", className)}>
         <button
           type="button"
-          aria-label={labels.prompt}
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
           data-dragging={dragging ? "true" : undefined}
@@ -151,7 +150,7 @@ const MediaDropzone = React.forwardRef<HTMLInputElement, MediaDropzoneProps>(
         >
           <span className="text-sm font-semibold text-foreground">
             {labels.prompt}
-          </span>
+          </span>{" "}
           <span className="text-xs text-muted-foreground">{labels.hint}</span>
         </button>
         {/* The input is visually hidden but still a form control, so it carries

@@ -9,7 +9,7 @@ import { OrganisationMark } from "./organisation-hero";
  * partners catalogue, built from `design-source/academy-partners.dc.html`. The
  * logo or the two-letter mark; the name, always as text; all roles; the
  * description in three lines at most and the counts line only when there is
- * something to say. The whole card is one link, named by the organisation.
+ * something to say. The whole card is one link, named by its visible text.
  */
 
 type CountForms = readonly [one: string, few: string, many: string];
@@ -54,14 +54,12 @@ export function OrganisationCard({
   projectCount,
   eventCount,
 }: OrganisationCardProps) {
-  const nameId = React.useId();
   const about = description?.trim();
   const counts = organisationCounts(projectCount, eventCount);
   return (
     <CardLink
       data-organisation-card=""
       href={href}
-      aria-labelledby={nameId}
       className="flex h-full min-w-0 flex-col border-2 border-border bg-card text-card-foreground no-underline shadow-md transition-all hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-base focus-visible:shadow-focus focus-visible:outline-none"
     >
       <OrganisationMark
@@ -73,12 +71,11 @@ export function OrganisationCard({
       />
       <span className="flex min-w-0 flex-1 flex-col gap-2 px-5 pt-4 pb-5">
         <span
-          id={nameId}
           lang="ru"
           className="text-lead leading-title font-extrabold tracking-tight text-balance wrap-break-word hyphens-auto [hyphenate-limit-chars:16_6_6]"
         >
           {title}
-        </span>
+        </span>{" "}
         {roles.length > 0 ? (
           <span
             data-organisation-roles=""
@@ -86,7 +83,7 @@ export function OrganisationCard({
           >
             {roles.join(" · ")}
           </span>
-        ) : null}
+        ) : null}{" "}
         {about ? (
           <span
             data-organisation-about=""
@@ -95,7 +92,7 @@ export function OrganisationCard({
           >
             {about}
           </span>
-        ) : null}
+        ) : null}{" "}
         {counts ? (
           <span
             data-organisation-counts=""

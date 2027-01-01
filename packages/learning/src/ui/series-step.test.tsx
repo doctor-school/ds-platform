@@ -171,7 +171,11 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     expect(within(choice).getByText("ГТ")).toBeTruthy();
     // a long registry name wraps inside the option card instead of running past it
     expect(within(choice).getByText("Гаев Тимур Георгиевич").className).toContain("break-words");
-    await pickBranch(within(choice).getByRole("button", { name: "Выбрать мнение: Гаев Тимур Георгиевич, регенеративный подход" }));
+    expect(within(choice).getByRole("button", { name: "Выбрать мнение: Кривов Михаил Маркович, стандартный подход" }))
+      .toHaveTextContent("Кривов Михаил Маркович Стандартный подход");
+    const pick = within(choice).getByRole("button", { name: "Выбрать мнение: ГТ Гаев Тимур Георгиевич, регенеративный подход" });
+    expect(pick).toHaveTextContent("ГТ Гаев Тимур Георгиевич Регенеративный подход");
+    await pickBranch(pick);
     expect(within(screen.getByRole("region", { name: "Видео серии" })).getByText("Мнение 2 из 2")).toBeTruthy();
     await waitFor(() => expect(bodiesOf(fetch, FACTS).length).toBeGreaterThanOrEqual(3));
     tick(15);
@@ -201,7 +205,7 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     const pickB = () =>
       fireEvent.click(
         within(screen.getByRole("group", { name: "Кто прав?" })).getByRole("button", {
-          name: "Выбрать мнение: Гаев Тимур Георгиевич, регенеративный подход",
+          name: "Выбрать мнение: ГТ Гаев Тимур Георгиевич, регенеративный подход",
         }),
       );
     pickB();
@@ -350,7 +354,9 @@ describe("024 EARS-39…41 — the interactive series on the step screen", () =>
     tick(130);
     const choice = await screen.findByRole("group", { name: "Кто прав?" });
     expect(within(choice).getAllByText("Просмотрено")).toHaveLength(1);
-    await pickBranch(within(choice).getByRole("button", { name: /^Выбрать мнение: Кривов/ }));
+    const watched = within(choice).getByRole("button", { name: "Выбрать мнение: Кривов Михаил Маркович, стандартный подход. Просмотрено" });
+    expect(watched).toHaveTextContent("Кривов Михаил Маркович Стандартный подход Просмотрено");
+    await pickBranch(watched);
     expect(screen.getByText("Мнение 1 из 3")).toBeTruthy();
     tick(360);
     expect(await screen.findByText("Шаг засчитан")).toBeTruthy();

@@ -117,7 +117,9 @@ export function ShellAuthCluster({ auth }: { auth: ShellAuthState }) {
         <Button asChild variant="header-action" size="menu-avatar">
           <a
             href={auth.profileHref}
-            aria-label={auth.label}
+            aria-label={
+              auth.initials ? `${auth.label} ${auth.initials}` : auth.label
+            }
             data-testid="shell-avatar"
           >
             <span className="layout:hidden">{auth.label}</span>

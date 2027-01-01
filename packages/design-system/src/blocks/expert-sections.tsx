@@ -117,12 +117,10 @@ function ProjectRow({
   role: string;
   outputs: string;
 }) {
-  const titleId = React.useId();
   return (
     <a
       data-expert-project-row=""
       href={href}
-      aria-labelledby={titleId}
       className={cn(
         "flex min-w-0 items-start gap-4 border-b-2 border-border bg-card px-4 py-4 text-foreground no-underline transition-all hover:bg-muted focus-visible:shadow-focus focus-visible:outline-none",
         "layout:border-2 layout:px-5 layout:shadow-md layout:hover:translate-x-px layout:hover:translate-y-px layout:hover:bg-card layout:hover:shadow-base layout:focus-visible:shadow-focus",
@@ -137,19 +135,19 @@ function ProjectRow({
       <span className="min-w-0 flex-1">
         <span className="block text-2xs font-extrabold tracking-micro text-primary-action uppercase">
           Проект
-        </span>
+        </span>{" "}
         <span
-          id={titleId}
+          data-expert-project-title=""
           className="mt-0.5 block text-reading leading-tight font-extrabold tracking-tight wrap-break-word"
         >
           {title}
-        </span>
+        </span>{" "}
         <span
           data-expert-project-role=""
           className="mt-2 inline-block border-2 border-chip-border px-2 py-1 text-2xs font-extrabold tracking-micro text-primary-action uppercase"
         >
           {role}
-        </span>
+        </span>{" "}
         {outputs ? (
           <span
             data-expert-project-outputs=""

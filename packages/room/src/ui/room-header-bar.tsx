@@ -69,6 +69,8 @@ export const PlainAnchor: RoomLinkComponent = ({ href, children, ...rest }) => (
   </a>
 );
 
+const WORDMARK = "Doctor.School";
+
 export function RoomHeaderBar({
   routes,
   minutes,
@@ -95,8 +97,11 @@ export function RoomHeaderBar({
           asChild
           className="text-base font-extrabold tracking-tight text-header-foreground layout:text-lg"
         >
-          <LinkImpl href={routes.brandHome} aria-label={copy.brandHome}>
-            Doctor.School
+          <LinkImpl
+            href={routes.brandHome}
+            aria-label={`${WORDMARK} — ${copy.brandHome}`}
+          >
+            {WORDMARK}
           </LinkImpl>
         </DsLink>
         <BroadcastPill

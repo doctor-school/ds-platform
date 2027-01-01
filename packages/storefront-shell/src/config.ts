@@ -108,6 +108,9 @@ export interface StorefrontShellConfig {
     cross: { title: string; label: string; href: string; note: string };
     /** The brand foot-note, one rendered line per entry. */
     note: readonly string[];
+    /** The rights holder («© Doctor.School»), the last line of the foot-note.
+     *  The footer adds the year itself; a host never spells one. */
+    copyright: string;
     /**
      * The giant decorative wordmark. `fontSize` is a CSS length in
      * container-query units against the footer's own width (the canvas

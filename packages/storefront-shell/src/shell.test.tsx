@@ -71,7 +71,8 @@ const DOCTOR: StorefrontShellConfig = {
       href: "https://academy.doctor.school/",
       note: "Закулисье платформы: проекты, эксперты, партнёры.",
     },
-    note: ["Образование для врачей.", "© Doctor.School, 2026"],
+    note: ["Образование для врачей."],
+    copyright: "© Doctor.School",
     giant: { text: "Doctor.School", fontSize: "min(15.07cqw,240px)" },
   },
 };
@@ -93,7 +94,8 @@ const ACADEMY: StorefrontShellConfig = {
       href: "https://doctor.school/",
       note: "Конечный продукт: специальности, школы, курсы, события.",
     },
-    note: ["BBM: Академия смыслов", "© Doctor.School, 2026"],
+    note: ["BBM: Академия смыслов"],
+    copyright: "© Doctor.School",
     giant: { text: "Academy.Doctor.School", fontSize: "min(8.76cqw,150px)" },
   },
   hiddenOnPaths: [
@@ -714,7 +716,29 @@ describe("StorefrontFooter", () => {
 
     const note = screen.getByTestId("footer-note");
     expect(note).toHaveTextContent("Образование для врачей.");
-    expect(note).toHaveTextContent("© Doctor.School, 2026");
+  });
+
+  it("#5359: the copyright line of both hosts carries the current Moscow year", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const config of [DOCTOR, ACADEMY]) {
+        // 20:59:59Z is 23:59:59 in Moscow; one second later the Moscow year has
+        // turned while UTC still reads the old one.
+        for (const [now, year] of [
+          ["2026-12-31T20:59:59Z", "2026"],
+          ["2026-12-31T21:00:00Z", "2027"],
+        ] as const) {
+          vi.setSystemTime(new Date(now));
+          const view = render(<StorefrontFooter config={config} />);
+          expect(screen.getByTestId("footer-note").innerHTML).toBe(
+            `${config.footer.note[0]}<br>© Doctor.School, ${year}`,
+          );
+          view.unmount();
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("008 EARS-14: the giant wordmark is sized by the configured container-query value, not by script", () => {

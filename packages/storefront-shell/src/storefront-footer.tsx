@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import Image from "next/image";
 import { Link as DsLink } from "@ds/design-system/link";
+import { MOSCOW_TIME_ZONE, instantToWallClock } from "@ds/schemas";
 
 import type { ShellLink, StorefrontShellConfig } from "./config";
 import { FooterNavLink } from "./nav-link";
@@ -40,6 +41,15 @@ export function StorefrontFooter({
   ) : (
     chrome
   );
+}
+
+/**
+ * The year of the copyright line. Call it from a SERVER component only: the
+ * browser then receives the year as text and never computes its own, so the two
+ * cannot disagree at hydration around the new year.
+ */
+function currentMoscowYear(): string {
+  return instantToWallClock(new Date(), MOSCOW_TIME_ZONE).slice(0, 4);
 }
 
 /** The footer itself — unaware of whether a route boundary wraps it. */
@@ -86,7 +96,10 @@ function FooterChrome({ config }: { config: StorefrontShellConfig }) {
             data-testid="footer-note"
             className="mt-3.5 text-caption font-semibold leading-relaxed text-muted-foreground"
           >
-            {footer.note.map((line, index) => (
+            {[
+              ...footer.note,
+              `${footer.copyright}, ${currentMoscowYear()}`,
+            ].map((line, index) => (
               <Fragment key={line}>
                 {index > 0 ? <br /> : null}
                 {line}

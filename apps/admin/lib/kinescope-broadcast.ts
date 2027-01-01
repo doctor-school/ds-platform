@@ -1,6 +1,7 @@
 import {
   KinescopeIngestSchema,
   TYPED_STREAM_PROVIDERS,
+  type EventAdminDetail,
   type KinescopeBroadcast,
   type KinescopeBroadcastRead,
   type KinescopeIngest,
@@ -51,6 +52,24 @@ export function kinescopeRefetchInterval(
   read: KinescopeBroadcastRead | undefined,
 ): number | false {
   return read?.broadcast?.state === "creating" ? KINESCOPE_REFRESH_MS : false;
+}
+
+/**
+ * EARS-25, EARS-29 — may `after` be the event with the one write a broadcast makes when
+ * it is ready: the stream of a `draft` or `published` event becomes Kinescope? Every
+ * write is one version, so a longer step may hide somebody else's.
+ */
+export function isStreamOfBroadcast(
+  before: EventAdminDetail,
+  after: EventAdminDetail,
+): boolean {
+  return (
+    after.version === before.version + 1 &&
+    after.state === before.state &&
+    (after.state === "draft" || after.state === "published") &&
+    before.streamConfig?.provider !== "kinescope" &&
+    after.streamConfig?.provider === "kinescope"
+  );
 }
 
 /** The choices of the card (EARS-34). A stream that is Kinescope stays named. */

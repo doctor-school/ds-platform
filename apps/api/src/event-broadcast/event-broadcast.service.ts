@@ -182,8 +182,13 @@ export class KinescopeBroadcastService {
       )
       .returning({ id: eventKinescopeBroadcasts.id });
     return () => {
-      if (row) this.passes.kick(row.id);
+      if (row) void this.passes.kick(row.id);
     };
+  }
+
+  /** The pass an operator waits for. Never rejects: what fails is left for the sweep. */
+  workNow(id: string): Promise<void> {
+    return this.passes.kick(id);
   }
 
   /** Wait for every pass run off the response path (tests). */
@@ -215,19 +220,13 @@ export class KinescopeBroadcastService {
   /** One pass over one record; nothing when another pass holds it. */
   async process(id: string, now: Date = new Date()): Promise<void> {
     if (!this.available) return;
-    await underRowLease(
-      this.db,
-      eventKinescopeBroadcasts,
-      id,
-      now,
-      async (row) => {
-        await this.work(row, now);
-        if (row.state === "finishing") return;
-        // The room closed while this pass was at work: its own pass met the lease.
-        const after = await this.find(row.eventId);
-        if (after?.state === "finishing") await this.finish(after, now);
-      },
-    );
+    await underRowLease(this.db, eventKinescopeBroadcasts, id, async (row) => {
+      await this.work(row, now);
+      if (row.state === "finishing") return;
+      // The room closed while this pass was at work: its own pass met the lease.
+      const after = await this.find(row.eventId);
+      if (after?.state === "finishing") await this.finish(after, now);
+    });
   }
 
   private async work(row: KinescopeBroadcastRow, now: Date): Promise<void> {
@@ -250,7 +249,7 @@ export class KinescopeBroadcastService {
         return this.finish(row, now);
       case "ready":
         return this.deleteDuplicates(
-          row.id,
+          row,
           (await this.lookUp(row.id, row.kinescopeEventId)).duplicates,
         );
       case "finished":
@@ -264,7 +263,7 @@ export class KinescopeBroadcastService {
       const { kept, duplicates } = await this.lookUp(row.id, null);
       if (kept) {
         await this.settle(row, kept.id);
-        return this.deleteDuplicates(row.id, duplicates);
+        return this.deleteDuplicates(row, [kept, ...duplicates]);
       }
     }
     if (!(await this.confirmProtection()))
@@ -441,24 +440,37 @@ export class KinescopeBroadcastService {
 
   /** After the finish no event with the creation id stays. */
   private async deleteAllFound(creationId: string): Promise<void> {
-    await this.deleteDuplicates(
+    for (const { id } of await this.kinescope!.listLiveEventsByCreationId(
       creationId,
-      await this.kinescope!.listLiveEventsByCreationId(creationId),
-    );
+    ))
+      await this.deleteDuplicate(creationId, id);
   }
 
-  /** They were shown to nobody, so no signal can be on them. */
+  /**
+   * A deletion cannot be undone, so the recorded event is read again before each one
+   * and never deleted, whatever this pass took for the kept one.
+   */
   private async deleteDuplicates(
-    creationId: string,
-    duplicates: readonly { id: string }[],
+    { id, eventId }: KinescopeBroadcastRow,
+    found: readonly { id: string }[],
   ): Promise<void> {
-    for (const { id } of duplicates) {
-      await this.kinescope!.deleteLiveEvent(id);
-      this.event("KinescopeBroadcastDuplicateDeleted", {
-        creationId,
-        kinescopeEventId: id,
-      });
+    for (const event of found) {
+      const recorded = (await this.find(eventId))?.kinescopeEventId;
+      if (recorded && recorded !== event.id)
+        await this.deleteDuplicate(id, event.id);
     }
+  }
+
+  /** It was shown to nobody, so no signal can be on it. */
+  private async deleteDuplicate(
+    creationId: string,
+    kinescopeEventId: string,
+  ): Promise<void> {
+    await this.kinescope!.deleteLiveEvent(kinescopeEventId);
+    this.event("KinescopeBroadcastDuplicateDeleted", {
+      creationId,
+      kinescopeEventId,
+    });
   }
 
   /**

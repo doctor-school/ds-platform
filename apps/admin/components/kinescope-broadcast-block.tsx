@@ -222,13 +222,12 @@ function SecretValue({
   const labelId = useId();
   const [copy, setCopy] = useState<"copied" | "copyFailed" | null>(null);
   return (
-    <div className="flex flex-col gap-2">
+    <div role="group" aria-labelledby={labelId} className="flex flex-col gap-2">
       <span id={labelId} className="text-sm font-medium">
         {label}
       </span>
       <div className="flex flex-wrap items-center gap-3">
         <code
-          aria-labelledby={labelId}
           className="min-w-0 select-all break-all rounded-md bg-muted px-3 py-2 font-mono text-sm text-primary-action"
           data-testid={`kinescope-${id}-value`}
         >

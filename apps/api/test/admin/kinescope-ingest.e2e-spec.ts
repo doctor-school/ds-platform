@@ -59,6 +59,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         });
     }
 
+    /** Every function of the Sentry SDK: whatever the api may hand over to it. */
+    const sentryCalls = () =>
+      Object.values(Sentry).filter((value) => vi.isMockFunction(value));
+
     /** The tables of the database that hold one of the secrets, by name. */
     async function tablesWithASecret(): Promise<string[]> {
       const { rows } = await b.h.pool.query<{ name: string }>(
@@ -107,7 +111,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
 
     it("007 EARS-31: the key is found in no table, log line, audit row, error or other read", async () => {
       capture();
-      vi.mocked(Sentry.captureException).mockClear();
+      for (const call of sentryCalls()) call.mockClear();
       const answers: string[] = [];
       const other = async (
         reply: Promise<{ body: unknown; status: number }>,
@@ -165,11 +169,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(answers.join("\n")).not.toContain(secret);
         expect(printed).not.toContain(secret);
         expect(
-          inspect(vi.mocked(Sentry.captureException).mock.calls, {
-            depth: 10,
-          }),
+          inspect(
+            sentryCalls().map((call) => call.mock.calls),
+            { depth: 10 },
+          ),
         ).not.toContain(secret);
       }
+      expect(sentryCalls()).toContain(Sentry.captureMessage);
       // The capture itself works: the calls about the key are in the log.
       expect(printed).toContain("live.event.ingest");
       expect(await tablesWithASecret()).toEqual([]);

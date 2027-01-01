@@ -18,15 +18,17 @@ type LeasedTable = PgTable & { id: AnyPgColumn; leaseUntil: AnyPgColumn };
 
 /**
  * Run `work` on one record under its row lease. `false` when another pass holds
- * the record, or it is gone: nothing ran.
+ * the record, or it is gone: nothing ran. The lease counts from the moment of the
+ * claim, never from the start of the sweep: a long pass must not hand its last
+ * records leases that are already over.
  */
 export async function underRowLease<T extends LeasedTable>(
   db: Db,
   table: T,
   id: string,
-  now: Date,
   work: (row: InferSelectModel<T>) => Promise<void>,
 ): Promise<boolean> {
+  const now = new Date();
   const leaseUntil = new Date(now.getTime() + LEASE_MS);
   // Drizzle cannot resolve the columns of a generic table.
   const leased: LeasedTable = table;
@@ -63,10 +65,12 @@ export class BackgroundPasses {
     private readonly failed: (id: string, err: unknown) => void,
   ) {}
 
-  kick(id: string): void {
+  /** Settles when the pass is over; a failed one is reported, never thrown. */
+  kick(id: string): Promise<void> {
     const run = this.process(id).catch((err: unknown) => this.failed(id, err));
     this.inFlight.add(run);
     void run.finally(() => this.inFlight.delete(run));
+    return run;
   }
 
   /** Wait for every kicked pass (tests and a graceful shutdown). */

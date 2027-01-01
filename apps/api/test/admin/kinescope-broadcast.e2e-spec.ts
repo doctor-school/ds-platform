@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import type { EventLifecycleState } from "@ds/schemas";
+import { KinescopeBroadcastCommands } from "../../src/events/kinescope-broadcast.commands.js";
 import { FakeKinescopeApi } from "../../src/integrations/kinescope/kinescope-api.fake.js";
 import type { KinescopeConfig } from "../../src/integrations/kinescope/kinescope.types.js";
 import {
@@ -343,10 +344,38 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect((await b.create(id)).body.broadcast?.state).toBe("ready");
       });
 
-      it("007 EARS-30: «Проверить сейчас» is refused on any other record", async () => {
+      it("007 EARS-30: «Проверить сейчас» answers a ready record as it is and is refused where nothing is being created", async () => {
         const { id } = await b.ready();
-        expect((await b.check(id)).status).toBe(409);
+        fake.calls.length = 0;
+        const { status, body } = await b.check(id);
+        expect(status).toBe(200);
+        expect(body.broadcast?.state).toBe("ready");
+        expect(fake.calls).toEqual([]);
         expect((await b.check(await b.event("draft"))).status).toBe(409);
+      });
+
+      it("007 EARS-30: an operator gets an answer before the admin's proxy gives up, and the pass goes on", async () => {
+        const commands = b.h.app.get(KinescopeBroadcastCommands);
+        const limit = commands.answerLimitMs;
+        commands.answerLimitMs = 50;
+        let release!: () => void;
+        const held = new Promise<void>((r) => (release = r));
+        const send = fake.createLiveEvent.bind(fake);
+        vi.spyOn(fake, "createLiveEvent").mockImplementation(async (input) => {
+          await held;
+          return send(input);
+        });
+        const id = await b.event("published");
+        const { status, body } = await b.create(id);
+        commands.answerLimitMs = limit;
+        expect(status).toBe(200);
+        expect(body.broadcast).toMatchObject({
+          state: "creating",
+          outcomeUnknown: false,
+        });
+        release();
+        await b.broadcasts.drain();
+        expect((await b.row(id))?.state).toBe("ready");
       });
 
       it("007 EARS-30: no answer until the give-up time is failed, during an outage too, and the repeat still looks first", async () => {
@@ -406,6 +435,58 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         fake.calls.length = 0;
         await b.sweep(inHours(25));
         expect(count("live.event.list")).toBe(0);
+      });
+
+      it("007 EARS-30: in a pass that has run for long, a record still gets a whole lease", async () => {
+        const { id, creationId } = await unanswered(
+          "published",
+          "unknown-lost",
+        );
+        const send = fake.createLiveEvent.bind(fake);
+        vi.spyOn(fake, "createLiveEvent").mockImplementation(async (input) => {
+          expect((await b.row(id))!.lease_until!.getTime()).toBeGreaterThan(
+            Date.now() + 60_000,
+          );
+          // So «Проверить сейчас» meets the lease and sends no second create.
+          await b.check(id);
+          return send(input);
+        });
+        // The records before this one have taken three minutes.
+        await b.sweep(new Date(Date.now() - 3 * 60_000));
+        expect(
+          creates().filter(
+            (c) => (c.arg as { creationId: string }).creationId === creationId,
+          ),
+        ).toHaveLength(2);
+        expect((await b.row(id))?.state).toBe("ready");
+      });
+
+      it("007 EARS-30: the recorded event is never deleted as a duplicate, even when another pass recorded it meanwhile", async () => {
+        const { id, creationId } = await unanswered();
+        const [earlier] = fake.liveEvents.keys();
+        await fake.createLiveEvent({
+          creationId,
+          eventTitle: "Эфир о сердце",
+          protected: true,
+        });
+        const recorded = [...fake.liveEvents.keys()].at(-1)!;
+        const list = fake.listLiveEventsByCreationId.bind(fake);
+        vi.spyOn(fake, "listLiveEventsByCreationId").mockImplementationOnce(
+          async (asked) => {
+            const found = await list(asked);
+            await b.h.pool.query(
+              `UPDATE event_kinescope_broadcasts
+                  SET state = 'ready', kinescope_event_id = $2, outcome_unknown = false, ready_at = now()
+                WHERE event_id = $1`,
+              [id, recorded],
+            );
+            return found;
+          },
+        );
+        await b.check(id);
+        expect([...fake.liveEvents.keys()]).toEqual([recorded]);
+        expect(recorded).not.toBe(earlier);
+        expect((await b.row(id))?.kinescope_event_id).toBe(recorded);
       });
 
       it("007 EARS-30: one record is worked by one pass at a time", async () => {

@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { KinescopeBroadcast, KinescopeBroadcastState } from "@ds/schemas";
+import type {
+  EventAdminDetail,
+  KinescopeBroadcast,
+  KinescopeBroadcastState,
+} from "@ds/schemas";
 import {
   KINESCOPE_REFRESH_MS,
+  isStreamOfBroadcast,
   kinescopeBlock,
   kinescopeRefetchInterval,
   offeredProviders,
@@ -56,6 +61,31 @@ describe("007 EARS-29, EARS-30 the Kinescope block of the stream card", () => {
       "kinescope",
     ]);
     expect(offeredProviders(false, "kinescope")).toContain("kinescope");
+  });
+});
+
+describe("007 EARS-25 the write a broadcast makes when it is ready", () => {
+  const event = (version: number, provider: string, state = "published") =>
+    ({ version, state, streamConfig: { provider } }) as EventAdminDetail;
+
+  it("007 EARS-25: is exactly one step, from another provider to Kinescope, before the room opens", () => {
+    const before = event(4, "cdnvideo");
+    expect(isStreamOfBroadcast(before, event(5, "kinescope"))).toBe(true);
+    expect(
+      isStreamOfBroadcast(
+        { ...before, streamConfig: null },
+        event(5, "kinescope"),
+      ),
+    ).toBe(true);
+    // A longer step may hide somebody else's write.
+    expect(isStreamOfBroadcast(before, event(6, "kinescope"))).toBe(false);
+    expect(isStreamOfBroadcast(before, event(5, "rutube"))).toBe(false);
+    expect(isStreamOfBroadcast(before, event(5, "kinescope", "live"))).toBe(
+      false,
+    );
+    expect(
+      isStreamOfBroadcast(event(4, "kinescope"), event(5, "kinescope")),
+    ).toBe(false);
   });
 });
 

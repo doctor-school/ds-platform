@@ -24,6 +24,8 @@ export const STREAM_KEY_SHOWN_AUDIT_TYPE = "event.stream_key_shown";
 @Injectable()
 export class KinescopeBroadcastCommands {
   private readonly logger = new Logger("KinescopeBroadcast");
+  /** Below the 30 seconds of the admin's proxy. */
+  answerLimitMs = 25_000;
 
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
@@ -68,12 +70,16 @@ export class KinescopeBroadcastCommands {
     return this.broadcasts.read(eventId);
   }
 
-  /** EARS-30 — «Проверить сейчас»: the pass of the sweep, at once. */
+  /**
+   * EARS-30 — «Проверить сейчас»: the pass of the sweep, at once. A record the sweep
+   * has made `ready` meanwhile is the answer already.
+   */
   async check(eventId: string): Promise<KinescopeBroadcastRead | null> {
     if (!(await this.events.findById(eventId))) return null;
     const row = await this.broadcasts.find(eventId);
-    if (row?.state !== "creating") throw new KinescopeBroadcastNotReadyError();
-    await this.work(row.id);
+    if (row?.state !== "creating" && row?.state !== "ready")
+      throw new KinescopeBroadcastNotReadyError();
+    if (row.state === "creating") await this.work(row.id);
     return this.broadcasts.read(eventId);
   }
 
@@ -120,14 +126,18 @@ export class KinescopeBroadcastCommands {
     throw new KinescopeUnavailableError();
   }
 
-  /** The operator's pass. A failed one leaves the record as it is, for the sweep. */
+  /**
+   * The operator's pass. One that takes longer than the admin's proxy waits goes on
+   * by itself, and the card reads the record again.
+   */
   private async work(id: string): Promise<void> {
-    try {
-      await this.broadcasts.process(id);
-    } catch (err) {
-      this.logger.warn(
-        `broadcast ${id} left for the sweep: ${describeError(err)}`,
-      );
-    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      this.broadcasts.workNow(id),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, this.answerLimitMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 }

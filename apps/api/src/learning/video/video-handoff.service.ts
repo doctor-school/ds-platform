@@ -66,7 +66,7 @@ export class VideoHandoffService {
 
   /** Work one handoff off the response path (after a completion or a resend). */
   kick(handoffId: string): void {
-    this.passes.kick(handoffId);
+    void this.passes.kick(handoffId);
   }
 
   /** Wait for every kicked pass (tests and a graceful shutdown). */
@@ -108,12 +108,8 @@ export class VideoHandoffService {
    */
   async process(handoffId: string, now: Date = new Date()): Promise<void> {
     if (!this.kinescope || !this.config) return;
-    await underRowLease(
-      this.db,
-      learningVideoHandoffs,
-      handoffId,
-      now,
-      (handoff) => this.work(handoff, now),
+    await underRowLease(this.db, learningVideoHandoffs, handoffId, (handoff) =>
+      this.work(handoff, now),
     );
   }
 

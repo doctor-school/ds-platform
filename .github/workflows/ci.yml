@@ -2399,6 +2399,8 @@ jobs:
           KINESCOPE_DRM_CALLBACK_URL: https://api.double.test/v1/integrations/kinescope/drm-auth
           KINESCOPE_DRM_AUTH_LOGIN: kinescope-double
           KINESCOPE_DRM_AUTH_PASSWORD: kinescope-double-password
+          # The journey of an unanswered creation waits for the sweep.
+          KINESCOPE_RECONCILE_EVERY_MIN: "1"
           KINESCOPE_DRM_JWT_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
           BOT_PROTECTION_ENABLED: "false"
           IDP_REDIRECT_URI: http://localhost:3000/auth/callback

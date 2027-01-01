@@ -382,6 +382,81 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
     await evidenceShot(page, "kinescope-ready", SHOT);
   });
 
+  for (const by of ["create", "check", "sweep"] as const)
+    test(`007 EARS-25: an unsaved title survives the broadcast this tab made ready by ${by} and is saved`, async ({
+      page,
+    }) => {
+      test.setTimeout(180_000);
+      const id = await eventOnCdnvideo(page, "published");
+      const title = `Правка до трансляции ${Date.now()}`;
+      await page.locator("#title").fill(title);
+      await choose(page);
+      if (by !== "create") await kinescopeDouble.plan({ creates: ["created"] });
+      await page.getByTestId("kinescope-create").click();
+      if (by === "check") await page.getByTestId("kinescope-check").click();
+      // The sweep of the stand runs every minute, or by its default every five.
+      await expect(block(page, "ready")).toBeVisible({ timeout: 90_000 });
+      await expect(page.locator("#title")).toHaveValue(title);
+
+      await page.getByTestId("submit-event").click();
+      await expect(page.getByTestId("edit-ok")).toBeVisible();
+      const stored = await page.evaluate(
+        async (eventId) =>
+          (
+            (await (
+              await fetch(`/v1/admin/events/${eventId}`, {
+                credentials: "include",
+              })
+            ).json()) as { title: string }
+          ).title,
+        id,
+      );
+      expect(stored).toBe(title);
+      expect((await storedStream(page, id))?.provider).toBe("kinescope");
+    });
+
+  test("007 EARS-25: another administrator's write beside the broadcast still refuses the save", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await page.locator("#title").fill("Правка, которую нельзя сохранить");
+    await choose(page);
+    await kinescopeDouble.plan({ creates: ["created"] });
+    await page.getByTestId("kinescope-create").click();
+    await expect(block(page, "unknown")).toBeVisible();
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await other.locator("#title").fill("Правка другого окна");
+    await other.getByTestId("submit-event").click();
+    await expect(other.getByTestId("edit-ok")).toBeVisible();
+
+    await page.getByTestId("kinescope-check").click();
+    await expect(block(page, "ready")).toBeVisible();
+    await page.getByTestId("submit-event").click();
+    await expect(page.getByText("Ничего не сохранено")).toBeVisible();
+    await expect(page.locator("#title")).toHaveValue(
+      "Правка, которую нельзя сохранить",
+    );
+  });
+
+  test("007 EARS-29: the chosen provider is shown whole, in a field of the same height", async ({
+    page,
+  }) => {
+    await createDraftEvent(page, `Поле провайдера ${Date.now()}`);
+    const room = await page.getByTestId("provider").evaluate((select) => {
+      const style = getComputedStyle(select);
+      const px = (value: string) => Number.parseFloat(value);
+      return {
+        height: (select as HTMLElement).offsetHeight,
+        text:
+          select.clientHeight - px(style.paddingTop) - px(style.paddingBottom),
+      };
+    });
+    expect(room.height).toBe(44);
+    // A line of `text-sm`; a select reports its own line height as «normal».
+    expect(room.text).toBeGreaterThanOrEqual(20);
+  });
+
   test("007 EARS-31: the server and the key are shown, copied and hidden, and are gone after the page is left", async ({
     page,
     context,

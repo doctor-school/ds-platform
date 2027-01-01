@@ -108,8 +108,7 @@ export function StreamConfigForm({
 
   const stream = detail.streamConfig?.provider;
   const provider = form.watch("provider");
-  // The stream of a draft or published event becomes Kinescope with the broadcast.
-  const kinescope = useKinescopeBroadcast(detail, () => void card.reload());
+  const kinescope = useKinescopeBroadcast(detail, card);
   const { take } = save;
   useEffect(() => {
     // The form shows the event then, but for a reference typed before, which the

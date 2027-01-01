@@ -626,7 +626,7 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
 
     await staff.goto(`/learning/rules/course/${c.courseId}`);
     await staff.getByRole("button", { name: "Изменить: Входной тест обязателен" }).click();
-    await staff.getByRole("switch", { name: "Входной тест обязателен" }).click();
+    await staff.locator("label", { hasText: "Входной тест обязателен" }).click();
     await staff.getByRole("button", { name: "Сохранить правила" }).click();
     await staff.getByTestId("rule-change-dialog").getByRole("button", { name: "Применить изменение" }).click();
     await expect(staff.getByTestId("rule-change-dialog")).toHaveCount(0);

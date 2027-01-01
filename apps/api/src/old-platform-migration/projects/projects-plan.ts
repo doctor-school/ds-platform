@@ -646,14 +646,21 @@ function planLinks(
     const target = projectOf.get(project);
     /** The new links of the project, by their organisation, in the order of the list. */
     const made = new Map<OrganisationTarget, OldPartnerLink[]>();
-    /** The rows of the project that an earlier run led to one link. */
-    const confirmedRowsOf = (linkId: string) =>
+    /** The row names a partner of another organisation than the one of the link. */
+    const namesAnother = (r: OldPartnerLink, link: ProjectLinkState) => {
+      const partner = partnerOf(r);
+      const now = partner && organisationOf.get(partner);
+      return now !== undefined && now.held?.id !== link.organisationId;
+    };
+    /** The rows of the project that an earlier run led to the link and that still speak for it. */
+    const rowsOfLink = (link: ProjectLinkState) =>
       project.partnerLinks
         .flatMap((entry) => rowOf(project, entry) ?? [])
         .filter(
           (r) =>
-            carried.links.get(traceKey(r))?.targetId === linkId &&
-            read(r).kind !== "not-confirmed",
+            carried.links.get(traceKey(r))?.targetId === link.id &&
+            read(r).kind !== "not-confirmed" &&
+            !namesAnother(r, link),
         );
 
     const outcomeOf = (record: OldPartnerLink | undefined): LinkOutcome => {
@@ -670,14 +677,14 @@ function planLinks(
           differs.push(kind);
         if (held.status === "active" && target?.held?.id !== held.projectId)
           differs.push("projectId");
-        const rows = confirmedRowsOf(held.id);
+        if (
+          touchedRecords([record], carried.links).length > 0 &&
+          kind !== "not-confirmed" &&
+          namesAnother(record, held)
+        )
+          differs.push("organisationId");
+        const rows = rowsOfLink(held);
         const touched = touchedRecords(rows, carried.links);
-        if (touched.includes(record)) {
-          const partner = partnerOf(record);
-          const now = partner && organisationOf.get(partner)?.held?.id;
-          if (now !== undefined && now !== held.organisationId)
-            differs.push("organisationId");
-        }
         // Once for a link, whatever number of its rows changed.
         if (touched[0] === record) {
           const { values } = read(mainOf(rows));

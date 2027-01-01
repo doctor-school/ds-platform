@@ -459,6 +459,101 @@ describe("#5331 the old partners of one company → one organisation", () => {
     }
   });
 
+  /** Two rows an earlier run led to one link of «Stryker»; only the given ones changed since. */
+  const laterLinks = (
+    links: RawProjects["partnerLinks"],
+    seen: Record<string, Date>,
+    over: Partial<DsState> = {},
+  ) =>
+    plan(
+      {
+        partners: [...both, partner("q", "Лютик")],
+        projects: [
+          project("ab", "Проект", { partners: `${id("l1")},${id("l2")}` }),
+        ],
+        partnerLinks: links,
+      },
+      {
+        organisations: [
+          organisation("o", "Stryker"),
+          organisation("q", "Лютик"),
+        ],
+        projects: [dsProject("j", "Проект")],
+        links: [dsLink("x", "j", "o", { note: "Партнер проекта" })],
+        carried: carried({
+          organisations: held({
+            "bubble:partners:s": "o",
+            "bubble:partners:m": "o",
+            "bubble:partners:q": "q",
+          }),
+          projects: held({ "bubble:projects:ab": "j" }),
+          links: new Map(
+            Object.entries(seen).flatMap(([name, date]) => [
+              ...held({ [`bubble:partners_projects:${name}`]: "x" }, date),
+            ]),
+          ),
+        }),
+        ...over,
+      },
+    );
+
+  it("a later change of the other row alone writes nothing to the link", () => {
+    const p = laterLinks(
+      [
+        partnerLink("l1", "Stryker", "Партнер проекта"),
+        partnerLink("l2", "Stryker_материалы", "Материалы Stryker", side),
+      ],
+      { l1: CHANGED_AT, l2: CHANGED_AT },
+    );
+    expect(p.touched.links.map((l) => l.id)).toEqual([id("l2")]);
+    expect(p).toMatchObject({ links: [], kept: [] });
+  });
+
+  it("a row that names another partner since gives the link neither its level nor its note", () => {
+    const moved = partnerLink("l2", "Лютик", "Генеральный партнер", side);
+    const own = partnerLink("l1", "Stryker", "Новая подпись", side);
+    // An earlier run saw the move; now the own row has a new label.
+    const later = laterLinks([own, moved], { l1: CHANGED_AT, l2: LATER_AT });
+    expect(later.links.map((l) => l.patch)).toEqual([
+      { note: "Новая подпись" },
+    ]);
+    expect(later.kept).toEqual([]);
+    // The run that sees the move names it, also when this run makes the new partner.
+    for (const over of [
+      {},
+      { organisations: [organisation("o", "Stryker")] },
+    ]) {
+      const p = laterLinks(
+        [partnerLink("l1", "Stryker", "Партнер проекта"), moved],
+        { l1: CHANGED_AT, l2: CHANGED_AT },
+        "organisations" in over
+          ? {
+              ...over,
+              carried: carried({
+                organisations: held({
+                  "bubble:partners:s": "o",
+                  "bubble:partners:m": "o",
+                }),
+                projects: held({ "bubble:projects:ab": "j" }),
+                links: held({
+                  "bubble:partners_projects:l1": "x",
+                  "bubble:partners_projects:l2": "x",
+                }),
+              }),
+            }
+          : {},
+      );
+      expect(p.links).toEqual([]);
+      expect(p.kept).toEqual([
+        {
+          target: "project_organisations",
+          id: "x",
+          fields: ["organisationId"],
+        },
+      ]);
+    }
+  });
+
   it("a later change of the rows of one link leaves it the note of the title that stays, in either order", () => {
     for (const order of [
       ["l1", "l2"],

@@ -110,14 +110,16 @@ export function StreamConfigForm({
   const provider = form.watch("provider");
   const kinescope = useKinescopeBroadcast(detail, card);
   const { take } = save;
-  /** This operator chose Kinescope; otherwise the field only follows the event. */
+  /** This operator chose Kinescope, and the event has not followed yet. */
   const chosen = useRef(false);
   useEffect(() => {
     // The form shows the event then, but for a reference typed before, which the
     // card hides: it must not count as an edit under way. A reference under edit when
     // somebody else made the stream Kinescope is an edit, and stays (EARS-25).
-    if (stream === "kinescope" && provider === "kinescope" && chosen.current)
+    if (stream === "kinescope" && provider === "kinescope" && chosen.current) {
+      chosen.current = false;
       take();
+    }
     // `take` is a new function with every render.
   }, [stream, provider]);
   const block =
@@ -158,6 +160,7 @@ export function StreamConfigForm({
       }),
     );
     if (applied === null) return;
+    kinescope.streamSaved();
     setConfirming(false);
     setOk(applied);
   }

@@ -554,6 +554,60 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
     await expectSaveRefused(page, id);
   });
 
+  test("007 EARS-25: after this tab's own save of the stream, another operator's switch is not this tab's own write", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await choose(page);
+    await kinescopeDouble.plan({ creates: ["created"], lookupSilent: true });
+    await page.getByTestId("kinescope-create").click();
+    await expect(block(page, "unknown")).toBeVisible();
+    // The record moves on between two reads of this card.
+    await page.route("**/kinescope-broadcast", (route) => route.abort());
+    await pressCdnvideo(page);
+    await expect(page.getByTestId("stream-ok")).toBeVisible();
+    await page.getByTestId("provider").selectOption("youtube");
+    await page.getByTestId("embed-ref").fill(FIRST);
+
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await choose(other);
+    await checkNow(other);
+    await expect(block(other, "ready-other")).toBeVisible();
+    await other.getByTestId("save-stream").click();
+    await expect(block(other, "ready")).toBeVisible();
+
+    await readAgain(page);
+    await expectSaveRefused(page, id);
+  });
+
+  test("007 EARS-25: after this tab's own broadcast, a link typed here survives another operator's switch to Kinescope", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await choose(page);
+    await page.getByTestId("kinescope-create").click();
+    await expect(block(page, "ready")).toBeVisible();
+
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await pressCdnvideo(other);
+    await expect(other.getByTestId("stream-ok")).toBeVisible();
+    await readAgain(page);
+    await expect(page.getByTestId("embed-ref")).toHaveValue(CDNVIDEO);
+    await page.getByTestId("embed-ref").fill(OTHER_LINK);
+
+    await choose(other);
+    await other.getByTestId("save-stream").click();
+    await expect(block(other, "ready")).toBeVisible();
+
+    await readAgain(page);
+    await expect(page.getByTestId("provider")).toHaveValue("kinescope");
+    await page.getByTestId("provider").selectOption("cdnvideo");
+    await expect(page.getByTestId("embed-ref")).toHaveValue(OTHER_LINK);
+    await expectSaveRefused(page, id);
+  });
+
   test("007 EARS-29: the chosen provider is shown whole, in a field of the same height", async ({
     page,
   }) => {

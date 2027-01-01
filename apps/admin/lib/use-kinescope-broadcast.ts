@@ -23,6 +23,8 @@ export interface KinescopeBroadcastCard {
   /** «Проверить сейчас»; rejects with the refusal. */
   check: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** This tab saved the stream itself: the broadcast it asked for leaves it alone. */
+  streamSaved: () => void;
 }
 
 /**
@@ -64,8 +66,8 @@ export function useKinescopeBroadcast(
 
   /**
    * This tab asked for a broadcast that may still become the stream: its create or its
-   * check was not refused, and the record is `creating`, or `ready` and the event not
-   * read since. Past that the broadcast leaves the stream alone (EARS-29), and the next
+   * check was not refused, it saved no stream since, and the record is `creating`, or
+   * `ready` and the event not read since. Past that the broadcast leaves the stream alone (EARS-29), and the next
    * step to Kinescope is somebody else's.
    */
   const asked = useRef(false);
@@ -138,5 +140,8 @@ export function useKinescopeBroadcast(
     create: (version) => command("create", "", version),
     check: () => command("check", "/check"),
     refresh,
+    streamSaved: () => {
+      asked.current = false;
+    },
   };
 }

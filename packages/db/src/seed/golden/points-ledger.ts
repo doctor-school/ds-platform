@@ -319,6 +319,11 @@ export function buildGoldenPointsLedger(input: {
     });
   }
 
+  // A posting id is the position of its fact: the accounts added for the later parts of
+  // the stage suite (#5178) come last, so the facts before them keep their positions.
+  const added = new Set(pool.slice(10));
+  facts.sort((a, b) => +added.has(a.personId) - +added.has(b.personId));
+
   const holders = [...new Set(facts.map((f) => f.personId))];
   const accounts = holders.map((personId) => ({
     id: goldenPointsAccountId(personId),

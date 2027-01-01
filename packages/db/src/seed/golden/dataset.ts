@@ -845,12 +845,14 @@ export function buildGoldenDataset(
       recordStatus: "active",
     },
     // #2805 — every pool copy holds the verified doctor's named registrations.
-    // Ordinals 100 + 10·n + k stay in the named range and clear of 1..6.
+    // Ordinals stay in the named range and clear of 1..6: 100 + 10·n + k up to copy 9,
+    // 200 + 10·n + k from copy 10 on, because 200–299 are the attended эфир's rows
+    // (`buildGoldenAttendeeRegistrations`) and a written row keeps its id (#5178).
     ...verifiedPool.flatMap((copy, poolIndex) =>
       VERIFIED_REGISTRATION_TEMPLATE.map((template, k) => ({
         id: goldenUuid(
           GOLDEN_GROUP.registrations,
-          100 + 10 * (poolIndex + 1) + k,
+          (poolIndex < 9 ? 100 : 200) + 10 * (poolIndex + 1) + k,
         ),
         userId: copy.id,
         eventId: template.eventId,

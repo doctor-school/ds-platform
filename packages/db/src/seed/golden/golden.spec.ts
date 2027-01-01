@@ -5394,6 +5394,28 @@ describe("#4172 golden attention-points ledger", () => {
     expect(await accountsOf([...pool].reverse())).toEqual(base);
   });
 
+  it("#5178: the accounts beyond the tenth come last, so a written posting and registration keep their ids", () => {
+    const pool = golden.workerPool.verifiedCardiologist;
+    const added = new Set<string>(pool.slice(10).map((d) => d.id));
+    expect(added.size).toBeGreaterThan(0);
+    const first = ledger.facts.findIndex((f) => added.has(f.personId));
+    expect(
+      ledger.facts.slice(first).every((f) => added.has(f.personId)),
+    ).toBe(true);
+
+    // What the seed of ten accounts wrote: copy 9 at 190…194, the attended эфир at 200…209.
+    const row = (ordinal: number) =>
+      dataset.registrations.find(
+        (r) => r.id === goldenUuid(GOLDEN_GROUP.registrations, ordinal),
+      )?.userId;
+    expect([190, 191, 192, 193, 194].map(row)).toEqual(
+      Array.from({ length: 5 }, () => pool[9]!.id),
+    );
+    expect(Array.from({ length: 10 }, (_, d) => row(200 + d))).toEqual(
+      pool.slice(0, 10).map((d) => d.id),
+    );
+  });
+
   it("refuses a database without the issuance account or the rule book", () => {
     const ctx = freshPointsContext(ledger);
     expect(() =>

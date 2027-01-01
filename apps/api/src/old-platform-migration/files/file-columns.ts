@@ -21,6 +21,8 @@ export interface FileLink {
   readonly system: MigrationSourceSystem;
   readonly id: string;
   readonly modified: string;
+  /** The title, where the list of `../projects/joined-partners.ts` names rows by it. */
+  readonly title?: string;
 }
 
 export interface FileColumn {
@@ -73,7 +75,10 @@ export const FILE_COLUMNS: readonly FileColumn[] = [
     modified: "@dateChanged",
   }),
   file("bubble", "speakers", "photo", "expert_photo", bubble("experts")),
-  file("bubble", "partners", "logo", "logo", bubble("organisations")),
+  file("bubble", "partners", "logo", "logo", {
+    ...bubble("organisations"),
+    title: "title",
+  }),
   file("bubble", "projects", "cover", "cover", bubble("projects")),
   // No link here: `../programmes/` links the posters and the programme files and
   // finds the file through `readOldFiles` (`./old-files.ts`).
@@ -119,6 +124,7 @@ export const RAW_FILE_TABLES: Readonly<Record<string, RawTable>> = (() => {
     held.add(c.column);
     if (c.link !== undefined) {
       held.add(c.link.id).add(c.link.modified);
+      if (c.link.title !== undefined) held.add(c.link.title);
       // The zone of a Bubble export is read from it (`../cleansing/source-dates.ts`).
       if (c.schema === "bubble") held.add("Creation Date");
     }

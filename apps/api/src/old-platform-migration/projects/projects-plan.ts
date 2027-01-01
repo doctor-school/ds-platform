@@ -15,6 +15,14 @@ import {
   type TitleRefused,
 } from "../source-values.js";
 import {
+  isTitleThatStays,
+  joinedCompany,
+  JOINED_COMPANIES,
+  organisationKey,
+  staysFirst,
+  type JoinedCompany,
+} from "./joined-partners.js";
+import {
   linkPartnership,
   mainLink,
   partnershipOf,
@@ -141,7 +149,7 @@ export type LinkRefused = (typeof LINK_REFUSED)[number];
 
 export type PartnerOutcome =
   | "created"
-  /** Its organisation is made of, or found through, another old partner of the same title. */
+  /** Its organisation is made of, or found through, another old partner of the same title or company. */
   | "same-title"
   | "reused"
   /** Its organisation was in DS, but an editor had retired it. */
@@ -200,6 +208,21 @@ export interface ProjectsPlan {
     readonly record: OldPartnerLink;
     readonly linkId: string;
   }[];
+  /** What the list of `joined-partners.ts` did. */
+  readonly joined: {
+    /** Under another title than the one that stays, on the organisation of their company. */
+    readonly partners: readonly OldPartner[];
+    /** The places of its titles no old partner has. */
+    readonly notMet: readonly {
+      readonly company: JoinedCompany;
+      readonly titles: readonly number[];
+    }[];
+    /** Its old partners were carried to several by earlier runs. */
+    readonly severalOrganisations: readonly {
+      readonly company: JoinedCompany;
+      readonly organisations: readonly string[];
+    }[];
+  };
   /** Different organisations of nearly one title, an old partner's among them. */
   readonly similarOrganisations: readonly (readonly {
     /** A stored one, or a target of the plan. */
@@ -278,8 +301,44 @@ export function planProjects(old: OldProjects, state: DsState): ProjectsPlan {
     },
     kept,
     noLongerListed,
+    joined: joinedPartners(old.partners, organisations.of),
     similarOrganisations: similarOrganisations(state, organisations.of),
     titlesInDs: titlesInDs(state, projects.of),
+  };
+}
+
+function joinedPartners(
+  partners: readonly OldPartner[],
+  of: ReadonlyMap<OldPartner, OrganisationTarget>,
+): ProjectsPlan["joined"] {
+  const met = new Set(partners.map((p) => p.titleKey));
+  const companies = JOINED_COMPANIES.map((company) => {
+    const own = [...of]
+      .filter(([p]) => joinedCompany(p.titleKey) === company)
+      .sort(([a], [b]) => byId(a, b));
+    const joined = own.filter(
+      ([p, target]) =>
+        !isTitleThatStays(p.titleKey) &&
+        (titleKey(target.held?.title ?? target.values.title) ===
+          titleKey(company.stays) ||
+          own.some(([o, t]) => t === target && o.titleKey !== p.titleKey)),
+    );
+    const held = [...new Set(own.map(([, target]) => target))];
+    return {
+      company,
+      partners: joined.map(([p]) => p),
+      titles: company.titles.flatMap((title, i) =>
+        met.has(titleKey(title)) ? [] : i + 1,
+      ),
+      // Only rows of earlier runs part a company, so each of several is stored.
+      organisations:
+        held.length > 1 ? held.map((t) => t.held!.id).sort(byCodeUnit) : [],
+    };
+  });
+  return {
+    partners: companies.flatMap((c) => c.partners),
+    notMet: companies.filter((c) => c.titles.length > 0),
+    severalOrganisations: companies.filter((c) => c.organisations.length > 0),
   };
 }
 
@@ -355,8 +414,8 @@ function organisationsByTitle(rows: readonly OrganisationState[]) {
   return found;
 }
 
-/** The newest filled value of the rows of one organisation. */
-const newest = (
+/** The first filled value of the rows of one organisation. */
+const firstFilled = (
   records: readonly OldPartner[],
   field: "description" | "website",
 ) =>
@@ -389,28 +448,29 @@ function planOrganisations(
     return group;
   };
 
-  const newestFirst = [...partners].sort(byChange);
+  /** Which row gives a field first: of a title that stays, then the newest. */
+  const inOrder = staysFirst([...partners].sort(byChange), (p) => p.titleKey);
   const carriedTitle = new Map<string, OrganisationState>();
-  for (const r of newestFirst) {
+  for (const r of inOrder) {
     const before = carried.organisations.get(traceKey(r));
     if (before === undefined) continue;
     const held = stored.get(before.targetId)!;
     outcomes.set(r, "carried");
     join(held.id, held, r);
-    if (r.titleKey !== "" && !carriedTitle.has(r.titleKey))
-      carriedTitle.set(r.titleKey, held);
+    const key = organisationKey(r.titleKey);
+    if (key !== "" && !carriedTitle.has(key)) carriedTitle.set(key, held);
   }
   const byTitle = organisationsByTitle(state.organisations);
-  for (const r of newestFirst) {
+  for (const r of inOrder) {
     if (outcomes.has(r)) continue;
     const refused = titleRefused(r.title);
     if (refused !== null) {
       outcomes.set(r, refused);
       continue;
     }
-    const held =
-      carriedTitle.get(r.titleKey) ?? byTitle.get(r.titleKey) ?? null;
-    const group = join(held?.id ?? `new ${r.titleKey}`, held, r);
+    const key = organisationKey(r.titleKey);
+    const held = carriedTitle.get(key) ?? byTitle.get(key) ?? null;
+    const group = join(held?.id ?? `new ${key}`, held, r);
     outcomes.set(
       r,
       group.records.length > 1
@@ -426,9 +486,11 @@ function planOrganisations(
 
   const of = new Map<OldPartner, OrganisationTarget>();
   const targets = [...groups.values()].map(({ held, records, traces }) => {
-    const title = records.find((r) => r.title.value !== null)?.title.value;
-    const description = newest(records, "description");
-    const websiteUrl = newest(records, "website");
+    const titled = records.find((r) => r.title.value !== null);
+    const company = joinedCompany(titled?.titleKey ?? "");
+    const title = company?.stays ?? titled?.title.value;
+    const description = firstFilled(records, "description");
+    const websiteUrl = firstFilled(records, "website");
     let patch: Partial<OrganisationValues> = {};
     if (held !== null && !reached.has(held.id)) {
       // The first run that finds the organisation fills a draft; an editor may
@@ -446,7 +508,12 @@ function planOrganisations(
         held,
         held.status === "draft",
         {
-          ...(title == null ? {} : { title }),
+          // Another title of the same company is no change of the source.
+          ...(title == null ||
+          (company !== undefined &&
+            joinedCompany(titleKey(held.title)) === company)
+            ? {}
+            : { title }),
           ...(description === undefined ? {} : { description }),
           ...(websiteUrl === undefined ? {} : { websiteUrl }),
         },
@@ -472,7 +539,7 @@ function planOrganisations(
         created.length === 0
           ? null
           : new Date(Math.min(...created.map((d) => d.getTime()))),
-      updatedAt: records[0]!.updatedAt,
+      updatedAt: records.find((r) => r.updatedAt !== null)?.updatedAt ?? null,
       traces: [...traces].sort(byId),
       addInvestor:
         held === null ||
@@ -565,6 +632,12 @@ function planLinks(
   const linked = new Set(state.links.map((l) => l.projectId));
 
   const read = (record: OldPartnerLink) => linkPartnership(partnership, record);
+  /** Of several rows of one organisation: the one that gives the level and the note. */
+  const mainOf = (records: readonly OldPartnerLink[]) =>
+    mainLink(
+      staysFirst(records, (r) => partnerOf(r)?.titleKey),
+      (r) => read(r).kind,
+    );
 
   const outcomes: ProjectsPlan["linkOutcomes"][number][] = [];
   const targets: LinkTarget[] = [];
@@ -573,6 +646,15 @@ function planLinks(
     const target = projectOf.get(project);
     /** The new links of the project, by their organisation, in the order of the list. */
     const made = new Map<OrganisationTarget, OldPartnerLink[]>();
+    /** The rows of the project that an earlier run led to one link. */
+    const confirmedRowsOf = (linkId: string) =>
+      project.partnerLinks
+        .flatMap((entry) => rowOf(project, entry) ?? [])
+        .filter(
+          (r) =>
+            carried.links.get(traceKey(r))?.targetId === linkId &&
+            read(r).kind !== "not-confirmed",
+        );
 
     const outcomeOf = (record: OldPartnerLink | undefined): LinkOutcome => {
       if (record === undefined) return "link-missing";
@@ -588,19 +670,22 @@ function planLinks(
           differs.push(kind);
         if (held.status === "active" && target?.held?.id !== held.projectId)
           differs.push("projectId");
-        if (
-          touchedRecords([record], carried.links).length > 0 &&
-          kind !== "not-confirmed"
-        ) {
+        const rows = confirmedRowsOf(held.id);
+        const touched = touchedRecords(rows, carried.links);
+        if (touched.includes(record)) {
+          const partner = partnerOf(record);
+          const now = partner && organisationOf.get(partner)?.held?.id;
+          if (now !== undefined && now !== held.organisationId)
+            differs.push("organisationId");
+        }
+        // Once for a link, whatever number of its rows changed.
+        if (touched[0] === record) {
+          const { values } = read(mainOf(rows));
           const changes = sourceChanges<ProjectLinkValues>(
             held,
             held.status === "active",
             values,
           );
-          const partner = partnerOf(record);
-          const now = partner && organisationOf.get(partner)?.held?.id;
-          if (now !== undefined && now !== held.organisationId)
-            differs.push("organisationId");
           differs.unshift(...changes.kept);
           if (Object.keys(changes.patch).length > 0)
             targets.push({
@@ -677,7 +762,7 @@ function planLinks(
     }
     let first = target?.held === null || !linked.has(target?.held?.id ?? "");
     for (const [organisation, records] of made) {
-      const main = mainLink(records, (r) => read(r).kind);
+      const main = mainOf(records);
       targets.push({
         held: null,
         values: read(main).values,

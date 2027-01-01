@@ -11,6 +11,7 @@ import { comparisonKey } from "../cleansing/value-rules.js";
 import { groupBy, isEmpty } from "../count-by.js";
 import { ImportRefusal } from "../import-run.js";
 import { byCodeUnit } from "../people/source-records.js";
+import { staysFirst } from "../projects/joined-partners.js";
 import {
   linkPartnership,
   mainLink,
@@ -961,7 +962,10 @@ function planOrganisationLinks(
 
     let first = storedLinks.length === 0;
     for (const [organisationId, records] of groups) {
-      const main = mainLink(records, (r) => read(r).kind);
+      const main = mainLink(
+        staysFirst(records, (r) => partnerOf(r)?.titleKey),
+        (r) => read(r).kind,
+      );
       const { values } = read(main);
       const before = byOrganisation.get(organisationId);
       let link: OrganisationLinkState | NewOrganisationLink;

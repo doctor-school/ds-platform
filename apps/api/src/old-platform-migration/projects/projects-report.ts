@@ -41,7 +41,7 @@ export interface ProjectsReport {
   readonly partners: {
     readonly read: number;
     readonly created: number;
-    /** Rows whose organisation has another old partner with the same title. */
+    /** Rows whose organisation has another old partner with the same title or of the same company of the list. */
     readonly sameTitle: number;
     /** Rows whose organisation was in DS before the import. */
     readonly reused: number;
@@ -63,6 +63,21 @@ export interface ProjectsReport {
       readonly organisation: string | null;
       readonly sources: readonly string[];
     }[])[];
+    /**
+     * The list of `joined-partners.ts`, whose `key` names a company here. On
+     * every run, whatever an earlier one carried.
+     */
+    readonly joined: {
+      /** Old partners under another title than the one that stays, on the organisation of their company. */
+      readonly partners: number;
+      /** A company none of whose titles an old partner has; else `key/n`, its title number n. */
+      readonly notMet: readonly string[];
+      /** Companies whose old partners stand on several organisations since earlier runs: not merged. */
+      readonly twoOrganisations: readonly {
+        readonly entry: string;
+        readonly organisations: readonly string[];
+      }[];
+    };
     readonly websitesNotUrl: readonly string[];
     readonly descriptionsTooLong: readonly string[];
   };
@@ -248,6 +263,20 @@ export function projectsReport(
           sources: sources.map((p) => p.id),
         })),
       ),
+      joined: {
+        partners: plan.joined.partners.length,
+        notMet: plan.joined.notMet.flatMap(({ company, titles }) =>
+          titles.length === company.titles.length
+            ? company.key
+            : titles.map((n) => `${company.key}/${n}`),
+        ),
+        twoOrganisations: plan.joined.severalOrganisations.map(
+          ({ company, organisations }) => ({
+            entry: company.key,
+            organisations,
+          }),
+        ),
+      },
       websitesNotUrl: ids(
         old.partners.filter(
           (p) => p.website.value === null && p.website.reason === "not-url",

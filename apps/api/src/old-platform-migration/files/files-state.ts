@@ -4,11 +4,13 @@ import { bubbleExport, type BubbleExport } from "../cleansing/source-dates.js";
 import { sourceDate } from "../cleansing/value-rules.js";
 import { ImportRefusal } from "../import-run.js";
 import { mergeSurvivors } from "../merge-survivors.js";
+import { isTitleThatStays } from "../projects/joined-partners.js";
 import {
   missingRawColumns,
   readRawTable,
   type RawCells,
 } from "../raw-layer.js";
+import { titleKey } from "../source-values.js";
 import {
   FILE_COLUMNS,
   LINK_TARGETS,
@@ -87,6 +89,10 @@ export function fileUses(
             zones.get(key) ?? "directual",
             row[link.modified] ?? "",
           ).result,
+          ...(link.title !== undefined &&
+          isTitleThatStays(titleKey(row[link.title] ?? ""))
+            ? { titleStays: true }
+            : {}),
         });
     }
   }

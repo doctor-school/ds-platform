@@ -128,7 +128,8 @@ export const DOCTOR_AUTH_FLOW = {
     registerIcon: "user-plus-square",
   },
   register: {
-    promoField: true,
+    // 021 LD-7 (amended 2027-01-01) — back to `true` with #1544.
+    promoField: false,
   },
   /**
    * 021 EARS-5 — the F-021-1 «вариант Б» consent read model, stated by the

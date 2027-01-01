@@ -31,7 +31,7 @@ Feature: A doctor stopped by a gate registers in a short honest form and comes b
     And the card stands centred on the vertical axis of the form column
     And the left half shows the эфир through the canonical event-card unit feature 004 owns and feature 019 widens
     And that card carries no back-navigation control
-    And the form asks only for email, password and an optional promo code
+    And the form asks only for email and password
     And no file input, document field or document copy exists anywhere on the screen
     # release-1 half of EARS-9: points deferred to wave 2 (#1545), no placeholder
     And the form makes no points promise and renders no placeholder in its place
@@ -213,7 +213,7 @@ Feature: A doctor stopped by a gate registers in a short honest form and comes b
   Scenario: A fresh registrant from a doctor-storefront gate ends signed in on both storefronts
     Given a guest on the doctor storefront in a browser with no session on either storefront
     When the guest follows the gate of the эфир «Предстоящий эфир (эталон)» to registration
-    Then the doctor storefront renders no form and the browser reaches the sign-in host's registration form with the promo field and the two-tier consents
+    Then the doctor storefront renders no form and the browser reaches the sign-in host's registration form with the two-tier consents
     When the guest registers there and enters the code sent to their address
     Then the browser lands on the эфир page on the doctor storefront, signed in, with no interstitial
     When the same browser requests an Academy page as a document

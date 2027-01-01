@@ -80,7 +80,7 @@ async function assertTheme(page, name, theme) {
   }
 }
 
-/** The render delta: all three door fields stating their own rule at once. */
+/** The render delta: both door fields stating their own rule at once. */
 async function shootFieldErrors(browser, { name, viewport, theme }) {
   const { ctx, page } = await open(browser, { viewport, theme });
   await page.goto(`${DOCTOR}/register`, { waitUntil: "networkidle" });
@@ -88,7 +88,6 @@ async function shootFieldErrors(browser, { name, viewport, theme }) {
   for (const [testId, value] of [
     ["register-email", "doctor-at-clinic"],
     ["register-password", "short12"],
-    ["register-promo", "D".repeat(65)],
   ]) {
     const input = page.getByTestId(testId);
     await input.waitFor();

@@ -77,8 +77,6 @@ test.describe("021 EARS-3: the direct arrival carries no context", () => {
     await expect(page.getByTestId("register-password")).toHaveValue(
       "Aa1!ufficiently-long-pw",
     );
-    await page.getByTestId("register-promo").fill("PROMO-2026");
-    await expect(page.getByTestId("register-promo")).toHaveValue("PROMO-2026");
     // The DS `Checkbox` input is `sr-only` behind its painted box, so a user
     // clicks the wrapping label — the same gesture `register-medworker.spec.ts`
     // makes, not a `force` that no mouse could perform.

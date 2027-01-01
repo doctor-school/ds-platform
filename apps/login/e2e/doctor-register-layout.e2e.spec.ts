@@ -11,7 +11,7 @@ const DOOR = doorPath("doctor", "register");
  * the clause actually asserts: that the route renders the `auth` canvas's
  * chromeless split — no storefront header, navigation or footer, the wordmark
  * present, the card centred on the vertical axis — that the door asks for
- * exactly three things, and that no document is ever requested at it (REQ-22 —
+ * exactly two things, and that no document is ever requested at it (REQ-22 —
  * the feature's central product promise).
  *
  * On REQ-22 and the word «документ». The requirement (021-requirements-en §112)
@@ -104,17 +104,17 @@ test.describe("021 EARS-1: the chromeless registration route", () => {
     await expect(page.locator("h1")).toHaveText("Создание аккаунта");
   });
 
-  test("021 EARS-1.2: exactly three inputs — email, password, optional promo", async ({
+  test("021 EARS-1.2: exactly two inputs — email and password", async ({
     page,
   }) => {
     await page.goto(DOOR);
 
     const form = page.getByTestId("registration-form");
-    // Three things are ASKED FOR: email, password, optional promo. The consent
+    // Two things are ASKED FOR: email and password. The consent
     // controls are not part of that count — a checkbox is a condition of the
     // door, not a field of the form (EARS-4/EARS-5) — so the count excludes
     // them explicitly rather than being quietly widened as tiers land.
-    await expect(form.locator('input:not([type="checkbox"])')).toHaveCount(3);
+    await expect(form.locator('input:not([type="checkbox"])')).toHaveCount(2);
 
     const email = page.getByTestId("register-email");
     await expect(email).toHaveAttribute("type", "email");
@@ -124,24 +124,8 @@ test.describe("021 EARS-1: the chromeless registration route", () => {
     await expect(password).toHaveAttribute("type", "password");
     await expect(password).toHaveAttribute("autocomplete", "new-password");
 
-    // Optional: the promo code is never a condition of opening the door.
-    const promo = page.getByTestId("register-promo");
-    await expect(promo).toHaveAttribute("type", "text");
-    expect(await promo.getAttribute("required"), "promo required").toBeNull();
-    expect(
-      await promo.getAttribute("aria-required"),
-      "promo aria-required",
-    ).not.toBe("true");
-
-    // Design §7's «trim + length bound» must not rewrite what is being typed:
-    // trimming on every keystroke makes an interior space unreachable, because
-    // the trailing space is stripped before the next character arrives. Typed
-    // interior whitespace survives; the surrounding whitespace goes on blur.
-    await promo.fill("");
-    await promo.pressSequentially("  DS 2026  ");
-    await expect(promo, "promo value while typing").toHaveValue("  DS 2026  ");
-    await promo.blur();
-    await expect(promo, "promo value after blur").toHaveValue("DS 2026");
+    // 021 LD-7 (#5347): no promo box until #1544 can use its value.
+    await expect(page.getByTestId("register-promo")).toHaveCount(0);
   });
 
   test("021 EARS-1.3: no document is requested in the empty, filled or error state", async ({
@@ -157,7 +141,6 @@ test.describe("021 EARS-1: the chromeless registration route", () => {
 
     await page.getByTestId("register-email").fill("doctor@clinic.ru");
     await page.getByTestId("register-password").fill("verysecret1");
-    await page.getByTestId("register-promo").fill("DS-2026");
     await assertNoDocumentRequest(page, "filled");
 
     // Drive the client-validation error state: a malformed address and an empty
@@ -337,7 +320,7 @@ test.describe("021 EARS-1: the 390 collapse", () => {
     await expect(page.getByTestId("auth-wordmark")).toBeVisible();
     await expect(page.getByTestId("registration-form-card")).toBeVisible();
     await expect(page.getByTestId("register-email")).toBeVisible();
-    await expect(page.getByTestId("register-promo")).toBeVisible();
+    await expect(page.getByTestId("register-promo")).toHaveCount(0);
 
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1,

@@ -115,7 +115,8 @@ test.describe("050 EARS-23 — the page on the list module", () => {
       "count=many",
     ]) {
       await page.goto(`/events?${wrong}&format=online&specialty=all&q=сердце`);
-      await expect(panel(page).getByText("Применено: 3")).toBeVisible();
+      // The format and the text: «Все специальности» is this guest's default.
+      await expect(panel(page).getByText("Применено: 2")).toBeVisible();
       await expect(
         panel(page).getByRole("button", {
           name: "Онлайн",
@@ -130,7 +131,10 @@ test.describe("050 EARS-23 — the page on the list module", () => {
     await page.goto("/events?specialty=takoy-net&format=online");
     await expect(panel(page).getByText("Применено: 1")).toBeVisible();
     await expect(
-      panel(page).getByRole("button", { name: "Моя и смежные", pressed: true }),
+      panel(page).getByRole("button", {
+        name: "Все специальности",
+        pressed: true,
+      }),
     ).toBeVisible();
   });
 

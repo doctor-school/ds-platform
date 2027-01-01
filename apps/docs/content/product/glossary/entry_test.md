@@ -1,6 +1,6 @@
 ---
 title: "входной тест (entry test)"
-description: "The test a lesson opens with: it shows what the doctor knows before the learning."
+description: "The test before the learning of a lesson: it shows what the doctor already knows."
 lang: en
 ---
 

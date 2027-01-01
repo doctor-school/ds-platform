@@ -36,6 +36,8 @@ const EVENT_CHILDREN = [
   // teardown needs no trigger bypass any more.
   "event_experts",
   "stream_config",
+  // 007 EARS-29 (#5234) — the Kinescope broadcast of the event.
+  "event_kinescope_broadcasts",
   "event_recordings",
   // 012 EARS-6 (#1288) — the event↔project relationship. Its FK into `events`
   // is `ON DELETE RESTRICT` like every other retained child, so an event

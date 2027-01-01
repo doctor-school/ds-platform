@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const school = vi.hoisted(() => vi.fn());
+const client = vi.hoisted(() => vi.fn());
 const NOT_FOUND = new Error("NEXT_NOT_FOUND");
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -12,7 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("../client/index", async (original) => ({
   ...(await original<typeof import("../client/index")>()),
-  createLearningClient: () => ({ school }),
+  createLearningClient: client.mockImplementation(() => ({ school })),
 }));
 
 const { LearningClientError } = await import("../client/index");
@@ -42,5 +43,15 @@ describe("023 EARS-4 (#4550): the 404 is answered above the route's loading boun
   it("EARS-4: any other failed read is left to the page", async () => {
     school.mockRejectedValue(new LearningClientError(503, null, null));
     await expect(gate()).resolves.toBe("the page");
+  });
+
+  it("EARS-4: the school read has a time limit, because the response waits for it", async () => {
+    school.mockResolvedValue({});
+    await gate();
+    const sent = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", sent);
+    await client.mock.lastCall![0].fetch("http://api.test/school", {});
+    vi.unstubAllGlobals();
+    expect(sent.mock.lastCall![1].signal).toBeInstanceOf(AbortSignal);
   });
 });

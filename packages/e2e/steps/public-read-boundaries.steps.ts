@@ -161,7 +161,10 @@ Then(
       ).toEqual(["config", "params", "searchParams"]);
     }
     expect(source("packages/event-page/src/ui/event-page.tsx")).toMatch(
-      /await fetchPublicEventPage\(slug, config.contentSet, h\)/u,
+      /await readEventPage\(slug, config\.contentSet\)/u,
+    );
+    expect(source("packages/event-page/src/ui/event-page.tsx")).toMatch(
+      /fetchPublicEventPage\(slug, contentSet, await headers\(\)\)/u,
     );
     for (const file of [
       "apps/api/src/events/events.public.controller.ts",

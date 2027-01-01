@@ -20,6 +20,8 @@ const ENTITY_PATHS = [
   "/events/no-such-event-2478",
   "/schools/no-such-school-4550",
 ];
+// A public event the double answers.
+const EVENT_PATH = "/events/double-event-page";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 for (const viewer of ["guest", "doctor"] as const) {
@@ -112,4 +114,29 @@ test("#2478: a remembered dark theme renders the not-found page dark", async ({
   });
   await expectStorefrontNotFound(page, PATHS[0]!, "guest");
   await expect(page.locator("html")).toHaveClass(/(^|\s)dark(\s|$)/);
+});
+
+// 004 EARS-6 (#4550) — the check above the loading boundary and the page share
+// one read, and the router's prefetch of a link to an event makes none.
+test("#4550: a public event answers 200 with one read, and its prefetch reads nothing", async ({
+  page,
+  request,
+}) => {
+  const api = `http://127.0.0.1:${process.env.DOCTOR_EVENTS_FAKE_API_PORT ?? 3214}`;
+  const reads = async () =>
+    ((await (await request.get(`${api}/__e2e/event-page-reads`)).json()) as { reads: number }).reads;
+  await page.goto("/documents");
+  await reads();
+
+  const prefetched = await page.evaluate(async (path) => {
+    const res = await fetch(path, { headers: { RSC: "1", "Next-Router-Prefetch": "1" } });
+    return { status: res.status, type: res.headers.get("content-type") };
+  }, EVENT_PATH);
+  expect(prefetched).toEqual({ status: 200, type: "text/x-component" });
+  expect(await reads(), "reads of a prefetch").toBe(0);
+
+  const response = await page.goto(EVENT_PATH);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Боль в спине: разбор случая");
+  expect(await reads(), "reads of a page load").toBe(1);
 });

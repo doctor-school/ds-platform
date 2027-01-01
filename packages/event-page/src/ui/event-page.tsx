@@ -77,12 +77,19 @@ const readEventPage = cache(
  * segment's `loading.tsx` wraps the page alone: a `notFound()` of the page runs
  * after the skeleton has gone out with a `200`. A failed read is left to the
  * page, whose `error.tsx` does not cover this layout.
+ *
+ * A request of the router (a prefetch of a link, a move inside the site) passes:
+ * it shows no status, the page's own `notFound()` answers it, and a check here
+ * would cost one read per link in view and hold the prefetched skeleton back.
+ * `Sec-Fetch-Dest` is how it is told apart, because Next strips its own router
+ * headers from `headers()`; a client that does not send it is checked.
  */
 export async function EventPageGate({
   config,
   params,
   children,
 }: Pick<EventPageProps, "config" | "params"> & { children: ReactNode }) {
+  if ((await headers()).get("sec-fetch-dest") === "empty") return children;
   const { slug } = await params;
   const event = await readEventPage(slug, config.contentSet).catch(
     () => undefined,

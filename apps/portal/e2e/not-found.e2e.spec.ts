@@ -23,9 +23,9 @@ import { expect, test } from "@playwright/test";
  */
 const LIVE_PORTAL = Boolean(process.env.E2E_PORTAL_URL);
 // `PATHS`: addresses no route answers. `EVENT_PATH`: an event slug the API
-// answers 404 for, on a route with a `loading.tsx` (#4550). Other entities' own `notFound()` and the
-// event that is not public are driven on a stand slot by `packages/e2e`
-// (material-pages, public-event visibility/originals).
+// answers 404 for, on a route with a `loading.tsx` (#4550). Other entities' own
+// `notFound()` and the event that is not public are driven on a stand slot by
+// `packages/e2e` (material-pages, public-event visibility/originals).
 const PATHS = ["/no-such-page-2478", "/no-such-section-2478/deeper/page"];
 const EVENT_PATH = "/webinars/no-such-event-4550";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];

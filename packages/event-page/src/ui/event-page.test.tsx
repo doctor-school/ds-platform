@@ -17,7 +17,10 @@ const NOT_FOUND = new Error("NEXT_NOT_FOUND");
 
 vi.mock("@ds/events-storefront/server", () => reads);
 vi.mock("../server/event-playback", () => playback);
-vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+const request = vi.hoisted(() => ({ headers: {} as Record<string, string> }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(request.headers),
+}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw NOT_FOUND;
@@ -133,5 +136,13 @@ describe("004 EARS-6 (#4550): the 404 is answered above the route's loading boun
   it("020 EARS-19: a failed read is left to the page and its error card", async () => {
     reads.fetchPublicEventPage.mockRejectedValue(new Error("read failed"));
     await expect(gate()).resolves.toBe("the page");
+  });
+
+  it("EARS-6: a request of the router is left to the page and reads nothing here", async () => {
+    reads.fetchPublicEventPage.mockClear().mockResolvedValue(null);
+    request.headers = { "sec-fetch-dest": "empty" };
+    await expect(gate()).resolves.toBe("the page");
+    request.headers = {};
+    expect(reads.fetchPublicEventPage).not.toHaveBeenCalled();
   });
 });

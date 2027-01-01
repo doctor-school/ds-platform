@@ -466,8 +466,11 @@ it is not regenerated from whichever tests happen to run today. Focused runs wit
 ### The same check in Actions: `.github/workflows/stage.yml` (#2985)
 
 A push to `main` starts one `main-candidate.yml` run (#5127), which calls
-`.github/workflows/stage.yml` as soon as the images of that commit are recorded, beside
-its CI (one at a time, group `stage-main`, never cancelled). A commit whose run was
+`.github/workflows/stage.yml` as soon as the images of that commit are recorded (one at a
+time, group `stage-main`, never cancelled). The full CI and the two originals workflows
+(`public-feed-entry.yml`, `material-pages.yml`) start at the same moment, beside the stage,
+which waits for none of them (#5178). When an image or the images' job `plan` failed, none
+of them starts, and the run ends red. A commit whose run was
 replaced by a newer push while it waited gets no `stage-suite` at all, and neither does one
 whose changes since the newest green candidate reach neither production nor this suite
 (`tools/ci/candidate-scope.mjs`, #5178); a re-run of the whole run gives it one.

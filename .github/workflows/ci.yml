@@ -3,9 +3,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  # The full CI of a `main` commit: main-candidate.yml calls this workflow on every push
-  # to `main` (#5127). A called run sees the caller's `github` context: event `push`, the
-  # pushed SHA, and the caller's name as `github.workflow`.
+  # The full CI of a `main` commit: main-candidate.yml calls this workflow once the images
+  # of the commit are ready (#5127, #5178). A called run sees the caller's `github`
+  # context: event `push`, the pushed SHA, and the caller's name as `github.workflow`.
   workflow_call:
   # Manual re-verification of the pipeline itself (#1246) — `gh workflow run CI
   # --ref <branch>` replaces the throwaway no-op PR (#1244, opened only to exercise

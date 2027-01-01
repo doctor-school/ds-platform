@@ -540,8 +540,8 @@ test("4761: a red or running prod read, box operation, release announcement or a
   });
 }
 
-// #5127: images, CI and the stage suite of a `main` commit are one run, which waits in a
-// group of one waiting run.
+// #5127, #5178: images, CI, the two originals and the stage suite of a `main` commit are one
+// run, which waits in a group of one waiting run.
 {
   const SUITE = 930;
   const candidate = (over) => ({
@@ -557,17 +557,19 @@ test("4761: a red or running prod read, box operation, release announcement or a
   // The other gating workflows of the commit ran and are green.
   const other = {
     id: 19,
-    name: "Material reading originals",
-    path: ".github/workflows/material-pages.yml",
+    name: "PostgreSQL artifact",
+    path: ".github/workflows/postgres-artifact.yml",
     event: "push",
     status: "completed",
     conclusion: "success",
     check_suite_id: 931,
   };
-  const rows = [run("material-pages", 931)];
+  const rows = [run("artifact", 931)];
   const green = [
     run("images / images", SUITE),
     run("ci / ci", SUITE),
+    run("public-feed-entry / public-feed-entry (3751)", SUITE),
+    run("material-pages / material-pages", SUITE),
     run("stage / suite", SUITE),
     run("stage / slot-gate", SUITE, { conclusion: "skipped" }),
   ];
@@ -589,13 +591,78 @@ test("4761: a red or running prod read, box operation, release announcement or a
   test("5127: the stage jobs attach to the commit they tested and count for it", () => {
     assert.deepEqual(verdict([...rows, ...green], {}), ["green"]);
     const red = [
-      ...green.slice(0, 2),
+      ...green.filter((r) => r.name !== "stage / suite"),
       run("stage / suite", SUITE, { conclusion: "failure" }),
     ];
     assert.deepEqual(verdict([...rows, ...red], { conclusion: "failure" }), [
       "red",
       "stage / suite=failure",
     ]);
+  });
+
+  test("5178: a red or running original inside the candidate run holds the release", () => {
+    const originals = green.filter((r) => /^(?:public|material)-/.test(r.name));
+    assert.equal(originals.length, 2);
+    for (const { name } of originals) {
+      const board = (over) => [
+        ...rows,
+        ...green.filter((r) => r.name !== name),
+        run(name, SUITE, over),
+      ];
+      const failed = board({ conclusion: "failure" });
+      assert.deepEqual(verdict(failed, { conclusion: "failure" }), [
+        "red",
+        `${name}=failure`,
+      ]);
+      assert.deepEqual(
+        verdict(board({ status: "in_progress", conclusion: null }), {
+          status: "in_progress",
+          conclusion: null,
+        }),
+        ["pending", "Main candidate", name],
+      );
+      // A green run dispatched by hand on the same commit answers for nothing in it.
+      const file = name.split(" / ")[0];
+      const byHand = {
+        id: 21,
+        name: file,
+        path: `.github/workflows/${file}.yml`,
+        event: "workflow_dispatch",
+        status: "completed",
+        conclusion: "success",
+        check_suite_id: 932,
+      };
+      const v = classifyDeployCheckRuns(
+        [...failed, run(name.split(" / ")[1], 932)],
+        [other, candidate({ conclusion: "failure" }), byHand],
+        { ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS },
+      );
+      assert.deepEqual([v.state, v.red], ["red", [`${name}=failure`]]);
+    }
+  });
+
+  test("5178: the gate waits for no run of its own of the originals", () => {
+    const v = classifyDeployCheckRuns(green, [candidate()], {
+      ignoreWorkflowPaths: NON_CI_WORKFLOW_PATHS,
+    });
+    assert.deepEqual([v.state, v.red, v.pending], ["green", [], []]);
+  });
+
+  test("5178: a candidate whose image failed is red, though its CI and originals were skipped", () => {
+    const skipped = ["ci", "public-feed-entry", "material-pages", "stage"].map(
+      (name) => run(name, SUITE, { conclusion: "skipped" }),
+    );
+    assert.deepEqual(
+      verdict(
+        [
+          ...rows,
+          run("images / build (login)", SUITE, { conclusion: "failure" }),
+          ...skipped,
+        ],
+        { conclusion: "failure" },
+      ),
+      ["red", "images / build (login)=failure"],
+    );
   });
 
   test("5127: green stage, CI still running: pending until the whole run ends", () => {

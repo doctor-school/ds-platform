@@ -22,9 +22,9 @@
 // matching workflow run) is KEPT and still blocks; only a positively-identified
 // non-`.github/workflows/` path, ignored path or `workflow_run` event drops a suite.
 //
-// The images, the CI and the stage suite of a `main` commit are jobs of one
-// `main-candidate.yml` run (#5127), attached to the commit they test: all of them gate
-// here. Every caller also requires the `stage-suite` commit status, apart from this
+// The images, the CI, the originals and the stage suite of a `main` commit are jobs of one
+// `main-candidate.yml` run (#5127, #5178), attached to the commit they test: all of them
+// gate here. Every caller also requires the `stage-suite` commit status, apart from this
 // verdict (a break-glass hotfix: the PC stage check). A commit whose run was replaced
 // while it waited has a `cancelled` run with no job: red (`runsWithoutVerdict`).
 //

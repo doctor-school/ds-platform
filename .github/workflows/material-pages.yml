@@ -16,15 +16,21 @@ on:
       - "turbo.json"
       - "tsconfig*.json"
       - ".nvmrc"
-  push:
-    branches: [main]
+  # The originals of a `main` commit: main-candidate.yml calls this workflow once the
+  # images of the commit are ready (#5178). A called run sees the caller's `github`
+  # context: event `push` and the pushed SHA.
+  workflow_call:
   workflow_dispatch:
 
-# A PR push cancels its predecessor; every `main` commit has a group of its own (#4761,
-# the reason is in ci.yml).
+# A PR push cancels its predecessor; every other run has a group of its commit's own
+# (#4761, the reason is in ci.yml). The name is fixed: `github.workflow` would be the
+# caller's in a called run, the group of its CI.
 concurrency:
   group: material-pages-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 env:
   # git has no time limit on a slow fetch; with this it fails and checkout retries it (#5149).

@@ -86,7 +86,7 @@ describe("auto-deploy.yml", () => {
   );
   const file = (w) => w.path.split("/").at(-1);
 
-  it("4761: one gating workflow keeps one waiting run for all main commits, and it holds the CI and the stage suite together", () => {
+  it("4761: one gating workflow keeps one waiting run for all main commits, and it holds the CI, the originals and the stage suite together", () => {
     const shared = gating.filter(
       (w) => !/github\.sha/.test(w.concurrency.group),
     );
@@ -94,19 +94,21 @@ describe("auto-deploy.yml", () => {
     // Its CI and its stage suite cannot keep different commits (main-candidate-workflow.test.mjs).
     assert.deepEqual(
       Object.values(shared[0].jobs).map((j) => j.uses),
-      ["runtime-images", "ci", "stage"].map(
-        (f) => `./.github/workflows/${f}.yml`,
-      ),
+      [
+        "runtime-images",
+        "ci",
+        "public-feed-entry",
+        "material-pages",
+        "stage",
+      ].map((f) => `./.github/workflows/${f}.yml`),
     );
   });
 
   it("a push to main never cancels or displaces another commit's run of any other gating workflow", () => {
     const own = gating.filter((w) => file(w) !== "main-candidate.yml");
     assert.deepEqual(own.map(file).sort(), [
-      "material-pages.yml",
       "pgbackrest-offsite-proof.yml",
       "postgres-artifact.yml",
-      "public-feed-entry.yml",
     ]);
     for (const w of own) {
       const c = w.concurrency;
@@ -228,7 +230,9 @@ describe("auto-deploy.yml", () => {
     );
     assert.equal(checkout.with["persist-credentials"], false);
     assert.equal(checkout.with.ref, undefined);
-    const tree = job.steps.find((s) => s.uses === "./.github/actions/checkout-tree");
+    const tree = job.steps.find(
+      (s) => s.uses === "./.github/actions/checkout-tree",
+    );
     assert.equal(tree.with, undefined, "it takes no other commit");
   });
 

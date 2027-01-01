@@ -1,0 +1,4394 @@
+[
+ {
+  "width": 390,
+  "theme": "light",
+  "leaves": [
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "21",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "31",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "23",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "20",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "28",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 148.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "11",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 168.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 168.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 148.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 148.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 213.375,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 156.75,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "19",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   }
+  ]
+ },
+ {
+  "width": 390,
+  "theme": "dark",
+  "leaves": [
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "21",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "31",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "23",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "20",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "28",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 148.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "11",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 168.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 168.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 148.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 148.875,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 213.375,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 156.75,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "19",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 176,
+    "c": false
+   }
+  ]
+ },
+ {
+  "width": 1280,
+  "theme": "light",
+  "leaves": [
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "21",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "31",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "23",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "20",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "28",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "11",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 193.375,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "19",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   }
+  ]
+ },
+ {
+  "width": 1280,
+  "theme": "dark",
+  "leaves": [
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "21",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "31",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "23",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "20",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "5",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "мар",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "28",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "дек",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "11",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "26",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "27",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 193.375,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "line-through"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 160,
+    "c": true
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "6",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "14",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "15",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "8",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "9",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "18",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "10",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "янв",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "19",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2027",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   },
+   {
+    "w": 56,
+    "h": 56,
+    "ls": [
+     {
+      "t": "окт",
+      "h": 17.75,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "12",
+      "h": 21.25,
+      "in": true,
+      "line": "none"
+     },
+     {
+      "t": "2026",
+      "h": 13,
+      "in": true,
+      "line": "none"
+     }
+    ],
+    "row": 136,
+    "c": false
+   }
+  ]
+ }
+]

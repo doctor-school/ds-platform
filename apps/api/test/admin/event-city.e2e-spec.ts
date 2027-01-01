@@ -685,8 +685,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       );
       expect(letters.map(formatEventChangeStartOf)).toEqual(
         letters.map(() => [
-          "23 апреля, пятница, 10:00 МСК",
-          "23 апреля, пятница, 10:00 МСК+7",
+          "23 апреля 2032, пятница, 10:00 МСК",
+          "23 апреля 2032, пятница, 10:00 МСК+7",
         ]),
       );
       expect(

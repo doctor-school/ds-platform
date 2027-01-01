@@ -1,0 +1,96 @@
+import { chromium, type Browser, type BrowserContextOptions } from "@playwright/test";
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { signInPageThroughHost } from "./lib/host-sign-in.js";
+// drive-5311.tmp.mts <before|after> <outDir>
+const [tag, out] = process.argv.slice(2) as [string, string];
+mkdirSync(out, { recursive: true });
+const at = (port: number) => ["http:", "", `localhost:${port}`].join("/");
+const H = { doctor: at(3004), academy: at(3001) } as const;
+type Host = keyof typeof H;
+const SEP = "from=2026-09-21&to=2026-09-27";
+const PAGES: Record<Host, [string, string, ("guest" | "signed")[]][]> = {
+  doctor: [
+    ["home", "/", ["guest"]],
+    ["upcoming", "/events", ["guest", "signed"]],
+    ["past", "/events?tense=past", ["guest", "signed"]],
+    ["past-september", `/events?tense=past&${SEP}`, ["guest"]],
+    ["month", "/events?view=month", ["guest", "signed"]],
+    ["expert", "/experts/golden-expert-published", ["guest", "signed"]],
+    ["course-path", "/courses/golden-course-clinical-cardiology-12", ["guest", "signed"]],
+    ["my-events", "/account/events", ["signed"]],
+    ["my-recordings", "/account/events?tab=recordings", ["signed"]],
+    ["sign-in-card", "/login?returnTo=/events/golden-doctor-congress", ["guest"]],
+  ],
+  academy: [
+    ["home", "/", ["guest"]],
+    ["upcoming", "/webinars", ["guest", "signed"]],
+    ["past", "/webinars?tense=past", ["guest", "signed"]],
+    ["past-september", `/webinars?tense=past&${SEP}`, ["guest"]],
+    ["month", "/webinars?view=month", ["guest", "signed"]],
+    ["expert", "/experts/golden-expert-published", ["guest", "signed"]],
+    ["partner", "/partners/golden-partner-full", ["guest", "signed"]],
+    ["project", "/projects/golden-volume-project-1", ["guest"]],
+    ["my-events", "/account/events", ["signed"]],
+    ["my-recordings", "/account/events?tab=recordings", ["signed"]],
+    ["sign-in-card", "/login?returnTo=/webinars/golden-event-upcoming", ["guest"]],
+  ],
+};
+const base: BrowserContextOptions = { locale: "ru-RU", timezoneId: "Europe/Moscow", deviceScaleFactor: 2 };
+const browser: Browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const cred = { email: "golden.doctor.verified@example.test", password: process.env.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED! };
+const state: Partial<Record<Host, any>> = {};
+for (const host of Object.keys(H) as Host[]) {
+  const c = await browser.newContext(base); const p = await c.newPage();
+  await signInPageThroughHost(p, H[host], cred);
+  state[host] = await c.storageState(); await c.close();
+}
+const only = process.env.ONLY?.split(",");
+const jobs: { host: Host; name: string; url: string; who: "guest" | "signed"; width: number; theme: string }[] = [];
+for (const host of Object.keys(H) as Host[]) for (const [name, url, whos] of PAGES[host]) for (const who of whos)
+  for (const width of [390, 1280]) for (const theme of ["light", "dark"])
+    if (!only || only.includes(name)) jobs.push({ host, name, url, who, width, theme });
+const results: any[] = [];
+async function run(j: (typeof jobs)[number]) {
+  const c = await browser.newContext({ ...base, viewport: { width: j.width, height: j.width === 390 ? 844 : 900 }, ...(j.who === "signed" ? { storageState: state[j.host] } : {}) });
+  const page = await c.newPage();
+  await page.addInitScript((t) => { try { localStorage.setItem("ds-theme", t); } catch {} }, j.theme);
+  const errors: string[] = []; page.on("pageerror", (e) => errors.push(String(e)));
+  const r = await page.goto(H[j.host] + j.url, { waitUntil: "load" });
+  await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), j.theme);
+  await page.waitForTimeout(900); await page.evaluate(() => document.fonts.ready);
+  const m = await page.evaluate(() => {
+    const RE = /\d{1,2} (января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?! \d{4})/iu;
+    const FULL = /\d{1,2} (января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)/iu;
+    const dates: { text: string; lines: number; clear: number; where: string }[] = []; const bare: string[] = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const el = n.parentElement!; if (el.closest("script,style")) continue;
+      const block = el.closest("div,p,li,h1,h2,h3,button,a,time")!;
+      const t = (el.textContent ?? "").replace(/\s+/g, " ").trim(); if (!FULL.test(n.textContent ?? "")) continue;
+      const g = document.createRange(); g.selectNodeContents(el); const rects = [...g.getClientRects()].filter((r) => r.width > 0);
+      if (!rects.length) continue;
+      const plate = el.closest("[data-time-plate],[data-event-list-group-header]") ?? block;
+      const where = el.closest("[data-time-plate]") ? "card" : el.closest("[data-event-list-group-header]") ? "heading" : el.closest('[data-testid="day-agenda"]') ? "agenda" : "other";
+      dates.push({ text: t.slice(0, 70), lines: new Set(rects.map((r) => Math.round(r.top))).size, clear: Math.round((plate.getBoundingClientRect().right - Math.max(...rects.map((r) => r.right))) * 10) / 10, where });
+      if (RE.test(t)) bare.push(`${where}: ${t.slice(0, 90)}`);
+    }
+    return { dates, bare: [...new Set(bare)], overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  const file = `${tag}-${j.host}-${j.name}-${j.who}-${j.width}-${j.theme}.png`;
+  // Put the first date on the screen, below the sticky header.
+  const first = page.locator("[data-event-list-group-header],[data-time-plate],[data-testid=day-agenda],[data-course-event]").first();
+  if (await first.count()) { await first.evaluate((e) => window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + scrollY - 220))).catch(() => {}); await page.waitForTimeout(250); }
+  await page.screenshot({ path: `${out}/${file}` });
+  results.push({ ...j, status: r?.status(), errors, file, ...m });
+  await c.close();
+}
+const queue = [...jobs];
+await Promise.all(Array.from({ length: 6 }, async () => { for (let j = queue.shift(); j; j = queue.shift()) try { await run(j); } catch (e) { results.push({ ...j, failed: String(e).slice(0, 300) }); } }));
+writeFileSync(`${out}/${tag}.json`, JSON.stringify(results, null, 1));
+await browser.close();
+for (const r of results.sort((a, b) => (a.host + a.name + a.who).localeCompare(b.host + b.name + b.who))) {
+  if (r.failed) { console.log("FAILED", r.host, r.name, r.who, r.width, r.failed); continue; }
+  if (r.theme === "dark" && !r.errors.length) continue;
+  const wraps = r.dates.filter((d: any) => d.lines > 1).map((d: any) => `${d.where}:${d.text}`); const min = (w: string) => { const v = r.dates.filter((d: any) => d.where === w).map((d: any) => d.clear); return v.length ? `${v.length}/${Math.min(...v)}` : "-"; };
+  console.log(r.host, r.name, r.who, r.width, r.status, `card ${min("card")} head ${min("heading")} agenda ${min("agenda")} over ${r.overflow}`, `bare ${r.bare.length}: ${r.bare.slice(0, 3).join(" | ")}`, wraps.length ? `WRAP ${wraps.length}: ${wraps.slice(0, 2)}` : "", r.errors.slice(0, 1).join());
+}

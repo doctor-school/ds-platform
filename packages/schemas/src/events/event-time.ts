@@ -62,8 +62,12 @@ export function shownTimeZoneOf(
 }
 
 export interface EventTime {
-  /** «16 июля» */
+  /** «16 июля» — only where the year stands beside it; a full date is {@link fullDate}. */
   date: string;
+  /** «16 июля 2026» — the date of an event on every surface (004 EARS-12). */
+  fullDate: string;
+  /** «16 июля 2026, четверг» — the heading of a day. */
+  dayLabel: string;
   /** «16 июля 2026 г.» — the admin's and the mail's absolute date. */
   dateWithYear: string;
   /** «19:00» (24-hour). */
@@ -171,18 +175,28 @@ export function zoneLabelOf(timeZone: string, instant: Date): string {
   return `МСК${sign}${hours}${rest}`;
 }
 
+/** ICU ends a ru-RU date with a year in «г.»; no surface of the storefronts prints it. */
+function withoutYearMark(text: string): string {
+  return text.replace(/\s*г\.$/u, "");
+}
+
 export function formatEventTime(input: EventTimeInput): EventTime {
   const timeZone = shownTimeZoneOf(input, input.viewerZone);
   const instant =
     input.startsAt instanceof Date ? input.startsAt : new Date(input.startsAt);
   const f = formatsFor(timeZone);
-  const monthLabel = f.monthLabel.format(instant).replace(/\s*г\.$/u, "");
+  const monthLabel = withoutYearMark(f.monthLabel.format(instant));
+  const dateWithYear = f.dateWithYear.format(instant);
+  const fullDate = withoutYearMark(dateWithYear);
+  const weekday = f.weekday.format(instant);
   const groupDay = f.dayKey.format(instant);
   return {
     date: f.date.format(instant),
-    dateWithYear: f.dateWithYear.format(instant),
+    fullDate,
+    dayLabel: `${fullDate}, ${weekday}`,
+    dateWithYear,
     time: f.time.format(instant),
-    weekday: f.weekday.format(instant),
+    weekday,
     // Some ICU builds emit the ru-RU short weekday with a trailing period.
     weekdayShort: f.weekdayShort.format(instant).replace(/\.$/u, ""),
     monthLabel: monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1),

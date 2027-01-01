@@ -105,9 +105,8 @@ async function calendarCard(
   time: string,
   zone: string,
 ) {
-  const event = state(page).calendar!.events.find(
-    (item) => item.format === format,
-  )!;
+  const { year, events } = state(page).calendar!;
+  const event = events.find((item) => item.format === format)!;
   const card = page
     .getByTestId("events-feed")
     .locator("[data-webinar-card]")
@@ -117,7 +116,7 @@ async function calendarCard(
   await expect(card.getByText(zone, { exact: true })).toBeVisible();
   const group = card.locator("xpath=ancestor::section[1]");
   await expect(group.locator("[data-event-list-group-header]")).toContainText(
-    day,
+    `${day} ${year}`,
   );
   const other = format === "online" ? "15 октября" : "14 октября";
   await expect(

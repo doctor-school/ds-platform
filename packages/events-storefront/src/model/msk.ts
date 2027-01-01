@@ -17,15 +17,15 @@ function inMoscow(isoInstant: string) {
 }
 
 export interface MskParts {
-  /** e.g. `16 июля` */
+  /** e.g. `16 июля 2026` */
   date: string;
   /** e.g. `19:00` */
   time: string;
 }
 
 export function formatMskParts(isoInstant: string): MskParts {
-  const { date, time } = inMoscow(isoInstant);
-  return { date, time };
+  const { fullDate, time } = inMoscow(isoInstant);
+  return { date: fullDate, time };
 }
 
 /**
@@ -51,17 +51,16 @@ export function formatMskMonth(isoInstant: string): string {
 }
 
 /**
- * The day-header label for a listing group — `«16 июля, среда»` (date first,
+ * The day-header label for a listing group — `«16 июля 2026, четверг»` (date first,
  * weekday after), matching the §09 canvas rhythm.
  */
 export function formatMskDayLabel(isoInstant: string): string {
-  const { date, weekday } = inMoscow(isoInstant);
-  return `${date}, ${weekday}`;
+  return inMoscow(isoInstant).dayLabel;
 }
 
 /**
  * The abbreviated Moscow weekday (`ср`) for a listing card's day sub-label
- * (`16 июля · ср`, the §09 canvas time-plate).
+ * (`16 июля 2026 · чт`, the §09 canvas time-plate).
  */
 export function formatMskWeekdayShort(isoInstant: string): string {
   return inMoscow(isoInstant).weekdayShort;

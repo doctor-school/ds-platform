@@ -43,7 +43,7 @@ export interface DayAgendaRow {
 }
 
 export interface DayAgendaProps {
-  /** The day heading — «16 июля, среда» (+ the app-appended «· сегодня» when today). */
+  /** The day heading — «16 июля 2026, четверг» (+ the app-appended «· сегодня» when today). */
   title: string;
   /** The selected day's event rows, nearest-first. */
   rows: readonly DayAgendaRow[];
@@ -57,7 +57,7 @@ const DayAgenda = React.forwardRef<
 >(({ title, rows, emptyText, className, ...props }, ref) => (
   <div ref={ref} className={className} {...props}>
     <div className="mt-[26px] mb-4 flex items-baseline gap-3.5">
-      <span className="text-caption font-extrabold uppercase tracking-micro whitespace-nowrap text-foreground">
+      <span className="text-caption font-extrabold uppercase tracking-micro text-foreground">
         {title}
       </span>
       <span

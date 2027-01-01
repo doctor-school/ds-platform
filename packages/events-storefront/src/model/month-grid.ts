@@ -5,7 +5,7 @@ import {
   MOSCOW_TIME_ZONE,
 } from "@ds/schemas";
 
-import { formatMskDayLabel } from "./msk";
+import { formatMskDayLabel, formatMskMonth } from "./msk";
 
 /**
  * 004 EARS-19 — the pure month-calendar layout logic behind the `?view=month`
@@ -241,21 +241,11 @@ export function buildMonthGrid(params: {
 }
 
 /**
- * The month heading — «Июль 2026» (МСК, capitalised). An Intl-formatted date part
- * (the `msk.ts` EARS-12 precedent: date/time PARTS are locale-formatted, only the
- * fixed «МСК»/legend/switcher LABELS are catalog copy). Anchored at day 15 12:00
+ * The month heading — «Июль 2026» (МСК, capitalised). Anchored at day 15 12:00
  * МСК so the fold never crosses a month boundary.
  */
-const MSK_MONTH_YEAR = new Intl.DateTimeFormat("ru-RU", {
-  timeZone: MSK_TIME_ZONE,
-  month: "long",
-  year: "numeric",
-});
 export function formatMonthTitle(month: string): string {
-  const label = MSK_MONTH_YEAR.format(new Date(`${month}-15T12:00:00+03:00`))
-    // `ru-RU` appends the era marker « г.» — drop it to match the canvas token.
-    .replace(/\s*г\.?$/, "");
-  return label.charAt(0).toUpperCase() + label.slice(1);
+  return formatMskMonth(`${month}-15T12:00:00+03:00`);
 }
 
 /**
@@ -296,12 +286,24 @@ export function monthShortLabels(): string[] {
 }
 
 /**
- * The full day heading for the mobile agenda («16 июля, среда»), МСК, reusing the
+ * The full day heading for the mobile agenda («16 июля 2026, четверг»), МСК, reusing the
  * shared listing formatter so it agrees with the grouped week list. The «сегодня»
  * suffix is catalog copy appended by the caller.
  */
 export function formatAgendaDayTitle(isoDay: string): string {
   return formatMskDayLabel(`${isoDay}T12:00:00+03:00`);
+}
+
+/**
+ * The read-out day of a dot-grid cell («16 июля, четверг»): a month cell stands
+ * under the heading that names its year (004 EARS-12).
+ */
+export function formatCellDay(isoDay: string): string {
+  const { date, weekday } = formatEventTime({
+    startsAt: `${isoDay}T12:00:00+03:00`,
+    viewerZone: MOSCOW_TIME_ZONE,
+  });
+  return `${date}, ${weekday}`;
 }
 
 /** The desktop day-cell pill cap (canvas update 2026-07-17, #1065 item 10). */

@@ -38,10 +38,12 @@ const REPO_ROOT = join(import.meta.dirname, "..", "..");
  * moves both bases to PostgreSQL 17.12, keeps pgvector 0.8.7, rebuilds pg_partman and
  * pins Redis 7.4.12. #5039 pins its linux/amd64 digest on ECR Public.
  * #5055 moves the partition worker to pg_partman 5.5.1 on the same base.
+ * #5345 updates the PostgreSQL 17.12 image to pgvector 1.0.0 without
+ * upgrading existing databases' extension catalogs.
  * postgres-artifact.yml certifies the images before release.
  */
 const ACCEPTED_SOURCE_HASH =
-  "1d2359ffa624d17cea47bafcef31eb28c5ae72f14ff9e427470d65628f863a0b";
+  "e6015a440d740f52e231ffdbe84e88ec067f0dafe270d465bb97e2cd25bfe4bb";
 
 test("3418: the committed data-prod postgres source hash is the accepted one", () => {
   const { sourceHash } = readPostgresTarget("HEAD", REPO_ROOT);

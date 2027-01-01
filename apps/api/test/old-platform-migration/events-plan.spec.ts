@@ -788,6 +788,46 @@ describe("#4612 the partners and associations of an event", () => {
     ]);
   });
 
+  it("#5331: both titles of one company on one event give one link with the note of the title that stays, in either order of the list", () => {
+    const projects = {
+      partners: [
+        partner("o1", "Stryker"),
+        partner("o2", "Stryker_материалы", { "Modified Date": LATER }),
+      ],
+      partnerLinks: [
+        partnerLink("l1", "Stryker", "Партнер проекта"),
+        partnerLink("l2", "Stryker_материалы", "Материалы Stryker"),
+      ],
+    };
+    const state = after(projects, { organisations: [organisation("one")] });
+    for (const order of [
+      ["l1", "l2"],
+      ["l2", "l1"],
+    ]) {
+      const { plan, report } = run(
+        {
+          projects,
+          events: [event("a", "Один", { partners: list(...order) })],
+        },
+        {
+          ...state,
+          carried: {
+            ...state.carried,
+            organisations: held({
+              "bubble:partners:o1": "one",
+              "bubble:partners:o2": "one",
+            }),
+          },
+        },
+      );
+      expect(linkOf(plan)).toEqual([
+        [id("a"), "one", "investor", null, "Партнер проекта", true],
+      ]);
+      expect(report.partners.bubble).toMatchObject({ created: 1, sameLink: 1 });
+      expect(plan.linkTraces).toHaveLength(2);
+    }
+  });
+
   it("#4612: an association has its own role and is never the primary one; one that waits for a reviewer is named by its place", () => {
     const { plan, report } = run(
       {

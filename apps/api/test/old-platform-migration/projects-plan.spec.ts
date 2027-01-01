@@ -237,6 +237,361 @@ describe("#4612 old partners → organisations", () => {
   });
 });
 
+/** #5331 — one company under two old titles; the titles are the ones of the list. */
+describe("#5331 the old partners of one company → one organisation", () => {
+  const side = { "Modified Date": LATER };
+  const both = [
+    partner("s", "Stryker", { description: "Своё" }),
+    partner("m", "Stryker_материалы", {
+      description: "Чужое",
+      website: "https://viewer.test",
+      ...side,
+    }),
+  ];
+  const organisationCarried = (rows: Record<string, string>) =>
+    carried({ organisations: held(rows) });
+
+  it("the two titles of every entry make one organisation with a crosswalk row for each, and the title that stays", () => {
+    for (const [stays, other] of [
+      ["Верваг Фарма", "Верваг"],
+      ["Sun Pharma", "Сан фарма"],
+      ["Stryker", "Stryker_материалы"],
+    ] as const) {
+      const raw = {
+        partners: [partner("a", other, side), partner("b", stays)],
+      };
+      const { organisations } = plan(raw);
+      expect(organisations).toMatchObject([
+        { held: null, addInvestor: true, values: { title: stays } },
+      ]);
+      expect(organisations[0]!.traces).toHaveLength(2);
+      expect(report(raw).partners).toMatchObject({
+        read: 2,
+        created: 1,
+        sameTitle: 1,
+        similarTitles: [],
+        joined: { partners: 1, twoOrganisations: [] },
+      });
+      expect(planned({ partners: [...raw.partners].reverse() })).toEqual(
+        planned(raw),
+      );
+      // Case does not part two titles here either, and the spelling is the list's.
+      expect(
+        plan({ partners: [partner("a", other.toUpperCase())] }).organisations,
+      ).toMatchObject([{ values: { title: stays } }]);
+    }
+  });
+
+  it("the row whose own title stays gives every field first, whatever the dates; the other only fills its gaps", () => {
+    expect(plan({ partners: both }).organisations).toMatchObject([
+      {
+        values: {
+          title: "Stryker",
+          description: "Своё",
+          websiteUrl: "https://viewer.test",
+        },
+        updatedAt: CHANGED_AT,
+      },
+    ]);
+    const own = { ...both[0]!, website: "https://own.test" };
+    expect(
+      plan({ partners: [both[1]!, own] }).organisations[0]!.values.websiteUrl,
+    ).toBe("https://own.test");
+  });
+
+  it("a later change of the other row brings nothing the title that stays has", () => {
+    const p = plan(
+      { partners: both },
+      {
+        organisations: [
+          organisation("o", "Stryker", {
+            description: "Своё",
+            websiteUrl: "https://viewer.test",
+          }),
+        ],
+        carried: organisationCarried({
+          "bubble:partners:s": "o",
+          "bubble:partners:m": "o",
+        }),
+      },
+    );
+    expect(p.touched.organisations.map((t) => t.id)).toEqual([id("m")]);
+    expect(p).toMatchObject({ organisations: [], kept: [] });
+  });
+
+  it("no title outside the list is joined, however like one of it", () => {
+    expect(
+      plan({
+        partners: [
+          partner("a", "Stryker"),
+          partner("b", "Stryker материалы"),
+          partner("c", "Верваг Фарм"),
+          partner("d", "Верваг Фарма"),
+        ],
+      }).organisations,
+    ).toHaveLength(4);
+  });
+
+  it("«NIZHPHARM» reuses the published «Нижфарм» and changes no text of it; without it the organisation is made under that title", () => {
+    const raw = {
+      partners: [partner("n", "NIZHPHARM", { description: "Старое" })],
+    };
+    const published = organisation("o", "Нижфарм", {
+      status: "published",
+      made: false,
+      investor: false,
+    });
+    const state = { organisations: [published] };
+    expect(plan(raw, state).organisations).toMatchObject([
+      { held: { id: "o" }, patch: {}, addInvestor: true },
+    ]);
+    expect(report(raw, state)).toMatchObject({
+      partners: {
+        reused: 1,
+        reusedOrganisations: ["o"],
+        joined: { partners: 1, twoOrganisations: [] },
+      },
+      writes: { organisations: 0, organisationsChanged: 0 },
+    });
+    expect(plan(raw).organisations).toMatchObject([
+      { held: null, values: { title: "Нижфарм", description: "Старое" } },
+    ]);
+  });
+
+  it("a published organisation carried from «NIZHPHARM» keeps its title, also when its row changes, and is no pair", () => {
+    for (const over of [{}, side]) {
+      const state = {
+        organisations: [
+          organisation("o", "NIZHPHARM", { status: "published" }),
+        ],
+        carried: organisationCarried({ "bubble:partners:n": "o" }),
+      };
+      const raw = { partners: [partner("n", "NIZHPHARM", over)] };
+      expect(plan(raw, state)).toMatchObject({ organisations: [], kept: [] });
+      expect(report(raw, state).partners).toMatchObject({
+        carried: 1,
+        similarTitles: [],
+        joined: { partners: 0, twoOrganisations: [] },
+      });
+    }
+  });
+
+  it("an entry whose partners stand on two organisations is named by its key and nothing is merged", () => {
+    const state = {
+      organisations: [
+        organisation("one", "Stryker", { description: "Своё" }),
+        organisation("two", "Stryker_материалы", { description: "Чужое" }),
+      ],
+      carried: organisationCarried({
+        "bubble:partners:s": "one",
+        "bubble:partners:m": "two",
+      }),
+    };
+    const r = report(
+      {
+        partners: [both[0]!, partner("m", "Stryker_материалы")],
+        partnerTypes: [],
+      },
+      state,
+    );
+    expect(r.partners.joined).toMatchObject({
+      partners: 0,
+      twoOrganisations: [{ entry: "company-3", organisations: ["one", "two"] }],
+    });
+    expect(r.writes).toMatchObject({
+      organisations: 0,
+      organisationsChanged: 0,
+      crosswalk: 0,
+    });
+  });
+
+  it("a partner that comes later joins the organisation its entry already has", () => {
+    const r = report(
+      { partners: both, partnerTypes: [] },
+      {
+        organisations: [organisation("one", "Stryker_материалы")],
+        carried: organisationCarried({ "bubble:partners:m": "one" }),
+      },
+    );
+    expect(r.partners).toMatchObject({
+      carried: 1,
+      sameTitle: 1,
+      joined: { partners: 1, twoOrganisations: [] },
+    });
+    expect(r.writes).toMatchObject({ organisations: 0, crosswalk: 1 });
+  });
+
+  it("an entry and a title that met no old partner are named by their keys; the report holds no title", () => {
+    const r = report({ partners: [both[0]!, partner("v", "Верваг Фарма")] });
+    expect(r.partners.joined.notMet).toEqual([
+      "company-1/1",
+      "company-2",
+      "company-3/2",
+      "company-4",
+    ]);
+    expect(JSON.stringify(r)).not.toMatch(/stryker|верваг|pharm|фарм/i);
+  });
+
+  it("both titles on one project give one link; the row with a level wins, and of two labels the one of the title that stays, in either order", () => {
+    const linksOf = (own: string, other: string, reverse: boolean) => {
+      const rows = [
+        partnerLink("l1", "Stryker", own),
+        partnerLink("l2", "Stryker_материалы", other, side),
+      ];
+      const listed = reverse ? [id("l2"), id("l1")] : [id("l1"), id("l2")];
+      return plan({
+        partners: both,
+        projects: [project("ab", "Проект", { partners: listed.join(",") })],
+        partnerLinks: rows,
+      }).links;
+    };
+    for (const reverse of [false, true]) {
+      const labels = linksOf("Партнер проекта", "Материалы Stryker", reverse);
+      expect(labels).toMatchObject([
+        { values: { note: "Партнер проекта" }, isPrimary: true },
+      ]);
+      expect(labels[0]!.traces).toHaveLength(2);
+      expect(
+        linksOf("Партнер проекта", "Генеральный партнер", reverse),
+      ).toMatchObject([
+        { values: { partnershipLevelId: "l-general", note: null } },
+      ]);
+    }
+  });
+
+  /** Two rows an earlier run led to one link of «Stryker»; only the given ones changed since. */
+  const laterLinks = (
+    links: RawProjects["partnerLinks"],
+    seen: Record<string, Date>,
+    over: Partial<DsState> = {},
+  ) =>
+    plan(
+      {
+        partners: [...both, partner("q", "Лютик")],
+        projects: [
+          project("ab", "Проект", { partners: `${id("l1")},${id("l2")}` }),
+        ],
+        partnerLinks: links,
+      },
+      {
+        organisations: [
+          organisation("o", "Stryker"),
+          organisation("q", "Лютик"),
+        ],
+        projects: [dsProject("j", "Проект")],
+        links: [dsLink("x", "j", "o", { note: "Партнер проекта" })],
+        carried: carried({
+          organisations: held({
+            "bubble:partners:s": "o",
+            "bubble:partners:m": "o",
+            "bubble:partners:q": "q",
+          }),
+          projects: held({ "bubble:projects:ab": "j" }),
+          links: new Map(
+            Object.entries(seen).flatMap(([name, date]) => [
+              ...held({ [`bubble:partners_projects:${name}`]: "x" }, date),
+            ]),
+          ),
+        }),
+        ...over,
+      },
+    );
+
+  it("a later change of the other row alone writes nothing to the link", () => {
+    const p = laterLinks(
+      [
+        partnerLink("l1", "Stryker", "Партнер проекта"),
+        partnerLink("l2", "Stryker_материалы", "Материалы Stryker", side),
+      ],
+      { l1: CHANGED_AT, l2: CHANGED_AT },
+    );
+    expect(p.touched.links.map((l) => l.id)).toEqual([id("l2")]);
+    expect(p).toMatchObject({ links: [], kept: [] });
+  });
+
+  it("a row that names another partner since gives the link neither its level nor its note", () => {
+    const moved = partnerLink("l2", "Лютик", "Генеральный партнер", side);
+    const own = partnerLink("l1", "Stryker", "Новая подпись", side);
+    // An earlier run saw the move; now the own row has a new label.
+    const later = laterLinks([own, moved], { l1: CHANGED_AT, l2: LATER_AT });
+    expect(later.links.map((l) => l.patch)).toEqual([
+      { note: "Новая подпись" },
+    ]);
+    expect(later.kept).toEqual([]);
+    // The run that sees the move names it, also when this run makes the new partner.
+    for (const over of [
+      {},
+      { organisations: [organisation("o", "Stryker")] },
+    ]) {
+      const p = laterLinks(
+        [partnerLink("l1", "Stryker", "Партнер проекта"), moved],
+        { l1: CHANGED_AT, l2: CHANGED_AT },
+        "organisations" in over
+          ? {
+              ...over,
+              carried: carried({
+                organisations: held({
+                  "bubble:partners:s": "o",
+                  "bubble:partners:m": "o",
+                }),
+                projects: held({ "bubble:projects:ab": "j" }),
+                links: held({
+                  "bubble:partners_projects:l1": "x",
+                  "bubble:partners_projects:l2": "x",
+                }),
+              }),
+            }
+          : {},
+      );
+      expect(p.links).toEqual([]);
+      expect(p.kept).toEqual([
+        {
+          target: "project_organisations",
+          id: "x",
+          fields: ["organisationId"],
+        },
+      ]);
+    }
+  });
+
+  it("a later change of the rows of one link leaves it the note of the title that stays, in either order", () => {
+    for (const order of [
+      ["l1", "l2"],
+      ["l2", "l1"],
+    ]) {
+      const p = plan(
+        {
+          partners: both,
+          projects: [
+            project("ab", "Проект", { partners: order.map(id).join(",") }),
+          ],
+          partnerLinks: [
+            partnerLink("l1", "Stryker", "Новая подпись", side),
+            partnerLink("l2", "Stryker_материалы", "Материалы Stryker", side),
+          ],
+        },
+        {
+          organisations: [organisation("o", "Stryker")],
+          projects: [dsProject("j", "Проект")],
+          links: [dsLink("x", "j", "o", { note: "Партнер проекта" })],
+          carried: carried({
+            organisations: held({
+              "bubble:partners:s": "o",
+              "bubble:partners:m": "o",
+            }),
+            projects: held({ "bubble:projects:ab": "j" }),
+            links: held({
+              "bubble:partners_projects:l1": "x",
+              "bubble:partners_projects:l2": "x",
+            }),
+          }),
+        },
+      );
+      expect(p.links.map((l) => l.patch)).toEqual([{ note: "Новая подпись" }]);
+    }
+  });
+});
+
 describe("#4612 old projects → projects", () => {
   it("a project becomes a draft: stage by the archive flag, address by the code, the short text where there is no long one", () => {
     const { projects } = plan({

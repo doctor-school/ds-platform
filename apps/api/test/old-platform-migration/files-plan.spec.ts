@@ -458,6 +458,37 @@ describe("#4606 the links plan", () => {
     });
   });
 
+  it("#5331: of two old partners of one company the logo of the title that stays wins, whatever the dates; another's fills its absence; outside the list the newer wins", () => {
+    const logos = (own: string, other: string, ownLogo: string) => {
+      const { sources } = fileUses(
+        new Map([
+          [
+            "bubble.partners",
+            [
+              [own, ownLogo, "Apr 2, 2023 1:00 am"],
+              [other, "//cdn.example/b", "May 1, 2024 1:00 am"],
+            ].map(([title, logo, modified], i) => ({
+              "unique id": `${1679993220000 + i}x1`,
+              title: title!,
+              logo: logo!,
+              "Creation Date": "Mar 28, 2023 3:47 pm",
+              "Modified Date": modified!,
+            })),
+          ],
+        ]),
+      );
+      const ownerOf = new Map(sources.map((r) => [sourceRowKey(r), "p1"]));
+      return links(sources, { ownerOf }).links.map((l) => l.fileId);
+    };
+    const own = "//cdn.example/a";
+    expect(logos("Stryker", "Stryker_материалы", own)).toEqual(["f-a"]);
+    expect(logos("Stryker", "Stryker_материалы", "")).toEqual(["f-b"]);
+    expect(logos("Stryker", "Stryker_материалы", "//cdn.example/heic")).toEqual(
+      ["f-b"],
+    );
+    expect(logos("Ромашка", "РОМАШКА", own)).toEqual(["f-b"]);
+  });
+
   it("#4606: a file no page can show fills no link: the older picture wins, and alone it is counted", () => {
     const older = row("1", "a");
     const heic = row("2", "heic", {

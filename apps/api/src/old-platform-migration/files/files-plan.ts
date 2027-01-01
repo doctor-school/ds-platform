@@ -234,6 +234,8 @@ export interface LinkSource {
   readonly id: string;
   readonly addresses: readonly string[];
   readonly modifiedAt: Date | null;
+  /** #5331: of one company under several old titles, the row of the one that stays. */
+  readonly titleStays?: boolean;
 }
 
 export const sourceRowKey = (r: Pick<LinkSource, "system" | "entity" | "id">) =>
@@ -292,7 +294,8 @@ export interface LinksPlan {
  * A link fills a gap: the row stands, has no file and never had one. The
  * winner among the photos of one row is the people import's comparison
  * (`survive`, ADR-0016 design §2.20); an address with no file, or
- * with one no browser shows, is an empty value.
+ * with one no browser shows, is an empty value. The logo of a title that stays
+ * (`../projects/joined-partners.ts`) goes before the date, as a confirmed value.
  */
 export function planLinks(
   sources: readonly LinkSource[],
@@ -328,7 +331,7 @@ export function planLinks(
       const { winner } = survive(
         rows.map((r) => ({
           value: filesOf(r).find((f) => f.picture)?.fileId ?? null,
-          confirmed: false,
+          confirmed: r.titleStays === true,
           modifiedAt: r.modifiedAt,
           source: r.system,
           rowId: r.id,

@@ -9,6 +9,7 @@ It needs no other import. Run `old-platform:files` after it: that one sets the l
 | File                                      | What                                                                                                                                 |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `project-records.ts`                      | Which raw columns are read (a missing one refuses the run), and raw rows → cleansed partners, projects, links and partnership types. |
+| `joined-partners.ts`                      | The closed list of companies that stand under several old titles, and the title that stays.                                          |
 | `partnership-level.ts`                    | The label of an old partner link → its level.                                                                                        |
 | `projects-plan.ts`                        | Pure: records + the DS state → the rows to make and to change. The result does not depend on the order of the rows.                  |
 | `projects-state.ts`                       | The stored rows, what earlier runs carried, and who wrote what (the audit ledger).                                                   |
@@ -19,6 +20,8 @@ It needs no other import. Run `old-platform:files` after it: that one sets the l
 ## Partners → organisations
 
 - Titles are compared without case, and nothing else is folded. Two old partners of one title are one organisation with two crosswalk rows; the newer row gives each field, the older one fills its gaps.
+- One company under several old titles is joined only by the closed list of `joined-partners.ts` (#5331), written by hand. Its old partners are one organisation with a crosswalk row for each, found in DS or made under the title that stays. The row whose own title stays gives each field first, whatever the dates; the others fill its gaps. An organisation that an earlier run carried from another title of the company keeps its title.
+- The list does not merge organisations that stand already. When earlier runs led the old partners of one company to two, each stays with its own, and the report names the company (`joined.twoOrganisations`).
 - An organisation already in DS with the title is reused: a published one before a draft, a draft before a retired one. The texts of a published one do not change; a draft gets its empty ones, in the run that first reaches it. A retired one is not touched and gets no role; the report counts it apart (`reusedRetired`).
 - Titles that differ only in quotes, dashes, spaces or ё/е make two organisations. The report lists them as possible doubles (`similarTitles`) until an editor retires one.
 - Any other partner is a new `draft`: title, description, website, the source dates.
@@ -36,6 +39,8 @@ It needs no other import. Run `old-platform:files` after it: that one sets the l
 ## Partners of projects
 
 The list `partners` of the project says which rows of `partners_projects` are its links; a row that only names the project was removed from it and stays raw, named. The first link of a project that has none yet is the primary one. A pair already linked in DS keeps its link as it is, a retired one too.
+
+Several rows of one organisation on one project are one link: a row with a level gives it its level and note before one with a label, and that before one with none; of equal ones, the row of the title that stays (`joined-partners.ts`), then the first of the list. The events import does the same.
 
 The label gives the level; case and ё/е do not matter. A label outside the level list leaves the level empty and stands in `note`, which the public project page shows. «не подтвержен» gives no link.
 
@@ -84,7 +89,7 @@ A partner link of Bubble names its partner by title: `partnerFinder` of `project
 
 ## The report
 
-It holds counts, reasons and ids, never a title or a text. The sums are named on the fields of `ProjectsReport`: each kind of row adds up to its `read`, the number of raw rows, and the links to `listed`. A sum that does not close refuses the run, and nothing is written. `writes` is what the run wrote; in a dry run, what it would write.
+It holds counts, reasons and ids, never a title or a text; `partners.joined` names a company of `joined-partners.ts` by its key, and one title of it as `key/n`, n from 1. `joined.partners` counts the old partners the list joined, on every run; `joined.notMet` names the companies and titles no old partner has. The sums are named on the fields of `ProjectsReport`: each kind of row adds up to its `read`, the number of raw rows, and the links to `listed`. A sum that does not close refuses the run, and nothing is written. `writes` is what the run wrote; in a dry run, what it would write.
 
 ## Running
 

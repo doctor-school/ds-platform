@@ -293,8 +293,9 @@ defects — a `min-h-*` reserved blank line on a message (K-1), a duplicate
   rest (the header keeps no fill; a clickable row's hover / pressed tint wins over
   it). `TableRow` and the sorted cells carry no colour transition: the hover /
   pressed tint is instant (owner Stage-B, #2757), so the sorted cell of a hovered
-  row repaints in the same frame as the row — never a beat behind it. A column's optional `headerDetail` is a smaller second line under its title
-  (one label «title · detail» for the button name, the card term and the select).
+  row repaints in the same frame as the row — never a beat behind it. A column's optional `headerDetail` is a smaller second line under its title.
+  The sort button takes its name from the two visible lines, joined by a space.
+  The card term and the sort select use «title · detail».
   The sort button follows the column's `align`. Below `md` the cards have no
   headers, so `sortSelect` renders a «Сортировка» `NativeSelect` (column ×
   direction). A table without `sortKey` is unchanged.

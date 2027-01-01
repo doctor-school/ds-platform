@@ -469,6 +469,9 @@ test.describe("048 EARS-20…EARS-23 — «Источники»", () => {
       );
       const original = cell(admin, `feed-post-original-${p1202.id}`);
       await expect(original).toHaveText("Открыть в Telegram ↗");
+      await expect(original).toHaveAccessibleName(
+        /^Открыть в Telegram ↗ — пост от .+, откроется в новой вкладке$/,
+      );
       await expect(original).toHaveAttribute(
         "href",
         `https://t.me/${moved}/1202`,
@@ -945,6 +948,9 @@ test.describe("048 EARS-38, EARS-44, EARS-47, EARS-52 — VK on «Источни
     await expect(cell(admin, `feed-post-state-${video}`)).toHaveText("В ленте");
     const original = cell(admin, `feed-post-original-${post}`);
     await expect(original).toHaveText("Открыть в VK ↗");
+    await expect(original).toHaveAccessibleName(
+      /^Открыть в VK ↗ — пост от .+, откроется в новой вкладке$/,
+    );
     await expect(original).toHaveAttribute(
       "href",
       `https://vk.com/wall-${source.groupId}_501`,
@@ -957,7 +963,7 @@ test.describe("048 EARS-38, EARS-44, EARS-47, EARS-52 — VK on «Источни
     );
     await expect(cell(admin, `feed-post-original-${video}`)).toHaveAttribute(
       "aria-label",
-      /^Открыть видео от .+ в VK, откроется в новой вкладке$/,
+      /^Открыть в VK ↗ — видео от .+, откроется в новой вкладке$/,
     );
     await shot(admin, "vk-posts-list");
 

@@ -402,7 +402,11 @@ export default function CongressSubmissionsPage() {
                   {row.position}
                 </span>
               ),
-              label: (row) => row.cells.title,
+              label: (row) =>
+                t("rowLabel", {
+                  number: row.position,
+                  title: row.cells.title,
+                }),
             }}
             columns={columns}
             rows={rows}

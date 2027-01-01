@@ -574,7 +574,7 @@ describe("StorefrontHeader", () => {
       />,
     );
     const chip = screen.getByTestId("shell-avatar");
-    expect(chip).toHaveAttribute("aria-label", "Личный кабинет");
+    expect(chip).toHaveAccessibleName("Личный кабинет ВК");
     expect(within(chip).getByText("Личный кабинет").className).toContain(
       "layout:hidden",
     );

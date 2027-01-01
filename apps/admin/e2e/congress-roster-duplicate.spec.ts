@@ -7,7 +7,7 @@ import {
   createPublishedEvent,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
-import { addDeskParticipant } from "./support/congress-roster";
+import { addDeskParticipant, rowControl } from "./support/congress-roster";
 import { visible } from "./support/visible";
 
 /**
@@ -202,17 +202,13 @@ test.describe("044 EARS-31 — the roster's «возможный дубль» ma
 
     // The card of a marked row says the same; an unmarked row's card does not.
     const cardPanel = page.getByTestId("participant-card-panel");
-    await visible(
-      page.getByRole("button", { name: fullName(2), exact: true }),
-    ).click();
+    await rowControl(page, fullName(2)).click();
     await expect(
       cardPanel.getByTestId("participant-card-duplicate"),
     ).toContainText("Возможный дубль");
     await page.keyboard.press("Escape");
     await expect(cardPanel).toHaveCount(0);
-    await visible(
-      page.getByRole("button", { name: fullName(1), exact: true }),
-    ).click();
+    await rowControl(page, fullName(1)).click();
     await expect(cardPanel.getByTestId("participant-card-fullName")).toHaveText(
       fullName(1),
     );
@@ -235,7 +231,8 @@ test.describe("044 EARS-31 — the roster's «возможный дубль» ma
     await page.reload();
     await expect(total(page)).toHaveText("Найдено: 2");
     await expect(chip(page, "Возможный дубль: да")).toBeVisible();
-    await expect(toggle(page)).toHaveAccessibleName("Все фильтры, применено: 1");
+    await expect(toggle(page)).toHaveAccessibleName("Все фильтры 1");
+    await expect(toggle(page)).toHaveAccessibleDescription("применено: 1");
     expect(await markedNames(page)).toEqual([...MARKED].sort());
 
     // «Нет» — every other row, none of them marked.

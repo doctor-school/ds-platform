@@ -358,6 +358,8 @@ export function isRejudgedAttempt(reason: LearningStatusReason | undefined, scor
   return before !== null && after !== null && score >= before && score < after;
 }
 
+const pairedItem = (text: string, pair: number) => `Пара ${pair}. ${text}. Нажмите, чтобы разорвать пару.`;
+
 export const LEARNING_UI_COPY = {
   breadcrumbPath: "Путь курса",
   breadcrumbLabel: "Вы здесь",
@@ -574,9 +576,9 @@ export const LEARNING_UI_COPY = {
   orderDown: (item: string) => `Опустить ниже: ${item}`,
   matchLabel: "Пункты для сопоставления",
   matchLeft: (text: string, pair: number | null, selected: boolean) =>
-    `${text} — ${pair !== null ? `в паре ${pair}. Нажмите, чтобы разорвать пару.` : selected ? "выбран, нажмите пару справа." : "выбрать."}`,
+    pair !== null ? pairedItem(text, pair) : `${text} — ${selected ? "выбран, нажмите пару справа." : "выбрать."}`,
   matchRight: (text: string, pair: number | null, leftSelected: boolean) =>
-    `${text} — ${pair !== null ? `в паре ${pair}. Нажмите, чтобы разорвать пару.` : leftSelected ? "соединить с выбранным пунктом слева." : "сначала выберите пункт слева."}`,
+    pair !== null ? pairedItem(text, pair) : `${text} — ${leftSelected ? "соединить с выбранным пунктом слева." : "сначала выберите пункт слева."}`,
   // 024 EARS-19 — the per-question result «Ответы по вопросам».
   results: "Ответы по вопросам",
   resultNo: (n: number) => `Вопрос ${n}`,

@@ -259,7 +259,9 @@ test.describe("044 EARS-21 — the congress roster in admin", () => {
 
     // EARS-36: the card carries the account email and leaves the answer
     // fields the row does not have EMPTY too.
-    await visible(page.getByRole("button", { name, exact: true })).click();
+    await visible(
+      page.getByRole("button", { name: `1 · ${name}`, exact: true }),
+    ).click();
     const card = page.getByTestId("participant-card-panel");
     await expect(card.getByTestId("participant-card-email")).toHaveText(
       emails[name]!,

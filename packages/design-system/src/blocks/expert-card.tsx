@@ -16,7 +16,7 @@ import { Skeleton } from "../primitives/skeleton";
  * Role, credentials and affiliation (canvas `org`) render only when non-empty,
  * a text equal in role and credentials once ({@link distinctCredentials}).
  *
- * With `href` (031 EARS-15) the whole card is one link named by the person, and
+ * With `href` (031 EARS-15) the whole card is one link named by its visible text, and
  * the participation line is underlined in the accent colour as on the canvas;
  * without it the card is plain and so is the line.
  */
@@ -82,7 +82,6 @@ export function ExpertCard({
   project,
   className,
 }: ExpertCardProps) {
-  const nameId = React.useId();
   const credentialsLine = distinctCredentials(role, credentials);
   const body = (
     <>
@@ -93,7 +92,7 @@ export function ExpertCard({
         {present(photoUrl) ? (
           <img
             src={photoUrl}
-            alt={name}
+            alt={href === undefined ? name : ""}
             className="size-full object-cover"
             loading="lazy"
           />
@@ -108,7 +107,6 @@ export function ExpertCard({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 px-4 pt-4 pb-5">
         <p
-          id={nameId}
           lang="ru"
           className="m-0 text-lead leading-title font-extrabold tracking-tight text-balance break-words text-card-foreground"
         >
@@ -181,7 +179,6 @@ export function ExpertCard({
     <CardLink
       data-expert-card=""
       href={href}
-      aria-labelledby={nameId}
       className={cn(
         "border-2 border-border bg-card text-card-foreground no-underline transition-all hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-base focus-visible:shadow-focus focus-visible:outline-none",
         frame,

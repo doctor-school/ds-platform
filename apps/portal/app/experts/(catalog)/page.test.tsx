@@ -63,7 +63,9 @@ describe("031 the experts catalogue", () => {
       screen.getByRole("heading", { level: 1, name: /Кто стоит за/ }),
     ).toBeTruthy();
     expect(screen.getByText("62 эксперта")).toBeTruthy();
-    const card = screen.getByRole("link", { name: "Эксперт 1" });
+    const card = screen.getByRole("link", {
+      name: "Эксперт 1 Хирург Проект «Ортобиология»",
+    });
     expect(card.getAttribute("href")).toBe("/experts/expert-1");
     expect(card.textContent).toContain("Проект «Ортобиология»");
     // The role and the equal credentials are one line.

@@ -83,6 +83,14 @@ function renderPicker(props?: Partial<React.ComponentProps<typeof MonthPicker>>)
 }
 
 describe("<MonthPicker>", () => {
+  it("004 EARS-16: the trigger names the displayed month and the action", () => {
+    const { container } = renderPicker();
+    expect(container.querySelector("summary")).toHaveAttribute(
+      "aria-label",
+      "Июль 2026 — Выбрать месяц",
+    );
+  });
+
   it("owner verdict #1: the trigger adopts the outline surface (white bordered), not the filled blue summary", () => {
     const { container } = renderPicker();
     const trigger = container.querySelector("summary")!;

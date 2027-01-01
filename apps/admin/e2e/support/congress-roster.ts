@@ -1,7 +1,13 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { ADMIN_ORIGIN } from "@ds/e2e/admin-events";
 
 import { signInDoctorOnAdminOrigin } from "./storefront-session";
+import { visible } from "./visible";
 
 /**
  * Seeding for the 044 roster specs, through the PRODUCTION writers only — no
@@ -14,6 +20,14 @@ import { signInDoctorOnAdminOrigin } from "./storefront-session";
  * the roster renders it from the account's profile — ФИО from the display name,
  * the email from the account, every other cell empty.
  */
+
+/** The row number varies with sorting and filtering, the full name must match exactly. */
+export function rowControl(page: Page, name: string): Locator {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return visible(
+    page.getByRole("button", { name: new RegExp(`^[1-9]\\d* · ${escaped}$`) }),
+  );
+}
 
 /**
  * Register one doctor for the event through the platform path. Runs in its OWN

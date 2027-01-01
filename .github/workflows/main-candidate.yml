@@ -1,7 +1,8 @@
 name: Main candidate
 
 # One run per push to `main` (#5127; release-cycle spec §10.12 item 3): the commit's
-# production images, its full CI and its stage suite are jobs of ONE run on ONE SHA.
+# production images, its full CI, its two originals workflows and its stage suite are jobs
+# of ONE run on ONE SHA.
 #
 #   images — runtime-images.yml: builds, pushes and records the six images. Its job `plan`
 #            first decides whether the commit needs them (#5178,
@@ -10,17 +11,26 @@ name: Main candidate
 #            is green, nothing is built and `stage` does not start. No answer is the full
 #            run. The summary says in one line what was decided and why.
 #   ci     — ci.yml: the full CI.
+#   public-feed-entry, material-pages — the workflows of the same names: the originals of
+#            the public feed entry and of the material reading pages.
 #   stage  — stage.yml: converges stage `main` to those images and runs the stage suite.
 #            It waits for the images, not for CI: a slow or red CI never delays it.
+#
+# Everything waits for the images (#5178). The stage cannot start without them and ends
+# last, while CI ends long before it: CI jobs created beside the image builds would only
+# take the machines the builds wait for. When `plan` or an image fails, nothing else
+# starts: the run ends red at once and the next candidate starts. CI and the originals
+# run in full also for a commit that needed no images.
 #
 # Only a real run of the suite writes a green `stage-suite`. A commit that needed no images has
 # none, so it is no release candidate and its files are in the range of the next commit
 # too. To give it images and a verdict all the same, re-run the whole run: attempt 2 and
-# later always run everything. `ci` always runs in full.
+# later always run everything.
 #
 # At most one run is under way and one waits; a newer push replaces the waiting one. So a
-# superseded commit holds no machine and builds no image, an urgent fix waits for one run
-# only, and CI and stage can never pick different commits (#4761). A replaced run ends
+# superseded commit holds no machine, for its originals neither, and builds no image, an
+# urgent fix waits for one run only, and CI and stage can never pick different commits
+# (#4761). A replaced run ends
 # `cancelled` with no job: its commit has no `stage-suite`, so it is never the release
 # candidate, and ci-gate.mjs reads it as red. Its change ships inside the next commit.
 #
@@ -34,8 +44,8 @@ name: Main candidate
 #
 # A called workflow sees this run's `github` context (event `push`, this SHA, this
 # workflow's name) and holds its own `concurrency` group until its last job ends:
-# `registry-images` for the images alone, `stage-main` for the stage. None of them may
-# ever compute `main-candidate`: the run would wait for itself.
+# `registry-images` for the images alone, `stage-main` for the stage, one of the commit's
+# own for CI and for each of the originals. None of them may ever compute `main-candidate`: the run would wait for itself.
 # (tools/ci/main-candidate-workflow.test.mjs)
 
 run-name: Main candidate ${{ github.sha }}
@@ -64,12 +74,27 @@ jobs:
       REGISTRY_PULL_TOKEN: ${{ secrets.REGISTRY_PULL_TOKEN }}
       REGISTRY_PUSH_TOKEN: ${{ secrets.REGISTRY_PUSH_TOKEN }}
 
+  # No condition on the three jobs that test the commit beside its stage: the images part
+  # must have succeeded, and it has when `plan` found that no image is needed.
   ci:
+    needs: images
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
       issues: read
       pull-requests: read
+
+  public-feed-entry:
+    needs: images
+    uses: ./.github/workflows/public-feed-entry.yml
+    permissions:
+      contents: read
+
+  material-pages:
+    needs: images
+    uses: ./.github/workflows/material-pages.yml
+    permissions:
+      contents: read
 
   stage:
     needs: images

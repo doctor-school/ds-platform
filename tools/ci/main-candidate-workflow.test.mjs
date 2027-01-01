@@ -6,7 +6,7 @@ import { parse } from "yaml";
 
 /**
  * `.github/workflows/main-candidate.yml` (#5127) — one run per push to `main` holds the
- * commit's images, full CI and stage suite. These tests evaluate the workflows'
+ * commit's images, full CI, originals and stage suite. These tests evaluate the workflows'
  * own expressions in the context GitHub gives a called workflow: the caller's.
  */
 const WORKFLOWS = new URL("../../.github/workflows/", import.meta.url);
@@ -15,8 +15,13 @@ const caller = load("main-candidate.yml");
 const CALLED = {
   images: "runtime-images.yml",
   ci: "ci.yml",
+  "public-feed-entry": "public-feed-entry.yml",
+  "material-pages": "material-pages.yml",
   stage: "stage.yml",
 };
+/** What tests the commit beside its stage: it starts when the images part is green. */
+const AFTER_IMAGES = ["ci", "public-feed-entry", "material-pages"];
+const ORIGINALS = AFTER_IMAGES.slice(1);
 const callee = Object.fromEntries(
   Object.entries(CALLED).map(([job, file]) => [job, load(file)]),
 );
@@ -76,10 +81,10 @@ describe("main-candidate.yml — one run per main commit", () => {
     assert.equal(expr(caller["run-name"], push(A)), `Main candidate ${A}`);
   });
 
-  it("is the only workflow that runs images, CI or the stage suite for a push to main", () => {
+  it("is the only workflow that runs images, CI, the originals or the stage suite for a push to main", () => {
     assert.deepEqual(callee.images.on.push, { branches: ["hotfix/**"] });
-    assert.equal(callee.ci.on.push, undefined);
-    assert.equal(callee.stage.on.push, undefined);
+    for (const job of [...AFTER_IMAGES, "stage"])
+      assert.equal(callee[job].on.push, undefined, job);
     for (const [job, workflow] of Object.entries(callee)) {
       assert.ok("workflow_call" in workflow.on, job);
       assert.equal(workflow.on.workflow_run, undefined, job);
@@ -93,12 +98,27 @@ describe("main-candidate.yml — one run per main commit", () => {
     assert.deepEqual(callers, ["main-candidate.yml"]);
   });
 
-  it("4761: images, CI and stage are jobs of one run on one SHA; stage waits for the images, never for CI", () => {
-    assert.deepEqual(Object.keys(caller.jobs).sort(), [
-      "ci",
-      "images",
-      "stage",
-    ]);
+  it("5178: a pull request starts the originals by its paths, a person by hand", () => {
+    for (const job of ORIGINALS) {
+      const { on } = callee[job];
+      assert.deepEqual(
+        Object.keys(on).sort(),
+        ["pull_request", "workflow_call", "workflow_dispatch"],
+        job,
+      );
+      assert.deepEqual(on.pull_request.branches, ["main"], job);
+      assert.ok(
+        on.pull_request.paths.includes(`.github/workflows/${CALLED[job]}`),
+        job,
+      );
+    }
+  });
+
+  it("4761: images, CI, originals and stage are jobs of one run on one SHA; all wait for the images, the stage never for CI", () => {
+    assert.deepEqual(
+      Object.keys(caller.jobs).sort(),
+      Object.keys(CALLED).sort(),
+    );
     for (const [job, file] of Object.entries(CALLED)) {
       assert.equal(caller.jobs[job].uses, `./.github/workflows/${file}`);
       assert.equal(caller.jobs[job].concurrency, undefined, job);
@@ -106,8 +126,10 @@ describe("main-candidate.yml — one run per main commit", () => {
     }
     assert.equal(caller.jobs.images.needs, undefined);
     assert.equal(caller.jobs.images.if, undefined);
-    assert.equal(caller.jobs.ci.needs, undefined);
-    assert.equal(caller.jobs.ci.if, undefined);
+    for (const job of AFTER_IMAGES) {
+      assert.equal(caller.jobs[job].needs, "images", job);
+      assert.equal(caller.jobs[job].if, undefined, job);
+    }
     assert.equal(caller.jobs.stage.needs, "images");
     // Each part tests the SHA of the run, never a ref that can move on.
     assert.equal(callee.images.jobs.plan.steps[0].env.SHA, "${{ github.sha }}");
@@ -116,6 +138,15 @@ describe("main-candidate.yml — one run per main commit", () => {
       for (const s of job.steps ?? [])
         if (s.uses?.startsWith("actions/checkout@"))
           assert.equal(s.with?.ref, undefined);
+    // GitHub reads a missing property as empty; a push has no pull request.
+    const noPr = { ...push(A), event: { pull_request: { head: {} } } };
+    for (const job of ORIGINALS)
+      for (const { steps } of Object.values(callee[job].jobs))
+        for (const s of steps) {
+          if (!/checkout(?:@|-tree$)/.test(s.uses ?? "")) continue;
+          const ref = s.with?.ref;
+          if (ref) assert.equal(expr(ref, noPr), A, `${job}: ${s.uses}`);
+        }
   });
 
   it("several pushes in a row keep one running and one waiting run; the newest waits", () => {
@@ -190,7 +221,35 @@ describe("main-candidate.yml — a range that production cannot see (#5178)", ()
     }
   });
 
-  it("a failed `plan` or image is red as before and starts no stage; it is never a skip", () => {
+  it("5178: CI and the originals start when the images are ready, and in full when none were needed", () => {
+    for (const needed of [...NO_ANSWER, "false"])
+      for (const job of AFTER_IMAGES)
+        assert.equal(
+          starts(caller.jobs[job], {
+            images: { result: "success", outputs: { needed } },
+          }),
+          true,
+          `${job}: ${needed}`,
+        );
+  });
+
+  it("5178: a failed or cancelled `plan` or image starts no CI and no originals: the run ends red at once", () => {
+    // Cancelled also covers a run that a person stops while its images are built.
+    for (const result of ["failure", "cancelled"])
+      for (const needed of [...NO_ANSWER, "false"])
+        for (const job of AFTER_IMAGES)
+          assert.equal(
+            starts(caller.jobs[job], {
+              images: { result, outputs: { needed } },
+            }),
+            false,
+            `${job}: ${result}, ${needed}`,
+          );
+    for (const [name, job] of Object.entries(caller.jobs))
+      assert.equal(job["continue-on-error"], undefined, name);
+  });
+
+  it("a failed `plan` or image is red and starts no stage; it is never a skip", () => {
     for (const result of ["failure", "cancelled"]) {
       assert.equal(starts(build, { plan: planned(undefined, result) }), false);
       assert.equal(
@@ -244,7 +303,7 @@ describe("main-candidate.yml — a range that production cannot see (#5178)", ()
     }
     // Its own `push` trigger names hotfix branches only, so main comes from the caller.
     assert.deepEqual(callee.images.on.push, { branches: ["hotfix/**"] });
-    for (const part of ["ci", "stage"])
+    for (const part of [...AFTER_IMAGES, "stage"])
       assert.doesNotMatch(JSON.stringify(callee[part]), /candidate-scope/);
   });
 });
@@ -260,7 +319,11 @@ describe("main-candidate.yml — the locks of the called workflows", () => {
       queue: "max",
       cancel: "false",
     });
-    for (const lock of [lockOf(caller, push(A)), locks.ci, locks.stage])
+    for (const lock of [
+      lockOf(caller, push(A)),
+      locks.stage,
+      ...AFTER_IMAGES.map((job) => locks[job]),
+    ])
       assert.notEqual(lock.group, "registry-images");
   });
 
@@ -277,7 +340,8 @@ describe("main-candidate.yml — the locks of the called workflows", () => {
     const groups = [lockOf(caller, push(A)), ...Object.values(locks)].map((l) =>
       l.group.toLowerCase(),
     );
-    assert.equal(new Set(groups).size, 4, groups.join(", "));
+    assert.equal(groups.length, Object.keys(CALLED).length + 1);
+    assert.equal(new Set(groups).size, groups.length, groups.join(", "));
   });
 
   it("every job of the run has a time limit: a hung one holds back every later main commit", () => {
@@ -289,9 +353,15 @@ describe("main-candidate.yml — the locks of the called workflows", () => {
       }
   });
 
-  it("CI of a main commit shares no group with another commit's", () => {
-    assert.equal(locks.ci.cancel, "false");
-    assert.notEqual(locks.ci.group, lockOf(callee.ci, push(B)).group);
+  it("CI and the originals of a main commit share no group with another commit's", () => {
+    for (const job of AFTER_IMAGES) {
+      assert.equal(locks[job].cancel, "false", job);
+      assert.notEqual(
+        locks[job].group,
+        lockOf(callee[job], push(B)).group,
+        job,
+      );
+    }
   });
 
   it("the stage's main jobs run for a push to main and for no other event", () => {
@@ -362,7 +432,7 @@ describe("main-candidate.yml — what a called workflow gets", () => {
     assert.deepEqual(caller.permissions, { contents: "read" });
   });
 
-  it("the three parts share one run's artifacts, so no two of them use one name", () => {
+  it("the parts share one run's artifacts, so no two uploads of two parts use one name", () => {
     const uploads = Object.entries(callee).flatMap(([job, workflow]) =>
       Object.values(workflow.jobs).flatMap((j) =>
         (j.steps ?? [])
@@ -370,16 +440,27 @@ describe("main-candidate.yml — what a called workflow gets", () => {
           .map((s) => ({ job, name: s.with.name })),
       ),
     );
+    for (const job of ["images", ...AFTER_IMAGES])
+      assert.ok(
+        uploads.some((u) => u.job === job),
+        job,
+      );
+    // Two names can meet when what stands before the first expression of one begins the other.
     const prefix = (name) => name.replace(/\$\{\{.*$/, "");
-    const own = uploads.filter((u) => u.job === "images").map((u) => u.name);
-    const others = uploads.filter((u) => u.job !== "images").map((u) => u.name);
-    assert.ok(own.length > 0 && others.length > 0);
-    for (const a of own)
-      for (const b of others)
-        assert.ok(
-          !prefix(a).startsWith(prefix(b)) && !prefix(b).startsWith(prefix(a)),
-          `${a} / ${b}`,
-        );
+    const meet = (a, b) => {
+      const [x, y] = [prefix(a), prefix(b)];
+      if (x === a && y === b) return a === b;
+      if (x === a) return a.startsWith(y);
+      if (y === b) return b.startsWith(x);
+      return x.startsWith(y) || y.startsWith(x);
+    };
+    for (const a of uploads)
+      for (const b of uploads)
+        if (a.job !== b.job)
+          assert.ok(
+            !meet(a.name, b.name),
+            `${a.job}: ${a.name} / ${b.job}: ${b.name}`,
+          );
   });
 
   it("the stage converges the manifest its own run recorded", () => {

@@ -4,7 +4,7 @@
  * release-cycle spec §10.12 item 3, skill `run-prod-deploy`). `auto-deploy.yml` runs
  * it, only while the repository variable `AUTO_DEPLOY` is `on` (the kill switch),
  * each time something a release waits for has ended: a commit's `Main candidate` run
- * (its images, full CI and stage suite, #5127), another CI-gating workflow run on
+ * (its images, full CI, originals and stage suite, #5127, #5178), another CI-gating workflow run on
  * `main`, or a `deploy-prod.yml` release, whatever its outcome.
  *
  *   node tools/deploy/auto-deploy.mjs decide [--event <GITHUB_EVENT_PATH file>]

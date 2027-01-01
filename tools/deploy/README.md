@@ -68,9 +68,12 @@ gh workflow run deploy-prod.yml --ref main -f sha=<40-hex sha on main> -f owner_
   `data-secret.yml` and `zitadel-restore.yml`, the announcements `release-digest.yml` and
   `release-public-post.yml`, `auto-deploy.yml` (#4761), and the independent dependency
   audit `pnpm-audit.yml` (#3374). Every other repo workflow keeps gating, above all
-  `main-candidate.yml`: the images, the full CI and the stage suite of the commit are
-  jobs of one run, attached to the commit they test (#5127); images and stage that the run
-  skipped (#5178) count as passed here. The `stage-suite` status on
+  `main-candidate.yml`: the images, the full CI, the two originals workflows
+  (`public-feed-entry.yml`, `material-pages.yml`) and the stage suite of the commit are
+  jobs of one run, attached to the commit they test (#5127, #5178). The originals have no run
+  of their own on a push, so a red one is a red job of that run. Images and stage that the run
+  skipped (#5178) count as passed here; after a failed image CI and originals are skipped
+  too, and the image's own red holds the commit. The `stage-suite` status on
   that commit is required apart from it. Check-runs of a run started by `workflow_run`
   are dropped, by that event: they attach to the `main` head of their moment, so they
   can be another commit's red (#4761; the stage runs from before #5127).
@@ -672,8 +675,8 @@ spec §10.12 item 2), so a release run of `deploy-prod.yml` rolls itself off:
 The workflow `auto-deploy.yml` (release-cycle spec §10.12 item 3) decides only while
 the repository variable `AUTO_DEPLOY` is `on` — the kill switch, set by the lead with
 `gh variable set AUTO_DEPLOY --body on|off` on the owner's «включай релизы» / «стоп
-релизы». A release waits for the commit's Main candidate run (its images, full CI and
-stage suite, #5127), the other CI-gating workflows and the release before it, in any
+релизы». A release waits for the commit's Main candidate run (its images, full CI,
+originals and stage suite, #5127, #5178), the other CI-gating workflows and the release before it, in any
 order, so the end of each wakes the workflow (#4761):
 
 - `workflow_run` of every workflow `ci-gate.mjs` counts as CI: pushed, scheduled,

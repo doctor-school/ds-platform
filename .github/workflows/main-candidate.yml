@@ -30,9 +30,9 @@ name: Main candidate
 # At most one run is under way and one waits; a newer push replaces the waiting one. So a
 # superseded commit holds no machine, for its originals neither, and builds no image, an
 # urgent fix waits for one run only, and CI and stage can never pick different commits
-# (#4761). A replaced run ends
-# `cancelled` with no job: its commit has no `stage-suite`, so it is never the release
-# candidate, and ci-gate.mjs reads it as red. Its change ships inside the next commit.
+# (#4761). A replaced run ends `cancelled` with no job: its commit has no `stage-suite`,
+# so it is never the release candidate, and ci-gate.mjs reads it as red. Its change ships
+# inside the next commit.
 #
 # While a run is under way no later commit starts, so every job it calls has a time limit:
 # a hung one would hold back an urgent fix for GitHub's default of six hours.
@@ -45,7 +45,8 @@ name: Main candidate
 # A called workflow sees this run's `github` context (event `push`, this SHA, this
 # workflow's name) and holds its own `concurrency` group until its last job ends:
 # `registry-images` for the images alone, `stage-main` for the stage, one of the commit's
-# own for CI and for each of the originals. None of them may ever compute `main-candidate`: the run would wait for itself.
+# own for CI and for each of the originals. None of them may ever compute
+# `main-candidate`: the run would wait for itself.
 # (tools/ci/main-candidate-workflow.test.mjs)
 
 run-name: Main candidate ${{ github.sha }}

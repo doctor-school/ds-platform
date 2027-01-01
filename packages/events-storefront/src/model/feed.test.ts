@@ -370,6 +370,17 @@ describe("liveStripView — 019 EARS-6 «Идёт сейчас»", () => {
     });
     expect(view.strips[0]?.meta).toBe("Школа · до 20:00 МСК");
   });
+
+  it("019 EARS-30: a zero count is left out exactly as a withheld one; one is the first count shown", () => {
+    const meta = (presenceCount: number) =>
+      liveStripView([{ ...strip(1), presenceCount }], {
+        viewerZone: "Europe/Moscow",
+        routes: ROUTES,
+        copy: FEED_COPY,
+      }).strips[0]?.meta;
+    expect(meta(0)).toBe("Школа · до 20:00 МСК");
+    expect(meta(1)).toBe("1 в комнате · Школа · до 20:00 МСК");
+  });
 });
 
 describe("myEventsCut — 019 EARS-11", () => {

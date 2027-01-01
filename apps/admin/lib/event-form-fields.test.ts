@@ -149,6 +149,15 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
     });
   });
 
+  it("007 EARS-29: a Kinescope stream is named, and its reference is not put into the form", () => {
+    expect(
+      streamConfigFields({
+        ...detail,
+        streamConfig: { provider: "kinescope", embedRef: "5b2f8a3c" },
+      }),
+    ).toEqual({ provider: "kinescope", embedRef: "" });
+  });
+
   it("EARS-3: an unconfigured stream projects the first enum provider and an empty reference", () => {
     expect(
       streamConfigFields({ ...detail, streamConfig: null } as EventAdminDetail),

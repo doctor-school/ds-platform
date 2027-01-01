@@ -42,6 +42,8 @@ import {
   RecordingExpectedBySchema,
   refineEmbedRefForProvider,
   type TypedStreamProvider,
+  type StreamProvider,
+  StreamProviderSchema,
   TypedStreamProviderSchema,
   CongressDeskRegistrationRequestSchema,
   CreateEventKindRequestSchema,
@@ -332,8 +334,19 @@ export interface EventFormFields extends EventCityFields {
   showPresenceCount: boolean;
 }
 
-/** The stream-config form validator — the SSOT request schema verbatim (EARS-3). */
-export const StreamConfigFormSchema = ConfigureStreamRequestSchema;
+/**
+ * The stream-config form: the SSOT request rules over the fields of the form (EARS-3).
+ * With Kinescope the reference field is not shown, so what it holds is not checked
+ * and not sent (007 EARS-29).
+ */
+export const StreamConfigFormSchema = z
+  .object({ provider: StreamProviderSchema, embedRef: z.string() })
+  .superRefine((fields, ctx) => {
+    if (fields.provider === "kinescope") return;
+    const typed = ConfigureStreamRequestSchema.safeParse(fields);
+    for (const issue of typed.error?.issues ?? [])
+      ctx.addIssue(issue as Parameters<typeof ctx.addIssue>[0]);
+  });
 
 /**
  * The admin login form (007 EARS-8 surface, #665 rework — the Stage-B finding:
@@ -356,7 +369,7 @@ export interface LoginFormFields {
 }
 
 export interface StreamConfigFields {
-  provider: (typeof ConfigureStreamRequestSchema)["_output"]["provider"];
+  provider: StreamProvider;
   embedRef: string;
 }
 

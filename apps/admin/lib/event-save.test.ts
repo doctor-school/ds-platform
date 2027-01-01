@@ -111,6 +111,14 @@ describe("007 EARS-25 — what a refused save says (#1719, #1720)", () => {
   });
 
   it("007 EARS-25: any other failure keeps the form's own sentence", () => {
+    // 007 EARS-32, EARS-34 — the refusals of the Kinescope broadcast.
+    for (const [errorCode, messageKey] of [
+      ["KINESCOPE_NOT_CONFIGURED", "events.errors.kinescopeNotConfigured"],
+      ["KINESCOPE_BROADCAST_NOT_READY", "events.errors.kinescopeNotReady"],
+    ] as const)
+      expect(
+        eventSaveRefusal({ statusCode: 409, errorCode, message: "" }, KEYS),
+      ).toEqual({ messageKey, outdated: false });
     expect(eventSaveRefusal({ statusCode: 500, message: "" }, KEYS)).toEqual({
       messageKey: "x.failed",
       outdated: false,

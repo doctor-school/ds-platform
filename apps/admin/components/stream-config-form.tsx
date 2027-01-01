@@ -26,11 +26,12 @@ import {
   type ConfigureStreamRequest,
   type EventAdminDetail,
   isStreamConfigurable,
-  TYPED_STREAM_PROVIDERS,
+  KINESCOPE_BROADCAST_NOT_READY,
 } from "@ds/schemas";
 import { StreamFacts } from "@/components/event-facts";
 import { EventSaveRefusalNote } from "@/components/event-save-refusal";
 import { TokenSelect } from "@/components/fields";
+import { KinescopeBroadcastBlock } from "@/components/kinescope-broadcast-block";
 import {
   FORM_SYNC_RESET_OPTIONS,
   streamConfigFields,
@@ -44,22 +45,20 @@ import {
   useRenderedVersion,
   type EventCard,
 } from "@/lib/use-event-card";
+import { kinescopeBlock, offeredProviders } from "@/lib/kinescope-broadcast";
+import { useKinescopeBroadcast } from "@/lib/use-kinescope-broadcast";
 import { useLocalizedResolver } from "@/lib/use-localized-resolver";
+import type { TaxonomyHttpError } from "@/providers/data-provider";
 
 /**
  * Stream-config card (EARS-3): the form, or the config read-only where the state
- * allows no change (EARS-25) — the operator picks the provider EXPLICITLY from
- * the closed enum `rutube | youtube | vk | cdnvideo` (never URL-sniffing) + an
- * embed reference. The choices are the `@ds/schemas` `TYPED_STREAM_PROVIDERS` SSOT the
- * api validates against, so an unknown provider can't even be selected here.
- * Client-side validation (#665, #1134) is derived from the same
- * `ConfigureStreamRequestSchema` SSOT via {@link StreamConfigFormSchema}: the
- * reference must match the chosen provider's real shape — a provider-scoped id for
- * rutube/youtube, the `oid_id_hash` triple for vk, or the host-allowlisted player
- * URL for cdnvideo — refused inline with a provider-named RU message (EARS-10)
- * before the round-trip. Writes via `PUT /v1/admin/events/:id/stream` through the
- * Refine custom mutation, conditional on the version the form shows (EARS-25).
- * Stock DS controls (EARS-11).
+ * allows no change (EARS-25). The operator picks the provider EXPLICITLY from the
+ * closed enum (never URL-sniffing) and gives the embed reference, which the client
+ * checks by the api's own rules (#665, #1134). Kinescope is offered where the
+ * environment has a live project (EARS-34) and has no reference field: the platform
+ * creates the broadcast itself ({@link KinescopeBroadcastBlock}). Writes via
+ * `PUT /v1/admin/events/:id/stream`, conditional on the version the form shows
+ * (EARS-25). Stock DS controls (EARS-11).
  *
  * On a `live` event the save first enters the inline confirm of EARS-16 (EARS-32):
  * the fields stay on the screen locked, so what is confirmed is what is sent.
@@ -107,17 +106,46 @@ export function StreamConfigForm({
     saveButton.current?.focus();
   }, [confirming]);
 
+  const stream = detail.streamConfig?.provider;
+  const provider = form.watch("provider");
+  // The stream of a draft or published event becomes Kinescope with the broadcast.
+  const kinescope = useKinescopeBroadcast(detail, () => void card.reload());
+  const { take } = save;
+  useEffect(() => {
+    // The form shows the event then, but for a reference typed before, which the
+    // card hides: it must not count as an edit under way.
+    if (stream === "kinescope" && provider === "kinescope") take();
+    // `take` is a new function with every render.
+  }, [stream, provider]);
+  const block =
+    kinescope.read &&
+    kinescopeBlock(kinescope.read.broadcast, stream === "kinescope");
+  const canShowKinescope = provider !== "kinescope" || block === "ready-other";
+
+  async function onBroadcast(command: () => Promise<void>) {
+    setOk(false);
+    try {
+      await command();
+    } catch (refusal) {
+      // The record has moved on meanwhile, and the card has read it again.
+      const { errorCode } = refusal as TaxonomyHttpError;
+      if (errorCode !== KINESCOPE_BROADCAST_NOT_READY)
+        save.refused(refusal, "events.errors.kinescopeFailed");
+    }
+  }
+
   function submit(values: StreamConfigFields) {
     setOk(false);
+    if (!canShowKinescope) return;
     if (detail.state === "live") return setConfirming(true);
     return send(values);
   }
 
   async function send(values: StreamConfigFields) {
-    const body: ConfigureStreamRequest = {
-      provider: values.provider,
-      embedRef: values.embedRef.trim(),
-    };
+    const body: ConfigureStreamRequest =
+      values.provider === "kinescope"
+        ? { provider: values.provider }
+        : { provider: values.provider, embedRef: values.embedRef.trim() };
     const applied = await save.save(renderedVersion(), (version) =>
       mutateAsync({
         url: `/v1/admin/events/${detail.id}/stream`,
@@ -172,7 +200,10 @@ export function StreamConfigForm({
                           data-testid="provider"
                           {...field}
                         >
-                          {TYPED_STREAM_PROVIDERS.map((p) => (
+                          {offeredProviders(
+                            kinescope.read?.available ?? false,
+                            stream,
+                          ).map((p) => (
                             <option key={p} value={p}>
                               {t(`events.providers.${p}`)}
                             </option>
@@ -183,31 +214,42 @@ export function StreamConfigForm({
                     </FormItem>
                   )}
                 />
-                <FormField
-                  control={form.control}
-                  name="embedRef"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel htmlFor="embedRef">
-                        {t("events.fields.embedRef")}
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          id="embedRef"
-                          data-testid="embed-ref"
-                          {...field}
-                        />
-                      </FormControl>
-                      {/* The reference shape differs per provider (id vs VK triple vs the
+                {provider === "kinescope" ? (
+                  <KinescopeBroadcastBlock
+                    detail={detail}
+                    card={kinescope}
+                    onCreate={() =>
+                      void onBroadcast(() =>
+                        kinescope.create(card.versionToSend(renderedVersion())),
+                      )
+                    }
+                    onCheck={() => void onBroadcast(kinescope.check)}
+                  />
+                ) : (
+                  <FormField
+                    control={form.control}
+                    name="embedRef"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel htmlFor="embedRef">
+                          {t("events.fields.embedRef")}
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            id="embedRef"
+                            data-testid="embed-ref"
+                            {...field}
+                          />
+                        </FormControl>
+                        {/* The reference shape differs per provider (id vs VK triple vs the
                     cdnvideo player URL, #1134) — the hint tracks the selected one. */}
-                      <FormMessage>
-                        {t(
-                          `events.fields.embedRefHint.${form.watch("provider")}`,
-                        )}
-                      </FormMessage>
-                    </FormItem>
-                  )}
-                />
+                        <FormMessage>
+                          {t(`events.fields.embedRefHint.${provider}`)}
+                        </FormMessage>
+                      </FormItem>
+                    )}
+                  />
+                )}
               </fieldset>
               {confirming ? (
                 <StreamChangeConfirm
@@ -218,7 +260,7 @@ export function StreamConfigForm({
                   }}
                   onConfirm={() => void form.handleSubmit(send)()}
                 />
-              ) : (
+              ) : canShowKinescope ? (
                 <div>
                   <Button
                     ref={saveButton}
@@ -226,14 +268,18 @@ export function StreamConfigForm({
                     loading={mutation.isPending}
                     data-testid="save-stream"
                   >
-                    {t("events.action.configureStream")}
+                    {t(
+                      provider === "kinescope"
+                        ? "events.kinescope.showInRoom"
+                        : "events.action.configureStream",
+                    )}
                   </Button>
                 </div>
-              )}
+              ) : null}
             </form>
           </Form>
         ) : (
-          <StreamFacts detail={detail} />
+          <StreamFacts detail={detail} finished={block === "finished"} />
         )}
       </CardContent>
     </Card>

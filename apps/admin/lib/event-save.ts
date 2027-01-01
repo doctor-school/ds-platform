@@ -1,4 +1,9 @@
-import type { EventAdminDetail, EventLifecycleState } from "@ds/schemas";
+import {
+  KINESCOPE_BROADCAST_NOT_READY,
+  KINESCOPE_NOT_CONFIGURED,
+  type EventAdminDetail,
+  type EventLifecycleState,
+} from "@ds/schemas";
 import type { TaxonomyHttpError } from "@/providers/data-provider";
 import { stateLabelKey } from "./lifecycle";
 
@@ -101,6 +106,13 @@ export function eventSaveRefusal(
       return { messageKey: "events.errors.saveStale", outdated: true };
     case "RESOURCE_BUSY":
       return { messageKey: "events.errors.busy", outdated: false };
+    case KINESCOPE_NOT_CONFIGURED:
+      return {
+        messageKey: "events.errors.kinescopeNotConfigured",
+        outdated: false,
+      };
+    case KINESCOPE_BROADCAST_NOT_READY:
+      return { messageKey: "events.errors.kinescopeNotReady", outdated: false };
   }
   if (refusal?.statusCode === 409 && refusal.eventState) {
     return {

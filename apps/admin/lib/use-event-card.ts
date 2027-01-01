@@ -95,6 +95,13 @@ export interface EventSave {
     rendered: number,
     send: (version: number) => Promise<{ data: unknown }>,
   ) => Promise<boolean | null>;
+  /**
+   * Say why another command on the event, sent from this form, was refused;
+   * `fallback` is the key of its own words.
+   */
+  refused: (error: unknown, fallback?: string) => void;
+  /** Take the event this tab already holds into the form, edits included. */
+  take: () => void;
   /** Load the current event into the form; `false` when the read failed. */
   reload: () => Promise<boolean>;
 }
@@ -141,6 +148,13 @@ export function useEventSave(
     setLoaded((n) => n + 1);
   }
 
+  function refused(caught: unknown, fallback = keys.fallback) {
+    const answer = eventSaveRefusal(caught, { ...keys, fallback });
+    setError(caught);
+    setRefusal(answer);
+    if (answer.stateKey) setHeld(true);
+  }
+
   return {
     open,
     refusal,
@@ -164,10 +178,7 @@ export function useEventSave(
       try {
         answer = (await send(version)).data as EventAdminDetail;
       } catch (caught) {
-        const refused = eventSaveRefusal(caught, keys);
-        setError(caught);
-        setRefusal(refused);
-        if (refused.stateKey) setHeld(true);
+        refused(caught);
         sending.current = false;
         return false;
       }
@@ -177,6 +188,8 @@ export function useEventSave(
       void card.reload();
       return true;
     },
+    refused,
+    take: release,
     reload: async () => {
       if (!(await card.reload())) return false;
       release();

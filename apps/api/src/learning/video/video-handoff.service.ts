@@ -18,6 +18,13 @@ import {
   type KinescopeVideo,
 } from "../../integrations/kinescope/kinescope.types.js";
 import {
+  BackgroundPasses,
+  describeError,
+  DUPLICATE_SEARCH_WINDOW_MS,
+  keepOne,
+  underRowLease,
+} from "../../integrations/kinescope/record-first.js";
+import {
   OBJECT_STORAGE,
   type ObjectStorage,
 } from "../../storage/storage.types.js";
@@ -35,17 +42,18 @@ import {
 //   handoff id is deleted (also for 24 h after `done`);
 // - only the Kinescope API's answer moves a handoff, never a webhook body.
 
-/** A pass holds its handoff this long; a crashed pass's lease lapses. */
-const LEASE_MS = 2 * 60 * 1000;
-/** A `done` handoff is title-searched for this long after `finished_at` (EARS-49). */
-export const DONE_SEARCH_WINDOW_MS = 24 * 60 * 60 * 1000;
-
 type Db = DrizzleHandle["db"];
 
 @Injectable()
 export class VideoHandoffService {
   private readonly logger = new Logger("VideoHandoff");
-  private readonly inFlight = new Set<Promise<void>>();
+  private readonly passes = new BackgroundPasses(
+    (id) => this.process(id),
+    (id, err) =>
+      this.logger.error(
+        `handoff ${id} pass failed, left for the sweep: ${describeError(err)}`,
+      ),
+  );
 
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: Db,
@@ -58,18 +66,12 @@ export class VideoHandoffService {
 
   /** Work one handoff off the response path (after a completion or a resend). */
   kick(handoffId: string): void {
-    const run = this.process(handoffId).catch((err: unknown) =>
-      this.logger.error(
-        `handoff ${handoffId} pass failed, left for the sweep: ${describe(err)}`,
-      ),
-    );
-    this.inFlight.add(run);
-    void run.finally(() => this.inFlight.delete(run));
+    this.passes.kick(handoffId);
   }
 
   /** Wait for every kicked pass (tests and a graceful shutdown). */
-  async drain(): Promise<void> {
-    while (this.inFlight.size > 0) await Promise.all([...this.inFlight]);
+  drain(): Promise<void> {
+    return this.passes.drain();
   }
 
   /** EARS-48 — the handoff of this environment that records `videoId`, if any. */
@@ -92,7 +94,7 @@ export class VideoHandoffService {
           inArray(learningVideoHandoffs.state, ["sending", "processing"]),
           and(
             eq(learningVideoHandoffs.state, "done"),
-            sql`${learningVideoHandoffs.finishedAt} > ${new Date(now.getTime() - DONE_SEARCH_WINDOW_MS)}`,
+            sql`${learningVideoHandoffs.finishedAt} > ${new Date(now.getTime() - DUPLICATE_SEARCH_WINDOW_MS)}`,
           ),
         ),
       )
@@ -106,23 +108,13 @@ export class VideoHandoffService {
    */
   async process(handoffId: string, now: Date = new Date()): Promise<void> {
     if (!this.kinescope || !this.config) return;
-    const handoff = await this.claim(handoffId, now);
-    if (!handoff) return;
-    try {
-      await this.work(handoff, now);
-    } finally {
-      // Only this pass's own lease: a pass that outlived it must not clear a
-      // newer pass's claim.
-      await this.db
-        .update(learningVideoHandoffs)
-        .set({ leaseUntil: null })
-        .where(
-          and(
-            eq(learningVideoHandoffs.id, handoffId),
-            eq(learningVideoHandoffs.leaseUntil, handoff.leaseUntil!),
-          ),
-        );
-    }
+    await underRowLease(
+      this.db,
+      learningVideoHandoffs,
+      handoffId,
+      now,
+      (handoff) => this.work(handoff, now),
+    );
   }
 
   private async work(h: LearningVideoHandoffRow, now: Date): Promise<void> {
@@ -131,7 +123,7 @@ export class VideoHandoffService {
     if (h.state === "done") {
       if (
         h.finishedAt &&
-        now.getTime() - h.finishedAt.getTime() < DONE_SEARCH_WINDOW_MS
+        now.getTime() - h.finishedAt.getTime() < DUPLICATE_SEARCH_WINDOW_MS
       ) {
         await this.searchAndPrune(h, h.kinescopeVideoId);
       }
@@ -216,18 +208,16 @@ export class VideoHandoffService {
     h: LearningVideoHandoffRow,
     recorded: string | null,
   ): Promise<KinescopeVideo[]> {
-    const videos = [...(await this.kinescope!.listVideosByTitle(h.id))].sort(
-      (a, b) =>
-        Date.parse(a.created_at) - Date.parse(b.created_at) ||
-        a.id.localeCompare(b.id),
+    const { kept, duplicates } = keepOne(
+      await this.kinescope!.listVideosByTitle(h.id),
+      recorded,
+      (video) => video.created_at,
     );
-    const keep = recorded ?? videos[0]?.id ?? null;
-    for (const v of videos) {
-      if (v.id === keep) continue;
+    for (const v of duplicates) {
       await this.kinescope!.deleteVideo(v.id);
       this.event("VideoDuplicateDeleted", { handoffId: h.id, videoId: v.id });
     }
-    return videos.filter((v) => v.id === keep);
+    return kept ? [kept] : [];
   }
 
   /** EARS-47 — apply the Kinescope API's answer for the handoff's video. */
@@ -363,26 +353,6 @@ export class VideoHandoffService {
       this.event("VideoHandoffFailed", { handoffId, reason });
   }
 
-  private async claim(
-    handoffId: string,
-    now: Date,
-  ): Promise<LearningVideoHandoffRow | null> {
-    const [row] = await this.db
-      .update(learningVideoHandoffs)
-      .set({ leaseUntil: new Date(now.getTime() + LEASE_MS) })
-      .where(
-        and(
-          eq(learningVideoHandoffs.id, handoffId),
-          or(
-            isNull(learningVideoHandoffs.leaseUntil),
-            lt(learningVideoHandoffs.leaseUntil, now),
-          ),
-        ),
-      )
-      .returning();
-    return row ?? null;
-  }
-
   private async masterOf(masterId: string): Promise<LearningVideoMasterRow> {
     const [master] = await this.db
       .select()
@@ -395,8 +365,4 @@ export class VideoHandoffService {
   private event(name: string, fields: Record<string, unknown>): void {
     this.logger.log(JSON.stringify({ event: name, ...fields }));
   }
-}
-
-function describe(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

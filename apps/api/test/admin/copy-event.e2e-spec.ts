@@ -359,6 +359,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
          VALUES ($1, 'rutube', 'https://rutube.ru/play/embed/4432')`,
         [source.id],
       );
+      // 007 EARS-33 (#5234) — the broadcast stays with its event.
+      await pool.query(
+        `INSERT INTO event_kinescope_broadcasts
+           (event_id, state, kinescope_event_id, stream_version_seen)
+         VALUES ($1, 'finished', $2, 0)`,
+        [source.id, randomUUID()],
+      );
 
       const startsAt = "2027-03-04T16:30:00.000Z"; // 19:30 МСК
       const res = await copy(cookie, source.id, { startsAt });
@@ -479,6 +486,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       // Nothing per-occasion: no stream config, registrations or recordings.
       for (const table of [
         "stream_config",
+        "event_kinescope_broadcasts",
         "registrations",
         "event_recordings",
       ]) {

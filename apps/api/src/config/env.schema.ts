@@ -619,7 +619,7 @@ export type ApiEnv = z.infer<typeof ApiEnvSchema>;
  * marker that already differs between api-prod (`production`, also the schema
  * default) and stage-1 (`stage`), so an unset marker refuses (fail-safe).
  */
-const NON_PRODUCTION_ENVIRONMENTS: ReadonlySet<string> = new Set([
+export const NON_PRODUCTION_ENVIRONMENTS: ReadonlySet<string> = new Set([
   "stage",
   "development",
   "test",

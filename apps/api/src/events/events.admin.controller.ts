@@ -9,7 +9,6 @@ import {
   Param,
   Patch,
   Post,
-  PreconditionFailedException,
   Put,
   Query,
   Req,
@@ -18,6 +17,7 @@ import {
 import { ApiOkResponse, ApiQuery } from "@nestjs/swagger";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import {
+  type ConfigureStreamRequest,
   CopyEventRequestSchema,
   CreateEventRequestSchema,
   EVENT_ADMIN_LIST_SORT_KEYS,
@@ -27,8 +27,6 @@ import {
   type EventAdminList,
   EventAdminListQuerySchema,
   IDEMPOTENCY_KEY_HEADER,
-  IF_MATCH_HEADER,
-  parseIfMatchVersion,
   taxonomyETag,
   UpdateEventRequestSchema,
 } from "@ds/schemas";
@@ -37,7 +35,7 @@ import {
   type IdempotencyLease,
   IdempotencyService,
 } from "../taxonomy/idempotency.service.js";
-import { asBusyRefusal, TaxonomyError } from "../taxonomy/taxonomy.errors.js";
+import { TaxonomyError } from "../taxonomy/taxonomy.errors.js";
 import {
   ConfigureStreamRequestDto,
   EventAdminListDto,
@@ -48,11 +46,8 @@ import {
   EventCopyInvalidError,
   EventNotCancelledError,
   EventNotEditableError,
-  EventNotFinishedError,
   EventsService,
   EventVersionConflictError,
-  InvalidTransitionError,
-  StreamNotConfigurableError,
   type TransitionFence,
   type UploadedPdf,
 } from "./events.service.js";
@@ -62,6 +57,12 @@ import {
 } from "./event-classification.js";
 import { eventTimeZones } from "./event-city.js";
 import { withProtocolRefusalShape } from "../taxonomy/protocol-refusal-shape.js";
+import {
+  actorSub,
+  asStreamRefusal,
+  asTransitionRefusal,
+  requireIfMatch,
+} from "./event-command-http.js";
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
@@ -198,7 +199,7 @@ export class EventsAdminController {
     // conditional on the source's revision. Checked before the reservation, so
     // a missing / foreign validator burns no key.
     const ifMatch = parsed.data.asReplacement
-      ? await withProtocolRefusalShape(async () => this.requireIfMatch(req))
+      ? await withProtocolRefusalShape(async () => requireIfMatch(req))
       : undefined;
     const begun = await withProtocolRefusalShape(() =>
       this.idempotency.begin({
@@ -303,44 +304,6 @@ export class EventsAdminController {
   }
 
   /**
-   * #1593 — the precondition the lifecycle commands and the two authoring saves
-   * (007 EARS-25) carry, in the contract
-   * 014's recordings surface already established. Absent or blank is 428
-   * `PRECONDITION_REQUIRED`; present but not a validator this API issued is 412
-   * `PRECONDITION_FAILED`, because a syntactically unusable validator asserts
-   * nothing and therefore cannot pass — treating it as «no precondition» would
-   * turn a malformed header into a bypass of the whole mechanism.
-   *
-   * Raised as a `TaxonomyError` and re-shaped by {@link withProtocolRefusalShape}
-   * onto THIS surface's `{ code, message }` body: the codes are the shared ones,
-   * the envelope stays the events surface's own.
-   *
-   * @returns the raw header (it joins a fenced command idempotency fingerprint —
-   * the same key against a different validator is a different bound request) and
-   * the parsed version.
-   */
-  private requireIfMatch(req: FastifyRequest): {
-    raw: string;
-    version: number;
-  } {
-    const raw = req.headers[IF_MATCH_HEADER] as string | undefined;
-    if (!raw || raw.trim().length === 0) {
-      throw new TaxonomyError(
-        "PRECONDITION_REQUIRED",
-        "a write to an event must carry the If-Match of the version it was read at",
-      );
-    }
-    const version = parseIfMatchVersion(raw);
-    if (version === null) {
-      throw new TaxonomyError(
-        "PRECONDITION_FAILED",
-        "the If-Match validator is not one this API issued",
-      );
-    }
-    return { raw, version };
-  }
-
-  /**
    * Read the shared `multipart/form-data` authoring body — a `payload` JSON field
    * plus an optional `programPdf` file (create EARS-1 / edit EARS-2). The JSON+file
    * shape does not fit `@Body()` DTO validation, so the payload is Zod-parsed by
@@ -431,7 +394,7 @@ export class EventsAdminController {
       });
     }
     const { version } = await withProtocolRefusalShape(async () =>
-      this.requireIfMatch(req),
+      requireIfMatch(req),
     );
     try {
       const updated = await this.events.update(
@@ -585,25 +548,23 @@ export class EventsAdminController {
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<EventAdminDetail> {
     const { version } = await withProtocolRefusalShape(async () =>
-      this.requireIfMatch(req),
+      requireIfMatch(req),
     );
     try {
-      const updated = await this.events.configureStream(id, dto, version);
+      const updated = await this.events.configureStream(
+        id,
+        dto as ConfigureStreamRequest,
+        version,
+      );
       if (!updated) throw new NotFoundException("event not found");
       return this.withETag(reply, updated);
     } catch (err) {
-      if (err instanceof StreamNotConfigurableError) {
-        throw new ConflictException({
-          message: "stream config is not editable in the event's current state",
-          state: err.state,
-        });
-      }
       // 014 EARS-27 (#1741) — `ConfigureStream` is a BROADCAST command, so it is
       // refused on a `legacy` эфир with the same 409 `INVALID_TRANSITION` every
       // other cross-machine command answers. It is not a transition, so the
       // refusal reaches here as a raw domain error rather than through the
       // transition path; without this mapping it would surface as a 500.
-      throw asTransitionRefusal(err);
+      throw asStreamRefusal(err);
     }
   }
 
@@ -640,7 +601,7 @@ export class EventsAdminController {
     // #1593 — the precondition is evaluated before the command, so a caller with
     // no validator is told to read first rather than having its publish applied.
     const { version } = await withProtocolRefusalShape(async () =>
-      this.requireIfMatch(req),
+      requireIfMatch(req),
     );
     // The 003 session hook attaches the authenticated subject; the acting admin
     // `sub` keys the audit row (ADR-0003 §6). Null only if unresolved — the
@@ -918,7 +879,7 @@ export class EventsAdminController {
       // #1593 — the key's shape is checked first (it identifies the retry), then
       // the validator (it conditions the command). Both refusals precede any
       // record reservation, so a malformed request burns no key.
-      const { raw: rawIfMatch, version } = this.requireIfMatch(req);
+      const { raw: rawIfMatch, version } = requireIfMatch(req);
       expectedVersion = version;
       return this.idempotency.begin({
         key,
@@ -1049,7 +1010,7 @@ export class EventsAdminController {
     ) => Promise<EventAdminDetail | null>,
   ): Promise<EventAdminDetail> {
     const { version } = await withProtocolRefusalShape(async () =>
-      this.requireIfMatch(req),
+      requireIfMatch(req),
     );
     try {
       const updated = await run(id, actorSub(req), version);
@@ -1094,7 +1055,7 @@ export class EventsAdminController {
     // caller holding a read of any age, which is exactly the lost update the
     // named commands now refuse.
     const { version } = await withProtocolRefusalShape(async () =>
-      this.requireIfMatch(req),
+      requireIfMatch(req),
     );
     try {
       const updated = await this.events.transition(
@@ -1109,56 +1070,4 @@ export class EventsAdminController {
       throw asTransitionRefusal(err);
     }
   }
-}
-
-/**
- * Map a domain transition refusal onto its 409, or return the error untouched
- * for the global filter. The refusal CODES are the ones 014-design §3.1 + §11
- * name — `EVENT_NOT_FINISHED` (nothing published to archive) and
- * `INVALID_TRANSITION` (an edge absent from the event's own machine) — and
- * they are emitted from one place so the bare EARS-7 command and every named
- * command answer the same body for the same domain refusal.
- */
-/**
- * The acting admin's Zitadel `sub` — the actor half of both the audit row
- * (ADR-0003 §6) and the idempotency record's identity binding. Null only if
- * unresolved; the `AuthzGuard` has already refused any unauthenticated caller.
- */
-function actorSub(req: FastifyRequest): string | null {
-  return (req as { user?: { sub?: string } }).user?.sub ?? null;
-}
-
-function asTransitionRefusal(err: unknown): unknown {
-  // 014 EARS-25 (#1741) — the archive gate's refusal. The same code 014 §3
-  // already uses for «this event is not in a state where a recording may be
-  // published», read from the other direction: nothing published to archive.
-  if (err instanceof EventNotFinishedError) {
-    return new ConflictException({
-      code: "EVENT_NOT_FINISHED",
-      message: "event has no published recording to archive",
-      eventId: err.eventId,
-    });
-  }
-  if (err instanceof InvalidTransitionError) {
-    return new ConflictException({
-      code: "INVALID_TRANSITION",
-      message: "illegal lifecycle transition",
-      from: err.from,
-      to: err.to,
-    });
-  }
-  // #1593 — the stale-validator refusal. Emitted from the same one place as the
-  // domain refusals so every command answers the same body for it, and NOT
-  // fenced-stored by a fenced command: unlike the domain 409s it is not a property of
-  // the bound request against a row state — re-reading and retrying is exactly
-  // what the caller is being told to do, so freezing it into the record would
-  // make the correct next request unanswerable under that key.
-  if (err instanceof EventVersionConflictError) {
-    return new PreconditionFailedException({
-      code: "PRECONDITION_FAILED",
-      message: "the event changed since it was read; reload and retry",
-    });
-  }
-  // 024 EARS-65 — the end of an event waits for a change of a course it bears on.
-  return asBusyRefusal(err) ?? err;
 }

@@ -40,6 +40,8 @@ const LIST_MAX_PAGES = 20;
 const LIVE_LIST_MAX_PAGES = 200;
 /** Reads of a live list that keeps changing before the lookup gives up. */
 const LIVE_LIST_MAX_READS = 4;
+/** One limit for a whole lookup: an operator waits for it (#5238, review). */
+const LIVE_LOOKUP_LIMIT_MS = 20_000;
 const LIVE_NAME_MAX = 140;
 /** «live stream not started» — HTTP 400 or 409 (#4987, «Measured on Kinescope»). */
 const NOTHING_TO_END = 400223;
@@ -64,6 +66,7 @@ export interface KinescopeApiClientOptions {
   fetchImpl?: KinescopeFetchLike;
   logger?: KinescopeCallLogger;
   timeoutMs?: number;
+  lookupLimitMs?: number;
   /** The environment's live project; without it every live call is refused here. */
   liveProjectId?: string | null;
 }
@@ -127,6 +130,7 @@ export class KinescopeApiClient implements KinescopeApi {
   private readonly fetchImpl: KinescopeFetchLike;
   private readonly logger: KinescopeCallLogger;
   private readonly timeoutMs: number;
+  private readonly lookupLimitMs: number;
   private readonly liveProjectId: string | null;
 
   constructor(
@@ -138,6 +142,7 @@ export class KinescopeApiClient implements KinescopeApi {
       options.fetchImpl ?? (globalThis.fetch as KinescopeFetchLike);
     this.logger = options.logger ?? nestLogger();
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.lookupLimitMs = options.lookupLimitMs ?? LIVE_LOOKUP_LIMIT_MS;
     this.liveProjectId = options.liveProjectId ?? null;
   }
 
@@ -345,9 +350,10 @@ export class KinescopeApiClient implements KinescopeApi {
     creationId: string,
   ): Promise<KinescopeLiveEvent[]> {
     const operation = "live.event.list";
+    const limit = AbortSignal.timeout(this.lookupLimitMs);
     let before: Set<string> | null = null;
     for (let read = 1; read <= LIVE_LIST_MAX_READS; read += 1) {
-      const list = await this.readLiveList(operation, creationId);
+      const list = await this.readLiveList(operation, creationId, limit);
       if (list === null) {
         before = null;
         continue;
@@ -366,6 +372,7 @@ export class KinescopeApiClient implements KinescopeApi {
   private async readLiveList(
     operation: string,
     creationId: string,
+    limit: AbortSignal,
   ): Promise<{
     ids: Set<string>;
     found: KinescopeLiveEvent[];
@@ -386,7 +393,7 @@ export class KinescopeApiClient implements KinescopeApi {
         operation,
         "GET",
         `${API_ORIGIN}/v2/live/events?${query.toString()}`,
-        { logged: { creationId } },
+        { logged: { creationId }, limit },
       );
       const parsed = ListEnvelope.extend({
         data: z.array(LiveEventAnswer),
@@ -574,6 +581,8 @@ export class KinescopeApiClient implements KinescopeApi {
       /** A provider error code that is an answer: resolves to {@link ALLOWED_CODE}. */
       allowCode?: number;
       logged?: LiveCallSubject;
+      /** The limit of the operation this call is a part of. */
+      limit?: AbortSignal;
     } = {},
   ): Promise<unknown> {
     const started = Date.now();
@@ -590,7 +599,10 @@ export class KinescopeApiClient implements KinescopeApi {
         ...(options.body === undefined
           ? {}
           : { body: JSON.stringify(options.body) }),
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.any([
+          AbortSignal.timeout(this.timeoutMs),
+          ...(options.limit ? [options.limit] : []),
+        ]),
       });
     } catch (error) {
       const outcome = transportOutcome(error);

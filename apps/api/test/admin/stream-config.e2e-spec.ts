@@ -375,19 +375,42 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
     });
 
+    /** The broadcast the platform created for the event (`kinescope-broadcast.e2e-spec.ts`). */
+    const broadcast = (id: string, state: "ready" | "creating") =>
+      pool.query(
+        `INSERT INTO event_kinescope_broadcasts
+           (event_id, state, kinescope_event_id, stream_version_seen)
+         VALUES ($1, $2, $3, 0)`,
+        [id, state, state === "ready" ? VALID_EMBED_REFS.kinescope : null],
+      );
+
     it("007 EARS-32: on a live event every provider gives way to every other one", async () => {
       const cookie = await session(uniqueEmail("admin"), "platform_admin");
       const { id } = await createDraft(cookie);
       await forceState(id, "live");
-      for (const from of TYPED_STREAM_PROVIDERS)
-        for (const to of TYPED_STREAM_PROVIDERS) {
+      await pool.query(
+        "DELETE FROM event_kinescope_broadcasts WHERE kinescope_event_id = $1",
+        [VALID_EMBED_REFS.kinescope],
+      );
+      await broadcast(id, "ready");
+      // Kinescope and CDNvideo first: the pair the broadcasts run on.
+      const providers = [
+        "kinescope",
+        "cdnvideo",
+        ...STREAM_PROVIDERS.filter(
+          (p) => p !== "kinescope" && p !== "cdnvideo",
+        ),
+      ] as const;
+      for (const from of providers)
+        for (const to of providers) {
           if (from === to) continue;
           for (const provider of [from, to]) {
             const embedRef = VALID_EMBED_REFS[provider];
-            const res = await configureStream(cookie, id, {
-              provider,
-              embedRef,
-            });
+            const res = await configureStream(
+              cookie,
+              id,
+              provider === "kinescope" ? { provider } : { provider, embedRef },
+            );
             expect(res.statusCode, `${from} → ${to}: ${res.body}`).toBe(200);
             expect(res.json()).toMatchObject({
               state: "live",
@@ -399,6 +422,34 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
             embed_ref: VALID_EMBED_REFS[to],
           });
         }
+    });
+
+    it("007 EARS-32: Kinescope with no ready broadcast is refused (409) and the stream stays", async () => {
+      const cookie = await session(uniqueEmail("admin"), "platform_admin");
+      const { id } = await createDraft(cookie);
+      const stream = {
+        provider: "cdnvideo",
+        embedRef: VALID_EMBED_REFS.cdnvideo,
+      };
+      await configureStream(cookie, id, stream);
+      await forceState(id, "live");
+      for (const arrangeRecord of [
+        () => Promise.resolve(),
+        () => broadcast(id, "creating"),
+      ]) {
+        await arrangeRecord();
+        const res = await configureStream(cookie, id, {
+          provider: "kinescope",
+        });
+        expect(res.statusCode).toBe(409);
+        expect(res.json()).toMatchObject({
+          code: "KINESCOPE_BROADCAST_NOT_READY",
+        });
+        expect(await persistedConfig(id)).toEqual({
+          provider: stream.provider,
+          embed_ref: stream.embedRef,
+        });
+      }
     });
 
     it("007 EARS-32: a save read before the room was opened is refused (412) and changes nothing", async () => {

@@ -35,7 +35,6 @@ import { withRequestAuditContext } from "../audit/audit-context.tx.js";
 import { assertEventClassification } from "./event-classification.js";
 import {
   type AcademyEventFacets,
-  type ConfigureStreamRequest,
   type EventAudience,
   type EventAdminListQuery,
   type EventSpecialtyLink,
@@ -264,6 +263,40 @@ const activeStreamOf = (eventId: string) =>
     eq(streamConfig.eventId, eventId),
     eq(streamConfig.recordStatus, "active"),
   );
+
+/**
+ * Write the one stream of an event and answer its new version. The caller holds the
+ * event's row: every stream change locks it first.
+ *
+ * #1278 (§3.6 rule 2): because the PK is the event id there is exactly one
+ * retained config row per event, so re-configuring a stream that was retired is
+ * the explicit RESTORE of that same row — `record_status` back to `active` with
+ * `deleted_at` cleared — never a second row and never a delete-then-insert.
+ *
+ * 006 EARS-25 — the version starts at 1, so that the first stream of a `live`
+ * event is newer than the `0` its open rooms know.
+ */
+export async function writeStream(
+  tx: Tx,
+  eventId: string,
+  { provider, embedRef }: StreamConfig,
+): Promise<number> {
+  const [written] = await tx
+    .insert(streamConfig)
+    .values({ eventId, provider, embedRef, version: 1 })
+    .onConflictDoUpdate({
+      target: streamConfig.eventId,
+      set: {
+        provider,
+        embedRef,
+        version: sql`${streamConfig.version} + 1`,
+        recordStatus: "active",
+        deletedAt: null,
+      },
+    })
+    .returning({ version: streamConfig.version });
+  return written!.version;
+}
 
 /**
  * The event is not removed (#1278). Exported so every public read that counts
@@ -1174,18 +1207,10 @@ export class EventsRepository {
    * compare-and-set on `expectedVersion` runs first (007 EARS-25): when no row
    * matches, nothing is written and the answer is `null`. The aggregate returned
    * is the one this transaction wrote, so its version never includes a later save.
-   *
-   * #1278 (§3.6 rule 2): because the PK is the event id there is exactly one
-   * retained config row per event, so re-configuring a stream that was retired is
-   * the explicit RESTORE of that same row — `record_status` back to `active` with
-   * `deleted_at` cleared — never a second row and never a delete-then-insert.
-   *
-   * 006 EARS-25 — the version starts at 1, so that the first stream of a `live`
-   * event is newer than the `0` its open rooms know.
    */
   async upsertStreamConfig(
     eventId: string,
-    input: ConfigureStreamRequest,
+    stream: StreamConfig,
     expectedVersion: number,
   ): Promise<(EventAggregate & { streamVersion: number }) | null> {
     // 010 EARS-3/5 — attribute the stream_config write to the acting admin.
@@ -1208,24 +1233,11 @@ export class EventsRepository {
         )
         .returning();
       if (!row) return null;
-      const stream = { provider: input.provider, embedRef: input.embedRef };
-      const [written] = await tx
-        .insert(streamConfig)
-        .values({ eventId, ...stream, version: 1 })
-        .onConflictDoUpdate({
-          target: streamConfig.eventId,
-          set: {
-            ...stream,
-            version: sql`${streamConfig.version} + 1`,
-            recordStatus: "active",
-            deletedAt: null,
-          },
-        })
-        .returning({ version: streamConfig.version });
+      const streamVersion = await writeStream(tx, eventId, stream);
       return {
         event: row,
         streamConfig: stream,
-        streamVersion: written!.version,
+        streamVersion,
         programPdf: await firstProgrammeFile(tx, eventId),
         specialtyLinks: await specialtiesOf(tx, eventId),
       };

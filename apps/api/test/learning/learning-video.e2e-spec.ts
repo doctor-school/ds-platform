@@ -132,6 +132,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         webhookCredentials: WEBHOOK,
         applyAccountSettings: false,
         webhookUrl: null,
+        production: false,
         reconcileEveryMin: 24 * 60,
         handoffGiveUpHours: GIVE_UP_HOURS,
       };

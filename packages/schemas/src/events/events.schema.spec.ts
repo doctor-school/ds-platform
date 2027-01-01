@@ -657,24 +657,28 @@ describe("007 events schema", () => {
       ]);
     });
 
-    it("EARS-3: refuses a typed kinescope source on provider (024 EARS-44: only a done handoff writes one)", () => {
-      const result = ConfigureStreamRequestSchema.safeParse({
-        provider: "kinescope",
-        embedRef: "5b2f8a3c-1d4e-4f60-9a7b-8c9d0e1f2a3b",
-      });
-      expect(result.success).toBe(false);
-      expect(result.error?.issues[0]?.path).toEqual(["provider"]);
+    it("007 EARS-29: refuses a Kinescope reference in any shape", () => {
+      for (const embedRef of [VALID_EMBED_REFS.kinescope, "", null])
+        expect(
+          ConfigureStreamRequestSchema.safeParse({
+            provider: "kinescope",
+            embedRef,
+          }).success,
+        ).toBe(false);
+    });
+
+    it("007 EARS-32: takes Kinescope with no reference", () => {
+      expect(
+        ConfigureStreamRequestSchema.parse({ provider: "kinescope" }),
+      ).toEqual({ provider: "kinescope" });
     });
 
     it("EARS-3: accepts each provider from the closed enum + a realistic provider-scoped id", () => {
       for (const provider of TYPED_STREAM_PROVIDERS) {
         const embedRef = VALID_EMBED_REFS[provider];
-        const parsed = ConfigureStreamRequestSchema.parse({
-          provider,
-          embedRef,
-        });
-        expect(parsed.provider).toBe(provider);
-        expect(parsed.embedRef).toBe(embedRef);
+        expect(
+          ConfigureStreamRequestSchema.parse({ provider, embedRef }),
+        ).toEqual({ provider, embedRef });
       }
     });
 
@@ -702,8 +706,8 @@ describe("007 events schema", () => {
         ConfigureStreamRequestSchema.parse({
           provider: "youtube",
           embedRef: "  dQw4w9WgXcQ  ",
-        }).embedRef,
-      ).toBe("dQw4w9WgXcQ");
+        }),
+      ).toEqual({ provider: "youtube", embedRef: "dQw4w9WgXcQ" });
     });
 
     it("EARS-3: rejects a garbage embed reference matching no provider id shape (Stage-B «ччсапп», #665)", () => {

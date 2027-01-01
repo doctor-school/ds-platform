@@ -527,7 +527,7 @@ EARS-2…EARS-6, EARS-11 and EARS-16 are read under [004 «Amendment — 2026-12
 
 **Provenance.** The owner, 2026-10-28, verbatim: «Да, завести. Разумеется, если речь идёт про отображение кол-ва при включенной соответствующей настройке».
 
-**The rule now (EARS-30).** Where the block is served a presence count of zero, it shall render exactly as where it is served none: the meta line reads «<school> · до <time>», with no «0» and no stray separator. A count of one or more reads «N в комнате», as before. The rule stands in the shared feed model, so it holds on both storefronts and for every reader who is served the number.
+**The rule now (EARS-30).** Where the block is served a presence count of zero, it shall render exactly as where it is served none: the meta line reads «<school> · до <time>», with no «0» and no stray separator. A count of one or more reads «N в комнате», as before. The rule stands in the shared feed model, so it holds on both storefronts and for every reader who is served the number. Leaving out the zero for a staff reader while the option is off is the lead's decision; the owner's words above cover the option being on.
 
 **Verification.** `it('019 EARS-30: ...')` in `packages/events-storefront/src/model/feed.test.ts`: zero leaves the same line as `null`; one is the first count shown.
 

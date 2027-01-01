@@ -2483,10 +2483,9 @@ Then(
     await expect(
       page.getByRole("heading", { level: 1, name: "События", exact: true }),
     ).toBeVisible();
+    // The guest has chosen no specialty, so the feed reads every one (#2918).
     await expect(
-      page.getByText("События по вашей специальности и смежным", {
-        exact: true,
-      }),
+      page.getByText("События по всем специальностям", { exact: true }),
     ).toBeVisible();
     await expect(
       academyPage.getByRole("heading", {
@@ -2940,8 +2939,9 @@ async function expectMobileFacetsOperable(page: Page): Promise<void> {
     exact: true,
   });
   for (const [label, value] of [
-    ["Все специальности", "all"],
-    ["Моя и смежные", null],
+    // A guest with no specialty: «Все специальности» is the unwritten default.
+    ["Моя и смежные", "mine-and-adjacent"],
+    ["Все специальности", null],
   ] as const) {
     const option = specialty.getByRole("button", { name: label, exact: true });
     await option.click();

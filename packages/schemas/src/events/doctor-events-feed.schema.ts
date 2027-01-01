@@ -199,9 +199,10 @@ export const DoctorEventsFeedTargetingSchema = z
     adjacentDirectionIds: z.array(z.string()),
     /**
      * 019 LD-9 / EARS-9 — `true` exactly when the viewer's default «Моя и
-     * смежные» scope — own plus adjacent areas — has no upcoming event. It describes the viewer, not the query, so every read
-     * reports it whatever scope the URL names: the page's default scope for
-     * this viewer is then «Все специальности» (selected, not counted), and an
+     * смежные» scope — own plus adjacent areas — has no upcoming event, or the
+     * viewer has chosen no specialty and so has no such scope (#2918). It
+     * describes the viewer, not the query, so every read reports it whatever
+     * scope the URL names: the page's default scope for this viewer is then «Все специальности» (selected, not counted), and an
      * explicit «Моя и смежные» is a counted narrowing. Only a read naming no
      * `specialty` falls back to every specialty on it (`mode: "all"`).
      */

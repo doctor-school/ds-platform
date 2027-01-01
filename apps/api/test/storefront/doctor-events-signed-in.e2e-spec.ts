@@ -335,6 +335,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const anonymous = await feedIds({});
       expect(anonymous.targeting.mode).toBe("all");
       expect(anonymous.targeting.specialtyReference).toBeNull();
+      // LD-9: the page reads this visitor's default scope from the fact (#2918).
+      expect(anonymous.targeting.defaultScopeEmpty).toBe(true);
       expect(anonymous.ids).toEqual(
         expect.arrayContaining([ownUpcoming, otherUpcoming]),
       );
@@ -353,6 +355,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       const untargeted = await feedIds({ session: emptySession });
       expect(untargeted.targeting.mode).toBe("all");
       expect(untargeted.targeting.specialtyReference).toBeNull();
+      expect(untargeted.targeting.defaultScopeEmpty).toBe(true);
       expect(untargeted.ids).toEqual(
         expect.arrayContaining([ownUpcoming, otherUpcoming]),
       );

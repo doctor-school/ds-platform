@@ -116,7 +116,8 @@ export interface EventsFeedPage {
   readonly matching: number;
   /**
    * 019 LD-9 / EARS-9 (doctor host) — the doctor's default «Моя и смежные»
-   * (own plus adjacent areas) has no upcoming event. A fact about the visitor, reported on every read whatever
+   * (own plus adjacent areas) has no upcoming event, or the visitor has chosen
+   * no specialty. A fact about the visitor, reported on every read whatever
    * scope the URL names: this visitor's default scope is «Все специальности».
    */
   readonly defaultScopeEmpty?: boolean;

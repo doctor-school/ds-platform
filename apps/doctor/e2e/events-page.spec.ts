@@ -214,9 +214,39 @@ test.describe("at 1440 px", () => {
     await expect(facets.getByText(/Применено/)).toHaveCount(0);
   });
 
+  test("019 EARS-9: a guest with no specialty opens on «Все специальности», and an empty picked specialty offers no adjacent ones (#2918)", async ({
+    page,
+  }) => {
+    await page.goto("/events?month=2026-09");
+    await expect(page.getByTestId("events-feed-subline-scope")).toHaveText(
+      "События по всем специальностям",
+    );
+    const specialty = panel(page).getByRole("group", { name: "Специальность" });
+    await expect(
+      specialty.getByRole("button", { name: "Все специальности" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(panel(page).getByText(/Применено/)).toHaveCount(0);
+
+    // LD-9: removing the pick falls back to every specialty, so there are no
+    // adjacent ones to offer.
+    await page.goto("/events?month=2026-09&specialty=nevrologiya");
+    const empty = page.getByTestId("events-feed-empty");
+    await expect(
+      empty.getByRole("link", { name: "Сбросить фильтры" }),
+    ).toBeVisible();
+    await expect(
+      empty.getByRole("link", { name: "Показать смежные специальности" }),
+    ).toHaveCount(0);
+  });
+
   test("NEW: the three specialty states round-trip through the URL; the empty-by-specialty offer widens to adjacent (row 59)", async ({
     page,
   }) => {
+    // A guest with a remembered specialty. The `__Host-` cookie needs https and
+    // this tier is http, so it rides a request header (`home-events.spec.ts`).
+    await page.setExtraHTTPHeaders({
+      cookie: "__Host-ds_specialty=00000000-0000-4000-8000-000000000001",
+    });
     await page.goto("/events?month=2026-09");
     const specialty = panel(page).getByRole("group", { name: "Специальность" });
     await expect(

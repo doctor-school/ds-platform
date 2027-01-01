@@ -859,6 +859,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const feed = DoctorEventsFeedSchema.parse(response.json());
       expect(feed.targeting.mode).toBe("all");
       expect(feed.targeting.specialtyReference).toBeNull();
+      expect(feed.targeting.defaultScopeEmpty).toBe(true);
       expect(feed.targeting.directionIds).toEqual([]);
       // The untargeted read is the WIDE one — the events a targeted read would
       // have hidden are present, so this is a degradation, not an empty feed.
@@ -1021,6 +1022,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
       });
       expect(all.targeting.mode).toBe("all");
       expect(all.targeting.defaultScopeEmpty).toBe(false);
+    });
+
+    it("EARS-9.7: a visitor with no specialty has no «Моя и смежные» — every read reports «Все специальности» as their default, whatever scope the URL names (#2918)", async () => {
+      for (const query of [
+        "",
+        "?specialty=all",
+        "?specialty=mine-and-adjacent",
+        `?specialty=${adjacentCarryingCode}`,
+      ]) {
+        const response = await app.inject({
+          method: "GET",
+          url: `/v1/storefront/doctor/events${query}`,
+        });
+        expect(response.statusCode).toBe(200);
+        const { targeting } = DoctorEventsFeedSchema.parse(response.json());
+        expect(targeting.defaultScopeEmpty, query).toBe(true);
+      }
     });
 
     it("D10: every feed read carries the api's today (МСК), whatever extent the URL echoes", async () => {

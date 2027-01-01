@@ -765,6 +765,21 @@ function rememberedGuestSpecialty(cookieHeader) {
 }
 
 /**
+ * The scope fact of 019 LD-9 as the real api reports it: a guest who has chosen
+ * no specialty reads every one by default (#2918).
+ */
+function targetingOf(cookieHeader) {
+  const specialty = rememberedGuestSpecialty(cookieHeader);
+  return {
+    mode: specialty === null ? "all" : "general",
+    specialtyReference: specialty?.id ?? null,
+    directionIds: [],
+    adjacentDirectionIds: [],
+    defaultScopeEmpty: specialty === null,
+  };
+}
+
+/**
  * #4550 — one public event page and how many times it was read since the last
  * `GET /__e2e/event-page-reads`, which also clears the count.
  */
@@ -953,12 +968,7 @@ const server = createServer((request, response) => {
       // The month grid's pills (gate row 53): the month's fixture events
       // under the same facets the feed honours.
       entries: monthEntries(month, url),
-      targeting: {
-        mode: "general",
-        specialtyReference: null,
-        directionIds: [],
-        adjacentDirectionIds: [],
-      },
+      targeting: targetingOf(request.headers.cookie),
     });
   }
 
@@ -987,12 +997,7 @@ const server = createServer((request, response) => {
           nextFrom: null,
           remaining: 0,
           nextBatch: 0,
-          targeting: {
-            mode: "general",
-            specialtyReference: null,
-            directionIds: [],
-            adjacentDirectionIds: [],
-          },
+          targeting: targetingOf(request.headers.cookie),
         });
       }
       const days = PAST_DAYS.filter(
@@ -1019,12 +1024,7 @@ const server = createServer((request, response) => {
                   (group) => group.day >= nextFrom && group.day < from,
                 ),
               ),
-        targeting: {
-          mode: "general",
-          specialtyReference: null,
-          directionIds: [],
-          adjacentDirectionIds: [],
-        },
+        targeting: targetingOf(request.headers.cookie),
       });
     }
     // The window is `[from, to)` — an INCLUSIVE lower and an EXCLUSIVE upper
@@ -1110,12 +1110,7 @@ const server = createServer((request, response) => {
       remaining,
       // N: exactly what the next step adds.
       nextBatch,
-      targeting: {
-        mode: "general",
-        specialtyReference: null,
-        directionIds: [],
-        adjacentDirectionIds: [],
-      },
+      targeting: targetingOf(request.headers.cookie),
     });
   }
 

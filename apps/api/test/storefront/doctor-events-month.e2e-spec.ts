@@ -540,6 +540,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
       expect(anonymous.targeting.mode).toBe("all");
       expect(anonymous.targeting.specialtyReference).toBeNull();
+      expect(anonymous.targeting.defaultScopeEmpty).toBe(true);
       // Untargeted means WIDER, never gated: the look-alike direction that the
       // targeted read excludes is readable here.
       const cell = anonymous.days.find((day) => day.date === plainDay);

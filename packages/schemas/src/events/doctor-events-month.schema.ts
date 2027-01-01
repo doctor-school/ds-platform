@@ -47,8 +47,8 @@ import { MonthBroadcastEntrySchema, YEAR_PARAM } from "./events.schema.js";
  * `targeting` is the SAME envelope field the feed carries, so the grid and the
  * feed of one screen share one scope (019 LD-9): `defaultScopeEmpty` reports,
  * on every read, that the viewer's default «Моя и смежные» (own plus
- * adjacent areas) has no upcoming event; when
- * the URL names no scope, both then fall back to every specialty
+ * adjacent areas) has no upcoming event, or that the viewer has chosen no
+ * specialty; when the URL names no scope, both then fall back to every specialty
  * (`mode: "all"`); an empty month
  * with facets applied is a facet problem. No second discriminator vocabulary is
  * invented for the grid.

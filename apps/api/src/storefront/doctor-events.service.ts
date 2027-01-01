@@ -452,8 +452,9 @@ export class DoctorEventsService {
    * The read's targeting. `defaultScopeEmpty` describes the VISITOR, not the
    * query (019 LD-9 / EARS-9): whether the visitor's default «Моя и смежные»
    * — own and adjacent, by specialty link or by direction — holds no upcoming
-   * doctors event. It
-   * is reported on every read, whatever scope the URL names, so the page knows
+   * doctors event, or there is no such scope because the visitor has chosen no
+   * specialty (#2918). It is reported on every read, whatever scope the URL
+   * names, so the page knows
    * this visitor's default scope. Only an ABSENT `specialty` — the default
    * «Моя и смежные» — falls back to every specialty on it; an explicit
    * `specialty` (`mine-and-adjacent` included) is never replaced. «Upcoming»
@@ -468,7 +469,7 @@ export class DoctorEventsService {
     const today = doctorEventsFeedDayOf(now);
     const own = await this.resolveScope("mine-and-adjacent", remembered);
     const defaultScopeEmpty =
-      own.reach !== null &&
+      own.reach === null ||
       !(await this.repository.hasUpcomingEventOn(
         own.reach,
         eventHorizonUpcomingReach(today, today),

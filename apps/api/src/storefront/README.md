@@ -148,7 +148,7 @@ another visitor.
 - **The default scope falls back like the feed's** (LD-9): the grid carries the
   feed's own `targeting` envelope. Every read reports `defaultScopeEmpty`
   (the doctor's default «Моя и смежные» — own plus adjacent areas — has no
-  upcoming event), whatever scope
+  upcoming event, or the visitor has chosen no specialty), whatever scope
   the URL names; a read naming no `specialty` then answers `mode: "all"`, so the
   month counts every specialty, as the feed does; an explicit `specialty` is
   never replaced. The only empty grid left is

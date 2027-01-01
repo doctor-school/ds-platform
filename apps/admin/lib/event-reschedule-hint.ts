@@ -1,9 +1,8 @@
 import type { EventAdminDetail } from "@ds/schemas";
 import {
-  startFieldValue,
-  typedInstant,
+  startMoment,
+  type StoredEventTime,
   type TypedStart,
-  typingZone,
 } from "@/lib/event-time";
 
 /**
@@ -15,25 +14,12 @@ import {
  */
 export function showsRescheduleHint(
   detail:
-    | Pick<
-        EventAdminDetail,
-        "state" | "startsAt" | "participationFormat" | "venueTimeZone"
-      >
+    | (Omit<StoredEventTime, "durationMin"> & Pick<EventAdminDetail, "state">)
     | undefined,
   fields: TypedStart,
 ): boolean {
   if (!detail || detail.state !== "published") return false;
-  // The untouched hours in the untouched zone keep the stored instant, which
-  // the wall clock cannot always name (the second of two repeated hours).
-  const untouched =
-    fields.startsAt.slice(0, 16) === startFieldValue(detail) &&
-    typingZone(fields) ===
-      typingZone({
-        participationFormat: detail.participationFormat,
-        venueTimeZone: detail.venueTimeZone ?? "",
-      });
-  if (untouched) return false;
-  const next = typedInstant(fields);
+  const next = startMoment(fields, detail);
   return (
     next !== null && next.getTime() !== new Date(detail.startsAt).getTime()
   );

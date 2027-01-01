@@ -7,6 +7,7 @@ import {
   bootstrapRegistrarAccount,
   createPublishedEvent,
   eventSlugFromRoster,
+  fillDateTime,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
 import { registerDoctorThroughPlatform } from "./support/congress-roster";
@@ -465,7 +466,7 @@ test.describe("044 EARS-34 — attendance per event day on the roster", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInAsAdmin(page);
     await page.goto(`/events/${eventId}`);
-    await page.locator("#startsAt").fill(`${DAY_2}T12:00`);
+    await fillDateTime(page.locator("#startsAt"), `${DAY_2}T12:00`);
     await page.getByTestId("submit-event").click();
     await expect(page.getByTestId("edit-ok")).toBeVisible({ timeout: 20_000 });
 

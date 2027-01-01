@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   addEventSpecialty,
   chooseEventClassification,
+  fillDateTime,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
 
@@ -35,7 +36,7 @@ async function openCreate(page: Page, title: string): Promise<void> {
   await page.goto("/events/create");
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Школа терапии");
-  await page.locator("#startsAt").fill("2031-07-17T19:00");
+  await fillDateTime(page.locator("#startsAt"), "2031-07-17T19:00");
 }
 
 test.describe("#2612 — specialties on the event form", () => {

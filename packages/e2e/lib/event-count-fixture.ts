@@ -1,3 +1,4 @@
+import { fillDateTime } from "../admin/date-time-field";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
@@ -558,7 +559,7 @@ export class EventCountWorld {
     countOperation("count editor: school");
     await this.page.locator("#school").fill("Кардиология");
     countOperation("count editor: starts-at");
-    await this.page.locator("#startsAt").fill(msk);
+    await fillDateTime(this.page.locator("#startsAt"), msk);
     countOperation("count editor: duration");
     await this.page.locator("#durationMin").fill("90");
     countOperation("count editor: pdf");

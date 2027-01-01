@@ -1,7 +1,11 @@
 ﻿import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { addEventSpecialty, runLifecycleAction } from "@ds/e2e/admin-events";
+import {
+  addEventSpecialty,
+  fillDateTime,
+  runLifecycleAction,
+} from "@ds/e2e/admin-events";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { expect, request, type Page, type Response } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
@@ -236,13 +240,12 @@ Given(
     await expect(page.getByTestId("event-form")).toBeVisible();
     await page.locator("#title").fill(`Событие связей ${randomUUID()}`);
     await page.locator("#school").fill("Кардиология");
-    await page
-      .locator("#startsAt")
-      .fill(
-        new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
-          .toISOString()
-          .slice(0, 16),
-      );
+    await fillDateTime(
+      page.locator("#startsAt"),
+      new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
+        .toISOString()
+        .slice(0, 16),
+    );
     await page.locator("#durationMin").fill("90");
     await page.getByTestId("event-kind").selectOption(kinds[0]!.id as string);
     await page.getByTestId("event-audience").selectOption("doctors");

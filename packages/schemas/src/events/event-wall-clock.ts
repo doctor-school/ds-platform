@@ -52,6 +52,47 @@ export function instantToWallClock(instant: Date, timeZone: string): string {
   return new Date(shifted).toISOString().slice(0, 16);
 }
 
+/** The wall-clock value of the end: `minutes` after `start`, by the clock of `timeZone`. */
+export function wallClockOfEnd(
+  start: Date,
+  minutes: number,
+  timeZone: string,
+): string {
+  return instantToWallClock(
+    new Date(start.getTime() + minutes * 60_000),
+    timeZone,
+  );
+}
+
+/**
+ * The length in minutes a typed end gives an event (007 EARS-27): the end itself
+ * is never stored. `null` when the end names no moment; zero or less when it is
+ * not later than the start.
+ *
+ * `storedMinutes`, the length the event already has, wins while the end it gives
+ * reads the same on the wall: the clock names only the first of two repeated
+ * hours, and an end nobody changed must not change the length.
+ */
+export function minutesToTypedEnd(
+  start: Date,
+  endLocal: string,
+  timeZone: string,
+  storedMinutes: number | null,
+): number | null {
+  if (
+    storedMinutes !== null &&
+    wallClockOfEnd(start, storedMinutes, timeZone) === endLocal
+  ) {
+    return storedMinutes;
+  }
+  const end = wallClockToInstant(endLocal, timeZone);
+  // The start may carry seconds the wall clock does not show.
+  return (
+    end &&
+    Math.floor(end.getTime() / 60_000) - Math.floor(start.getTime() / 60_000)
+  );
+}
+
 /**
  * Whether `value` is an IANA zone name (007-design «Commands»): the runtime
  * resolves it, and it is not an offset. `Intl.supportedValuesOf("timeZone")` is

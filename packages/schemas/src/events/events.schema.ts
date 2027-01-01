@@ -3,6 +3,7 @@ import { OffsetInstantInputSchema } from "../instant-input.js";
 
 import {
   EVENT_CITY_INPUT_SHAPE,
+  EVENT_LENGTH_MAX_MINUTES,
   EVENT_VENUE_SHAPE,
   EventVenueTimeZoneSchema,
   type EventTimeRefusal,
@@ -645,13 +646,17 @@ export const CreateEventFieldsSchema = z.object({
   startsAtMsk: z.string().regex(MSK_LOCAL_DATETIME).optional(),
   /** In person: the same wall-clock value in the zone of the city (007 EARS-26). */
   startsAtLocal: LocalStartSchema.optional(),
+  /** In person: the end in the same clock; the server stores the length (007 EARS-27). */
+  endsAtLocal: LocalStartSchema.optional(),
   /** 007 EARS-26 — the city: required in person, optional for a hybrid event. */
   ...EVENT_CITY_INPUT_SHAPE,
+  /** Online and hybrid: the length in minutes. */
   durationMin: z.coerce
     .number()
     .int()
     .positive()
-    .max(24 * 60),
+    .max(EVENT_LENGTH_MAX_MINUTES.online)
+    .optional(),
   description: z.string().trim().max(20_000).default(""),
   /**
    * The text labels «Для кого» of an event of the audience `experts`; a value
@@ -700,26 +705,28 @@ export const CreateEventFieldsSchema = z.object({
 });
 
 /**
- * {@link CreateEventFieldsSchema} with the start in the one field of the format
- * (007 EARS-26): `startsAtLocal` in person, `startsAtMsk` otherwise.
+ * {@link CreateEventFieldsSchema} with the time in the one pair of the format
+ * (007 EARS-26, EARS-27): `startsAtLocal` with `endsAtLocal` in person,
+ * `startsAtMsk` with `durationMin` otherwise.
  */
 export const CreateEventRequestSchema = CreateEventFieldsSchema.superRefine(
   (event, ctx) => {
+    const local = ["startsAtLocal", "endsAtLocal"] as const;
+    const msk = ["startsAtMsk", "durationMin"] as const;
     const inPerson = event.participationFormat === "offline";
-    const [own, foreign] = inPerson
-      ? (["startsAtLocal", "startsAtMsk"] as const)
-      : (["startsAtMsk", "startsAtLocal"] as const);
-    if (event[own] === undefined) {
+    for (const field of inPerson ? local : msk) {
+      if (event[field] !== undefined) continue;
       ctx.addIssue({
         code: "custom",
-        path: [own],
+        path: [field],
         params: { reason: "required" satisfies EventTimeRefusal },
       });
     }
-    if (event[foreign] !== undefined) {
+    for (const field of inPerson ? msk : local) {
+      if (event[field] === undefined) continue;
       ctx.addIssue({
         code: "custom",
-        path: [foreign],
+        path: [field],
         params: { reason: "format" satisfies EventTimeRefusal },
       });
     }
@@ -823,13 +830,20 @@ export const UpdateEventRequestSchema = z.object({
    * With neither key a new zone keeps the stored hours (007 EARS-28).
    */
   startsAtLocal: LocalStartSchema.optional(),
+  /** The end beside it (007 EARS-27); omitted keeps the length. */
+  endsAtLocal: LocalStartSchema.optional(),
   /** 007 EARS-26 — the city; omitted leaves it, `null` clears it. */
   ...EVENT_CITY_INPUT_SHAPE,
+  /**
+   * The length in minutes, for an event whose time is МСК. The limit of the format
+   * the edit leaves is the server's to check: an архивный эфир held in person
+   * takes minutes too.
+   */
   durationMin: z.coerce
     .number()
     .int()
     .positive()
-    .max(24 * 60)
+    .max(EVENT_LENGTH_MAX_MINUTES.offline)
     .optional(),
   description: z.string().trim().max(20_000).optional(),
   /** As on create, against the audience the edit leaves the event with. */

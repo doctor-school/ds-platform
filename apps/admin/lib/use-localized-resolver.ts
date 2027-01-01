@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { FieldValues, Resolver } from "react-hook-form";
 import type { z } from "zod";
+import { EVENT_LENGTH_MAX_MINUTES } from "@ds/schemas";
 
 /**
  * Localized zod→RHF resolver boundary for the admin forms (#665).
@@ -210,14 +211,40 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
     return issue.code === "too_big" ? t("durationMax") : t("duration");
   }
 
-  // Duration (minutes) — a positive integer, ≤ 24h. An empty/NaN/zero/negative
-  // value all resolve to the same "≥ 1 minute" guidance; an over-cap value to its own.
+  // Duration (minutes) — a positive integer up to the limit of the format (007
+  // EARS-27). An empty/NaN/zero/negative value all resolve to the same "≥ 1 minute"
+  // guidance; an over-cap value to the sentence of its limit.
   if (has("durationMin")) {
-    return issue.code === "too_big" ? t("durationMax") : t("duration");
+    if (issue.code !== "too_big") return t("duration");
+    return Number(issue.maximum) > EVENT_LENGTH_MAX_MINUTES.online
+      ? t("durationMaxInPerson")
+      : t("durationMax");
   }
 
-  // The start — an empty or malformed datetime (regex), or a time the clocks of
-  // the city skip (007 EARS-28).
+  // A typed date and time that is not whole (007 EARS-26, EARS-27).
+  if (
+    (has("startsAt") || has("endsAt")) &&
+    issue.params?.reason === "unfinished"
+  ) {
+    return t("dateTimeUnfinished");
+  }
+
+  // The end of an in-person event (007 EARS-27) — empty, not later than the start,
+  // over 14 days, or a time the clocks of the city skip.
+  if (has("endsAt")) {
+    switch (issue.params?.reason) {
+      case "order":
+        return t("endOrder");
+      case "tooLong":
+        return t("endTooLong");
+      case "skipped":
+        return t("startSkipped");
+      default:
+        return t("dateTime");
+    }
+  }
+
+  // The start — empty, or a time the clocks of the city skip (007 EARS-28).
   if (has("startsAt")) {
     return issue.params?.reason === "skipped"
       ? t("startSkipped")

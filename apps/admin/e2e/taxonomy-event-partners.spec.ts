@@ -1,4 +1,8 @@
-import { chooseEventClassification, signInAsAdmin } from "@ds/e2e/admin-events";
+import {
+  chooseEventClassification,
+  fillDateTime,
+  signInAsAdmin,
+} from "@ds/e2e/admin-events";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   searchRelationshipCombobox,
@@ -125,7 +129,7 @@ async function createEvent(
   await page.goto("/events/create");
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill("2027-03-17T19:00");
+  await fillDateTime(page.locator("#startsAt"), "2027-03-17T19:00");
   await page.locator("#durationMin").fill("90");
   // The free-text «Спонсор / партнёр» box is gone from the form (#4609).
   await expect(page.locator("#partnerRef")).toHaveCount(0);

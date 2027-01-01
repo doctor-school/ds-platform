@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { EVENT_EXPERT_POSITION_MAX } from "@ds/schemas";
 
+import { eventFormFields } from "./event-form-fields";
 import {
   EventExpertFormSchema,
   EventFormSchema,
@@ -59,6 +60,7 @@ function keysFor(schema: z.ZodType, value: unknown): string[] {
 describe("translateIssue — admin form RU error mapping (#665)", () => {
   it("every empty-required event field maps to a specific key, never fallback", () => {
     const keys = keysFor(EventFormSchema, {
+      ...eventFormFields(),
       title: "",
       school: "",
       startsAt: "",
@@ -81,6 +83,7 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
   it("maps the duration over-cap and length bounds distinctly", () => {
     expect(
       keysFor(EventFormSchema, {
+        ...eventFormFields(),
         title: "ok",
         school: "ok",
         startsAt: "2026-07-17T19:00",

@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { createBdd } from "playwright-bdd";
 import { Pool } from "pg";
-import { typeEventCity } from "@ds/e2e/admin-events";
+import { fillDateTime, typeEventCity } from "@ds/e2e/admin-events";
 
 import {
   Before,
@@ -103,13 +103,12 @@ async function fillBasics(page: Page, title: string): Promise<void> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page
-    .locator("#startsAt")
-    .fill(
-      new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
-        .toISOString()
-        .slice(0, 16),
-    );
+  await fillDateTime(
+    page.locator("#startsAt"),
+    new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
+      .toISOString()
+      .slice(0, 16),
+  );
   await page.locator("#durationMin").fill("90");
 }
 async function rejectEmptyControl(

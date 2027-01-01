@@ -1,3 +1,4 @@
+import { fillDateTime } from "../admin/date-time-field";
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -70,7 +71,7 @@ export class EventAuthoringWorld extends EventCountWorld {
         .toISOString()
         .slice(0, 10) + "T19:00";
     this.pendingMsk = msk;
-    await this.page.locator("#startsAt").fill(msk);
+    await fillDateTime(this.page.locator("#startsAt"), msk);
     this.eventId = await this.saveNewEvent("canonical draft");
   }
   async configure(provider: string, ref: string) {

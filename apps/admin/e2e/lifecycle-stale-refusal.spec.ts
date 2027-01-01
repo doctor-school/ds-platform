@@ -1,5 +1,6 @@
 import {
   chooseEventClassification,
+  fillDateTime,
   runLifecycleAction,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
@@ -61,7 +62,7 @@ const STALE_COPY =
   "Это мероприятие только что было изменено. Данные на этой странице уже обновлены до актуального состояния. Можете повторить своё действие.";
 
 /**
- * A `datetime-local` value for the MSK (UTC+3) wall clock `offsetMs` from now.
+ * A `YYYY-MM-DDTHH:mm` value for the MSK (UTC+3) wall clock `offsetMs` from now.
  * Computed, never a literal — a pinned date rots into the past and silently
  * turns a "future event" fixture into a different scenario.
  */
@@ -102,7 +103,10 @@ async function createEvent(page: Page, title: string): Promise<string> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill(mskInput(7 * 24 * 60 * 60 * 1000));
+  await fillDateTime(
+    page.locator("#startsAt"),
+    mskInput(7 * 24 * 60 * 60 * 1000),
+  );
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

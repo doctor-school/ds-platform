@@ -1,5 +1,6 @@
 import {
   chooseEventClassification,
+  fillDateTime,
   runLifecycleAction,
   signInAsAdmin,
 } from "@ds/e2e/admin-events";
@@ -36,7 +37,7 @@ async function createEvent(page: Page, title: string): Promise<string> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill("2026-09-17T19:00");
+  await fillDateTime(page.locator("#startsAt"), "2026-09-17T19:00");
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

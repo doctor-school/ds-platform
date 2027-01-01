@@ -11,8 +11,9 @@ import {
   bootstrapDoctorSession,
   chooseEventClassification,
   E2E_PASSWORD,
-  totpCode,
+  fillDateTime,
   runLifecycleAction,
+  totpCode,
 } from "@ds/e2e/admin-events";
 import { eventListRow } from "../support/events-list";
 import { idpSubOf } from "../support/staff-access";
@@ -139,7 +140,7 @@ async function createEvent(page: Page, world: AdminWorld, msk: string) {
   await page.goto("/events/create");
   await page.locator("#title").fill("Актуальная терапия ХСН");
   await page.locator("#school").fill("Кардиология сегодня");
-  await page.locator("#startsAt").fill(msk);
+  await fillDateTime(page.locator("#startsAt"), msk);
   await page.locator("#durationMin").fill("90");
   await page.locator("#description").fill("Разбор клинических рекомендаций.");
   await page.getByTestId("program-pdf").setInputFiles({

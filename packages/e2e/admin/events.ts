@@ -1,3 +1,4 @@
+import { fillDateTime } from "./date-time-field";
 import { Buffer } from "node:buffer";
 import { expect, type Page } from "@playwright/test";
 import { chooseEventClassification } from "./event-classification";
@@ -16,7 +17,7 @@ import { chooseEventClassification } from "./event-classification";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A `datetime-local` value for the МСК wall clock `offsetMs` from now. */
+/** A `YYYY-MM-DDTHH:mm` value for the МСК wall clock `offsetMs` from now. */
 function mskInput(offsetMs: number): string {
   return new Date(Date.now() + offsetMs + 3 * 60 * 60 * 1000)
     .toISOString()
@@ -56,9 +57,10 @@ export async function createDraftEvent(
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page
-    .locator("#startsAt")
-    .fill(options.startsAtMsk ?? mskInput(options.startsInMs ?? 7 * DAY_MS));
+  await fillDateTime(
+    page.locator("#startsAt"),
+    options.startsAtMsk ?? mskInput(options.startsInMs ?? 7 * DAY_MS),
+  );
   await page.locator("#durationMin").fill(String(options.durationMin ?? 90));
   const venue =
     options.venue === undefined ? "Москва, тестовая площадка" : options.venue;

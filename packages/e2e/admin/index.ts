@@ -7,6 +7,7 @@
  * sign-in targets `E2E_ADMIN_URL`.
  */
 export * from "./admin-session";
+export * from "./date-time-field";
 export * from "./event-classification";
 export * from "./event-kinds";
 export * from "./events";

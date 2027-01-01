@@ -259,7 +259,7 @@ const MINUTE = 60_000;
 const wholeMinute = (d: Date | null) =>
   d && new Date(Math.floor(d.getTime() / MINUTE) * MINUTE);
 
-/** The longest event DS stores. */
+/** The longest length the import takes; an in-person event may be longer (007 EARS-27). */
 export const DAY_MINUTES = 24 * 60;
 function minutes(text: string): number | null {
   const n = Math.round(Number(text));

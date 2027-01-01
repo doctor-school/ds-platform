@@ -10,6 +10,7 @@ import {
   chooseEventClassification,
   createPublishedEvent,
   eventSlugFromRoster,
+  fillDateTime,
   totpCode,
 } from "@ds/e2e/admin-events";
 import { registerDoctorThroughPlatform } from "../support/congress-roster";
@@ -85,7 +86,7 @@ async function createEventForScan(page: Page): Promise<string> {
   await page.goto("/events/create");
   await page.locator("#title").fill("Axe-скан мероприятие");
   await page.locator("#school").fill("Кардиология");
-  await page.locator("#startsAt").fill("2026-07-17T19:00");
+  await fillDateTime(page.locator("#startsAt"), "2026-07-17T19:00");
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("program-pdf").setInputFiles({
     name: "program.pdf",

@@ -37,6 +37,7 @@ const detail = {
     title: "Эфир",
   },
   participationFormat: "online",
+  origin: "platform",
   audience: "experts",
 } as unknown as EventAdminDetail;
 
@@ -45,13 +46,43 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
     const fields = eventFormFields(detail);
     expect(fields.title).toBe("Кардиология сегодня");
     expect(fields.school).toBe("Кардиология");
-    // 07:00Z is 10:00 МСК (UTC+3), rendered as the raw `datetime-local` value.
+    // 07:00Z is 10:00 МСК (UTC+3), as the wall-clock value of the field.
     expect(fields.startsAt).toBe("2026-09-10T10:00");
     expect(fields.durationMin).toBe(90);
     expect(fields.description).toBe("Описание");
     // 044 EARS-13 (#2517) — «Место проведения».
     expect(fields.venue).toBe("Москва, ГК «Милан»");
     expect(fields.specialtiesText).toBe("cardiology, therapy");
+  });
+
+  it("007 EARS-27: the end of a stored event is its length by the clock the form reads: the city's in person, МСК without a city and for an архивный эфир", () => {
+    const inPerson = {
+      ...detail,
+      participationFormat: "offline",
+      venueCity: "Владивосток",
+      venueTimeZone: "Asia/Vladivostok",
+      startsAt: "2027-04-23T00:00:00.000Z",
+      durationMin: 1920,
+    } as EventAdminDetail;
+    expect(eventFormFields(inPerson)).toMatchObject({
+      startsAt: "2027-04-23T10:00",
+      endsAt: "2027-04-24T18:00",
+      durationMin: 1920,
+    });
+    expect(
+      eventFormFields({
+        ...inPerson,
+        venueCity: null,
+        venueTimeZone: null,
+        durationMin: 2880,
+      }),
+    ).toMatchObject({
+      startsAt: "2027-04-23T03:00",
+      endsAt: "2027-04-25T03:00",
+    });
+    expect(eventFormFields({ ...inPerson, origin: "legacy" }).startsAt).toBe(
+      "2027-04-23T03:00",
+    );
   });
 
   it("#2612: the specialties are copied from the detail in their order, never shared with it", () => {
@@ -75,6 +106,7 @@ describe("007 EARS-2/EARS-3 form fields projection (#1593)", () => {
       title: "",
       school: "",
       startsAt: "",
+      endsAt: "",
       cityTyped: false,
       settlementId: "",
       venueCity: "",

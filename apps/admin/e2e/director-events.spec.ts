@@ -4,10 +4,11 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   ADMIN_ORIGIN,
   bootstrapDirectorAccount,
-  createDraftEvent,
   chooseEventClassification,
-  signInAsAdmin,
+  createDraftEvent,
+  fillDateTime,
   runLifecycleAction,
+  signInAsAdmin,
 } from "@ds/e2e/admin-events";
 import {
   expertNamesLoaded,
@@ -42,7 +43,7 @@ async function axeViolations(page: Page): Promise<string[]> {
   );
 }
 
-/** A `datetime-local` value for the МСК wall clock `offsetMs` from now. */
+/** A `YYYY-MM-DDTHH:mm` value for the МСК wall clock `offsetMs` from now. */
 function mskInput(offsetMs: number): string {
   return new Date(Date.now() + offsetMs + 3 * 60 * 60 * 1000)
     .toISOString()
@@ -77,7 +78,7 @@ test.describe("049 EARS-8 — the broadcast director's admin is «Меропри
     await page.locator("#title").fill(`Эфир режиссёра ${Date.now()}`);
     await page.locator("#school").fill("Кардиология");
     // Inside the air window, so the room can be opened right away.
-    await page.locator("#startsAt").fill(mskInput(5 * 60 * 1000));
+    await fillDateTime(page.locator("#startsAt"), mskInput(5 * 60 * 1000));
     await page.locator("#durationMin").fill("90");
     await page.locator("#venue").fill("Москва, тестовая площадка");
     await page.getByTestId("program-pdf").setInputFiles({

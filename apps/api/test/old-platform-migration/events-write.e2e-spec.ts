@@ -666,11 +666,18 @@ describe.skipIf(!process.env.DATABASE_URL)(
             UpdateEventRequestSchema.parse({
               title: d.title,
               school: d.school,
-              // No city yet, so an in-person event is typed in МСК too.
-              ...(d.participationFormat === "offline"
-                ? { startsAtLocal: msk }
-                : { startsAtMsk: msk }),
-              durationMin: d.durationMin,
+              // An архивный эфир is typed in МСК and minutes in every format; so
+              // is any event with no city yet, but in person by its end (EARS-27).
+              ...(d.participationFormat === "offline" && d.origin !== "legacy"
+                ? {
+                    startsAtLocal: msk,
+                    endsAtLocal: new Date(
+                      Date.parse(`${msk}Z`) + d.durationMin * 60_000,
+                    )
+                      .toISOString()
+                      .slice(0, 16),
+                  }
+                : { startsAtMsk: msk, durationMin: d.durationMin }),
               description: d.description,
               specialties: d.specialties,
               specialtyLinks: d.specialtyLinks.map((l) => ({

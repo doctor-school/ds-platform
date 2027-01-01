@@ -105,7 +105,7 @@ export const events = pgTable(
     title: text("title").notNull(),
     /** Series / school kicker. */
     school: text("school").notNull(),
-    /** Canonical UTC instant — entered + rendered as МСК (EARS-1, EARS-10). */
+    /** The one UTC instant: typed and shown by the clock of the city in person, in МСК otherwise (007 EARS-1, EARS-26). */
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     durationMin: integer("duration_min").notNull(),
     description: text("description").notNull().default(""),

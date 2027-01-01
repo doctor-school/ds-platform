@@ -18,6 +18,7 @@ const base: EventFormValues = {
   title: "Эфир",
   school: "",
   startsAt: "2026-09-03T10:00",
+  endsAt: "2026-09-03T11:00",
   city: {
     cityTyped: false,
     settlementId: "",
@@ -94,6 +95,22 @@ describe("eventUpdateVars", () => {
       hideSignUpCount: false,
       showPresenceCount: false,
     });
+  });
+
+  it("007 EARS-27: an in-person event sends its start and end; an архивный эфир of the same format its start in МСК and the minutes", () => {
+    const inPerson = { ...base, participationFormat: "offline" as const };
+    const platform = eventUpdateVars(inPerson, { legacy: false, version: 3 });
+    expect(platform).toMatchObject({
+      startsAtLocal: "2026-09-03T10:00",
+      endsAtLocal: "2026-09-03T11:00",
+    });
+    expect(platform).not.toHaveProperty("durationMin");
+    const legacy = eventUpdateVars(inPerson, { legacy: true, version: 3 });
+    expect(legacy).toMatchObject({
+      startsAtMsk: "2026-09-03T10:00",
+      durationMin: 60,
+    });
+    expect(legacy).not.toHaveProperty("endsAtLocal");
   });
 
   it("#2612: the update names only the field its audience has", () => {

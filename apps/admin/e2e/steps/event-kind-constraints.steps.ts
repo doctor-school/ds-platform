@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { addEventSpecialty, typeEventCity } from "@ds/e2e/admin-events";
+import {
+  addEventSpecialty,
+  fillDateTime,
+  typeEventCity,
+} from "@ds/e2e/admin-events";
 import { expect, type Page } from "@playwright/test";
 
 import { chooseProjectStage } from "../support/event-classification";
@@ -88,13 +92,12 @@ async function createEvent(
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(title);
   await page.locator("#school").fill("Кардиология");
-  await page
-    .locator("#startsAt")
-    .fill(
-      new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
-        .toISOString()
-        .slice(0, 16),
-    );
+  await fillDateTime(
+    page.locator("#startsAt"),
+    new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
+      .toISOString()
+      .slice(0, 16),
+  );
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("event-kind").selectOption(kindId(world));
   await page.getByTestId("event-participation-format").selectOption(format);

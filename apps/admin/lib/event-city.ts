@@ -39,7 +39,9 @@ export function eventCityFields(detail?: EventAdminDetail): EventCityFields {
  * An in-person event that never had a city stays valid without one (007
  * EARS-26); every other in-person event needs it.
  */
-export function cityIsOptional(detail?: EventAdminDetail): boolean {
+export function cityIsOptional(
+  detail?: Pick<EventAdminDetail, "participationFormat" | "venueCity">,
+): boolean {
   return detail?.participationFormat === "offline" && detail.venueCity === null;
 }
 

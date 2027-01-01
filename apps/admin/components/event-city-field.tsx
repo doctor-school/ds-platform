@@ -98,7 +98,7 @@ export function EventCityField({
   const hint = !inPerson
     ? t("hybridHint")
     : venueCity
-      ? t("hint")
+      ? t(detail?.origin === "legacy" ? "legacyHint" : "hint")
       : cityIsOptional(detail)
         ? t("noCityHint")
         : t("requiredHint");

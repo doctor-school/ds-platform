@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
 
-import { addEventSpecialty } from "@ds/e2e/admin-events";
+import { addEventSpecialty, fillDateTime } from "@ds/e2e/admin-events";
 import { standHttpCredentials } from "@ds/e2e/stand-http-credentials";
 import { PublicEventKindListSchema } from "@ds/schemas";
 import { expect, request, type Page } from "@playwright/test";
@@ -78,13 +78,12 @@ async function fillEvent(page: Page, world: AdminWorld): Promise<void> {
   await expect(page.getByTestId("event-form")).toBeVisible();
   await page.locator("#title").fill(`Classification ${randomUUID()}`);
   await page.locator("#school").fill("Кардиология");
-  await page
-    .locator("#startsAt")
-    .fill(
-      new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
-        .toISOString()
-        .slice(0, 16),
-    );
+  await fillDateTime(
+    page.locator("#startsAt"),
+    new Date(Date.now() + 7 * 86_400_000 + 10_800_000)
+      .toISOString()
+      .slice(0, 16),
+  );
   await page.locator("#durationMin").fill("90");
   await page.getByTestId("event-kind").selectOption(kind(world).id);
   await page.getByTestId("event-participation-format").selectOption("online");

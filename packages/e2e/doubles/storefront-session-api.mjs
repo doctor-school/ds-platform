@@ -318,6 +318,10 @@ createServer((req, res) => {
     const answer = home ? (expertsEmpty ? CATALOGUE.empty : null) : catalogue;
     if (answer) return json(res, 200, answer);
   }
+  // #4550 — an event that does not exist, as the API answers it.
+  if (url.pathname === "/v1/public/events/no-such-event-4550") {
+    return json(res, 404, { status: 404 });
+  }
   const room = liveRoomAnswer(req.method, url.pathname);
   if (room) return json(res, ...room);
   const expert = publicExpertAnswer(req.method, url.pathname);

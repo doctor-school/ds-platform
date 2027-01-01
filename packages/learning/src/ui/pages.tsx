@@ -1,8 +1,12 @@
+import { cache, type ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { EventsStorefrontHostConfig } from "@ds/events-storefront/host-config";
 import type { EventsBlockRetryAction } from "@ds/events-storefront/retry";
-import { fetchMyEvents } from "@ds/events-storefront/server";
+import {
+  EVENT_PAGE_READ_TIMEOUT_MS,
+  fetchMyEvents,
+} from "@ds/events-storefront/server";
 import {
   type LearningCoursePath,
   forwardedHeaders,
@@ -32,11 +36,18 @@ const API_BASE = (
   process.env.API_PROXY_TARGET ?? "http://localhost:3000"
 ).replace(/\/$/, "");
 
-async function serverClient() {
+async function serverClient(options: { timeoutMs?: number } = {}) {
   const session = forwardedSessionFrom(await headers());
+  const { timeoutMs } = options;
   return createLearningClient({
     baseUrl: API_BASE,
     headers: forwardedHeaders(session),
+    ...(timeoutMs === undefined
+      ? {}
+      : {
+          fetch: (input, init) =>
+            fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }),
+        }),
   });
 }
 
@@ -66,9 +77,41 @@ async function registeredEvents(
   hasEvents: boolean,
 ): Promise<string[]> {
   if (!signedIn || !hasEvents) return [];
-  return fetchMyEvents(config.myEventsPath, forwardedSessionFrom(await headers()))
+  return fetchMyEvents(
+    config.myEventsPath,
+    forwardedSessionFrom(await headers()),
+  )
     .then((r) => (r.authenticated ? r.events.data.map((e) => e.slug) : []))
     .catch(() => []);
+}
+
+/**
+ * One school read per request: {@link SchoolPageGate} and {@link SchoolPage}
+ * share it. It has the event page's time limit, because the response does not
+ * start before it answers.
+ */
+const readSchool = cache(async (schoolSlug: string) => {
+  const client = await serverClient({ timeoutMs: EVENT_PAGE_READ_TIMEOUT_MS });
+  return client.school(schoolSlug);
+});
+
+/**
+ * 023 EARS-4 (#4550) — answers HTTP 404 for an unknown or unpublished school.
+ * It is mounted from the school route's `layout.tsx`, because the segment's
+ * `loading.tsx` wraps the page alone: a `notFound()` of the page runs after the
+ * skeleton has gone out with a `200`. Any other failed read is left to the page.
+ */
+export async function SchoolPageGate({
+  params,
+  children,
+}: {
+  params: Promise<{ schoolSlug: string }>;
+  children: ReactNode;
+}) {
+  const { schoolSlug } = await params;
+  const unknown = await readSchool(schoolSlug).then(() => false, isNotFound);
+  if (unknown) notFound();
+  return children;
 }
 
 /** 023 EARS-4 — the school screen; an unknown or unpublished school is the storefront's not-found page. */
@@ -89,7 +132,7 @@ export async function SchoolPage({
   const client = await serverClient();
   let read;
   try {
-    read = await client.school(schoolSlug);
+    read = await readSchool(schoolSlug);
   } catch (e) {
     if (isNotFound(e)) notFound();
     throw e;
@@ -169,7 +212,9 @@ export async function TestOutPage({
 }) {
   const { courseSlug, lessonId } = await params;
   const client = await serverClient();
-  const view = await readTestOut(client, courseSlug, lessonId).catch(() => null);
+  const view = await readTestOut(client, courseSlug, lessonId).catch(
+    () => null,
+  );
   if (view === "not-found") notFound();
   const points = view ? await plateBalances(client, view.signedIn) : undefined;
   return (

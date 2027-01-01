@@ -764,6 +764,42 @@ function rememberedGuestSpecialty(cookieHeader) {
   return FEED_BOOK.find((entry) => entry.id === id) ?? null;
 }
 
+/**
+ * #4550 — one public event page and how many times it was read since the last
+ * `GET /__e2e/event-page-reads`, which also clears the count.
+ */
+const EVENT_PAGE = {
+  id: "00000000-0000-4000-8000-000000004550",
+  slug: "double-event-page",
+  title: "Боль в спине: разбор случая",
+  school: "Школа травматологии",
+  startsAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+  durationMin: 60,
+  nmo: false,
+  pulCost: 0,
+  description: "Разбор клинического случая.",
+  speakers: [],
+  specialties: [],
+  state: "ended",
+  recording: {
+    state: "montage",
+    primaryKind: "edited",
+    secondaryKind: null,
+    posterUrl: null,
+    durationSec: 3600,
+    expectedBy: null,
+  },
+  format: "online",
+  venueCity: null,
+  venueTimeZone: null,
+  seatsLeft: null,
+  signUps: null,
+  viewers: null,
+  cancellation: null,
+  links: { speakerPages: [] },
+};
+let eventPageReads = 0;
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
 
@@ -772,6 +808,20 @@ const server = createServer((request, response) => {
   // 052 — the server reads of the live room, the double both storefronts share.
   const room = liveRoomAnswer(request.method, url.pathname);
   if (room) return json(response, ...room);
+
+  if (url.pathname === "/__e2e/event-page-reads") {
+    const reads = eventPageReads;
+    eventPageReads = 0;
+    return json(response, 200, { reads });
+  }
+  if (url.pathname === `/v1/storefront/doctor/events/${EVENT_PAGE.slug}`) {
+    eventPageReads += 1;
+    return json(response, 200, EVENT_PAGE);
+  }
+
+  // #4550 — a school whose read never answers.
+  if (url.pathname === "/v1/learning/schools/double-school-hangs")
+    return undefined;
 
   // Test-only control: flip the live scenario mid-run so a spec can prove the
   // block clears itself on the next read rather than on a reload.

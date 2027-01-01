@@ -12,10 +12,10 @@ import { evidenceShot } from "./support/evidence-shot";
 /**
  * 007 EARS-26, EARS-27 (#5207) — the three date-time fields of the admin («Начало»,
  * «Окончание» and the start of a copy) read and take «дд.мм.гггг чч:мм» on a 24-hour
- * clock in every browser language. A native field took AM and PM from an English
- * browser, and nobody saw it while every spec ran in `ru-RU`.
+ * clock in every browser language, and take no date and no time that do not exist. A
+ * native field took AM and PM from an English browser, and nobody saw it while every
+ * spec ran in `ru-RU`.
  */
-const IMPOSSIBLE = "Такой даты или такого времени не бывает";
 const UNFINISHED = "Укажите дату и время полностью: дд.мм.гггг чч:мм.";
 const VLADIVOSTOK = { name: "Владивосток", timeZone: "Asia/Vladivostok" };
 
@@ -53,6 +53,31 @@ async function paste(page: Page, field: Locator, text: string): Promise<void> {
   await field.press("ControlOrMeta+v");
 }
 
+/** Types a day with the first digit of its hours. */
+async function typeUnfinished(field: Locator): Promise<void> {
+  await field.fill("");
+  await field.pressSequentially("230420311");
+  await expect(field).toHaveValue("23.04.2031 1");
+}
+
+/** The keys typed at this place leave the field and its caret as they are. */
+async function expectRefused(
+  page: Page,
+  field: Locator,
+  at: number,
+  keys: string,
+): Promise<void> {
+  const shown = await field.inputValue();
+  await caretAt(field, at);
+  for (const key of keys) {
+    await page.keyboard.press(key);
+    await expect(field, `${key} at ${at} of ${shown}`).toHaveValue(shown);
+    expect(
+      await field.evaluate((input: HTMLInputElement) => input.selectionStart),
+    ).toBe(at);
+  }
+}
+
 /** Every way an operator fills one field; it ends on 18:00 of `day`. */
 async function drive(
   page: Page,
@@ -78,31 +103,53 @@ async function drive(
   await page.keyboard.press("4");
   await expect(field).toHaveValue("24.04.2031 18:00");
 
+  // 19 hours become 23 over the digits: the later one gives way to a real hour.
+  await caretAt(field, 12);
+  await page.keyboard.press("9");
+  await expect(field).toHaveValue("24.04.2031 19:00");
+  await caretAt(field, 11);
+  await page.keyboard.press("2");
+  await expect(field).toHaveValue("24.04.2031 20:00");
+  await page.keyboard.press("3");
+  await expect(field).toHaveValue("24.04.2031 23:00");
+
   // Pasted, also in the form the field stores.
   await paste(page, field, "25.04.2031 19:30");
   await expect(field).toHaveValue("25.04.2031 19:30");
   await paste(page, field, "2031-04-23T18:00");
   await expect(field).toHaveValue("23.04.2031 18:00");
 
-  // Not on the calendar, not on the clock, not finished: each stays typed.
-  for (const [typed, shown, message] of [
-    ["310220311000", "31.02.2031 10:00", IMPOSSIBLE],
-    ["230420312500", "23.04.2031 25:00", IMPOSSIBLE],
-    ["23042031", "23.04.2031 ", UNFINISHED],
-  ] as const) {
-    await field.fill("");
-    await field.pressSequentially(typed);
-    await field.press("Tab");
-    await page.keyboard.press("Tab");
-    await refused(message);
-    await expect(field).toHaveAttribute("aria-invalid", "true");
-    await expect(field).toHaveValue(shown);
+  // A paste with PM is not read as the morning, and one of no real day as no other.
+  for (const text of ["04/23/2031, 06:00 PM", "31.02.2031 10:00"]) {
+    await paste(page, field, text);
+    await expect(field).toHaveValue("23.04.2031 18:00");
   }
-  // A paste with PM is not read as the morning.
-  await paste(page, field, "04/23/2031, 06:00 PM");
+
+  // Not on the calendar, not on the clock: the key does not go in.
+  await field.fill("");
+  await field.pressSequentially("3102");
+  await expect(field).toHaveValue("31.0");
+  await field.pressSequentially("32031");
+  await expect(field).toHaveValue("31.03.2031 ");
+  await field.pressSequentially("25");
+  await expect(field).toHaveValue("31.03.2031 2");
+  await field.pressSequentially("37");
+  await expect(field).toHaveValue("31.03.2031 23:07");
+  await expectRefused(page, field, 4, "246");
+  await expectRefused(page, field, 11, "39");
+  await expectRefused(page, field, 14, "68");
+
+  // 4 can only be the fourth day. Left unfinished, the field says so and keeps it.
+  await field.fill("");
+  await page.keyboard.press("4");
+  await expect(field).toHaveValue("04.");
+  await field.pressSequentially("42031");
+  await expect(field).toHaveValue("04.04.2031 ");
   await field.press("Tab");
   await page.keyboard.press("Tab");
   await refused(UNFINISHED);
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveValue("04.04.2031 ");
 
   // The calendar of the browser sets the day and leaves the hours.
   await fillDateTime(field, `2031-05-0${day - 1}T18:00`);
@@ -147,13 +194,12 @@ for (const locale of ["en-US", "ru-RU"]) {
         });
       }
 
-      // A submit with an impossible start sends nothing.
-      await page.locator("#startsAt").fill("31.02.2031 10:00");
-      await page.locator("#endsAt").fill("23.04.2031 1");
+      // A submit with unfinished times sends nothing.
+      await typeUnfinished(page.locator("#startsAt"));
+      await typeUnfinished(page.locator("#endsAt"));
       await page.getByTestId("submit-event").click();
       await expect(alerts(page)).toHaveCount(2);
-      await expect(alerts(page).first()).toContainText(IMPOSSIBLE);
-      await expect(alerts(page).last()).toContainText(UNFINISHED);
+      await expect(alerts(page)).toContainText([UNFINISHED, UNFINISHED]);
       await expect(page.locator("#startsAt")).toBeFocused();
       await expect(page).toHaveURL(/\/events\/create$/u);
       if (locale === "en-US") {
@@ -204,9 +250,9 @@ for (const locale of ["en-US", "ru-RU"]) {
           desktopWidth: 1280,
         });
       }
-      await start.fill("31.02.2031 10:00");
+      await typeUnfinished(start);
       await start.press("Enter");
-      await expect(error).toContainText(IMPOSSIBLE);
+      await expect(error).toContainText(UNFINISHED);
       expect(page.url()).toBe(source);
       await expect(start).toBeFocused();
       if (locale === "en-US") {

@@ -581,6 +581,35 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
     await expectSaveRefused(page, id);
   });
 
+  test("007 EARS-25: after a refused save of the stream, the broadcast this tab asked for is still its own write", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await choose(page);
+    await kinescopeDouble.plan({ creates: ["created"], lookupSilent: true });
+    await page.getByTestId("kinescope-create").click();
+    await expect(block(page, "unknown")).toBeVisible();
+    const title = `Правка до трансляции ${Date.now()}`;
+    await page.locator("#title").fill(title);
+    await page.route("**/stream", (route) =>
+      route.fulfill({ status: 400, json: { message: "x" } }),
+    );
+    await pressCdnvideo(page);
+    await expect(page.getByTestId("stream-error")).toBeVisible();
+
+    // Not a check of this tab: that would be a new request of its own.
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await choose(other);
+    await checkNow(other);
+    await expect(block(other, "ready")).toBeVisible();
+
+    await expect(page.getByTestId("provider")).toHaveValue("kinescope");
+    await page.getByTestId("submit-event").click();
+    await expect(page.getByTestId("edit-ok")).toBeVisible();
+    await expect(page.getByTestId("edit-error")).toHaveCount(0);
+  });
+
   test("007 EARS-25: after this tab's own broadcast, a link typed here survives another operator's switch to Kinescope", async ({
     page,
   }) => {

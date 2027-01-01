@@ -160,7 +160,7 @@ export function StreamConfigForm({
       }),
     );
     if (applied === null) return;
-    kinescope.streamSaved();
+    if (applied) kinescope.streamSaved();
     setConfirming(false);
     setOk(applied);
   }

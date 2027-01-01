@@ -71,7 +71,13 @@ function notRunDescription(problems) {
   // Each reason once, with its parts.
   const parts = Map.groupBy(problems, ({ why }) => why);
   const grouped = [...parts].map(([why, all]) => `${why} (${all.map(({ name }) => name).join(", ")})`);
-  return `suite not run: ${grouped.join(", ")}`;
+  // GitHub refuses a longer status, and the suite would stay without one.
+  for (let shown = grouped.length; shown > 0; shown -= 1) {
+    const rest = grouped.length - shown;
+    const text = `suite not run: ${grouped.slice(0, shown).join(", ")}${rest > 0 ? ` +${rest} more` : ""}`;
+    if (text.length <= STATUS_DESCRIPTION_MAX) return text;
+  }
+  return `suite not run: ${problems.length} parts, each for a reason of its own`;
 }
 
 /**

@@ -65,6 +65,11 @@ const ENV = {
   STAGE_BASE_DOMAIN: "stage.example.test",
   E2E_HTTP_USER: "u",
   E2E_HTTP_PASS: "p",
+  // The part `staff` refuses to start without the values of its accounts.
+  DS_STAGE_AGENT_ADMIN_PASSWORD: "p",
+  DS_STAGE_AGENT_ADMIN_TOTP_SECRET: "t",
+  DS_STAGE_AGENT_COMMITTEE_PASSWORD: "p",
+  DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: "t",
 };
 const TIER = {
   name: "live/doctor/events-live",

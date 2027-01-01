@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { AXE_LEG_CONFIGS, LIVE_TIERS } from "./live-tiers.mjs";
-import { GOLDEN_IDP_ACCOUNTS } from "./idp.mjs";
+import { GOLDEN_IDP_ACCOUNTS, stageStaffFor } from "./idp.mjs";
 import { KEY_JOURNEYS_PATH, keyJourneyTests, parseE2eArgs, runE2eStage } from "./e2e-stage.mjs";
 import {
   decodePartResult,
@@ -86,10 +86,39 @@ describe("5178: the parts together are the whole suite", () => {
       }
   });
 
-  it("the whole sign-in host and every walk are in `doors`, which holds the wrong passwords", () => {
-    for (const dir of ["sign-in-host", "derived"])
+  it("the whole sign-in host is in `doors`, every walk in `courses`", () => {
+    for (const [dir, part] of [["sign-in-host", "doors"], ["derived", "courses"]])
       for (const file of readdirSync(path.join(ROOT, "packages/e2e", dir)).filter((f) => f.endsWith(".spec.ts")))
-        assert.ok(selects(legSelection("doors", "suite"), `${dir}/${file}`), file);
+        assert.ok(selects(legSelection(part, "suite"), `${dir}/${file}`), file);
+  });
+
+  it("only `doors` types a wrong password: the api counts them per IP address", () => {
+    const features = path.join(ROOT, "apps/docs/content/specs/features");
+    const steps = path.join(ROOT, "packages/e2e/steps");
+    // The steps that take the lock of one outstanding failure, as patterns.
+    const gated = readdirSync(steps)
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => readFileSync(path.join(steps, f), "utf8"))
+      .filter((text) => text.includes("login-failure-gate"))
+      .flatMap((text) => [...text.matchAll(/\b(?:Given|When|Then)\(\s*(["'`])((?:(?!\1).)+)\1/gs)].map((m) => m[2]));
+    assert.ok(gated.length > 10, `${gated.length} steps`);
+    let found = 0;
+    for (const dir of readdirSync(features)) {
+      const number = dir.slice(0, 3);
+      let text;
+      try {
+        text = readFileSync(path.join(features, dir, `${number}-scenarios.feature`), "utf8");
+      } catch {
+        continue;
+      }
+      if (!gated.some((step) => text.includes(step))) continue;
+      found += 1;
+      for (const host of ["login", "academy", "doctor"]) {
+        const file = `.features-gen/${host}/${dir}/${number}-scenarios.feature.spec.js`;
+        assert.ok(selects(legSelection("doors", "suite"), file), file);
+      }
+    }
+    assert.ok(found > 0);
   });
 
   it("every cited key journey has a part", () => {
@@ -99,15 +128,44 @@ describe("5178: the parts together are the whole suite", () => {
 });
 
 describe("5178: two parts never share what a leg needs alone", () => {
-  it("one part signs staff in, and every staff spec is in it (#5118)", () => {
-    const [staff, ...more] = SUITE_PARTS.filter((part) => part.staff);
-    assert.equal(more.length, 0);
+  it("each part that signs staff in has accounts of its own, and every staff spec is in such a part (#5118)", () => {
+    const signing = SUITE_PARTS.filter((part) => part.staff);
+    for (const slot of ["main", "pr-7"]) {
+      const accounts = signing.flatMap(({ staff }) => Object.values(staff).map((key) => stageStaffFor(slot)[key]));
+      assert.ok(accounts.every(Boolean), slot);
+      for (const field of ["username", "passwordEnvVar", "totpEnvVar"])
+        assert.equal(new Set(accounts.map((a) => a[field])).size, accounts.length, `${slot} ${field}`);
+    }
     for (const tier of LIVE_TIERS) {
-      if (tier.host === "admin") assert.equal(WHOLE_LEGS[tier.name], staff.name, tier.name);
+      // The admin legs sign the committee member in too.
+      if (tier.host === "admin")
+        assert.ok(SUITE_PARTS.find(({ name }) => name === WHOLE_LEGS[tier.name]).staff?.committee, tier.name);
       for (const file of staffFiles(tier))
-        assert.ok(selects(legSelection(staff.name, tier.name), file), `${tier.name} ${file}`);
+        assert.equal(signing.filter(({ name }) => selects(legSelection(name, tier.name), file)).length, 1, `${tier.name} ${file}`);
       if (tier.staffAdmin) assert.ok(staffFiles(tier).length > 0, tier.name);
     }
+  });
+
+  it("what publishes an event or an expert runs in `staff`, beside no reader of a listing", () => {
+    const publishes =
+      /\b(authorJourneyEvent|replaceJourneyEvent|createPublishedEvent|createDraftEvent|openEventLive)\b|\/(experts|events|projects|directions|schools)\/\$\{[^}]+\}\/(publish|open)\b/;
+    const found = [];
+    for (const tier of LIVE_TIERS.filter((t) => t.staffAdmin || t.host === "admin")) {
+      const files = tier.host === "admin" ? (tier.include ?? []) : staffFiles(tier);
+      for (const file of files) {
+        if (!publishes.test(readFileSync(path.join(ROOT, tier.app, file), "utf8"))) continue;
+        found.push(file);
+        assert.ok(selects(legSelection("staff", tier.name), file), file);
+      }
+    }
+    for (const file of ["e2e/learning-required-events-live.spec.ts", "e2e/learning-series-live.spec.ts"])
+      assert.ok(found.includes(file), `${file} is no longer seen as one that publishes`);
+  });
+
+  it("a staff spec nobody has judged stays in `staff`, and no part names one that is gone", () => {
+    const { files } = SPLIT_LEGS["live/doctor/learning"];
+    const known = staffFiles(LIVE_TIERS.find((tier) => tier.name === "live/doctor/learning"));
+    assert.deepEqual([...files.staff, ...files.courses].sort(), [...known].sort());
   });
 
   it("the golden accounts of the parts do not overlap and exist in the pool", () => {
@@ -119,6 +177,8 @@ describe("5178: two parts never share what a leg needs alone", () => {
     assert.ok(Math.max(...own) < pool.length, `${Math.max(...own)} of ${pool.length}`);
     const ids = readFileSync(path.join(ROOT, "packages/db/src/seed/golden/ids.ts"), "utf8");
     assert.equal(Number(/GOLDEN_WORKER_POOL_SIZE = (\d+);/.exec(ids)[1]), pool.length);
+    // `playwright.config.ts` of the main suite refuses more workers than accounts are left.
+    for (const { name, accounts } of SUITE_PARTS) assert.ok(accounts + 4 <= pool.length, name);
   });
 });
 
@@ -157,16 +217,18 @@ const ENV = {
   DS_STAGE_AGENT_ADMIN_TOTP_SECRET: "totp",
   DS_STAGE_AGENT_COMMITTEE_PASSWORD: "cpw",
   DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: "ctotp",
+  DS_STAGE_AGENT_COURSES_PASSWORD: "kpw",
+  DS_STAGE_AGENT_COURSES_TOTP_SECRET: "ktotp",
   GITHUB_ACTIONS: "true",
 };
 const runSlotPart = (extra) => runPart("doors", extra, ["pr-7", "--local"]);
-async function runPart(part, extra = [], target = ["main", "--expect-sha", SHA]) {
+async function runPart(part, extra = [], target = ["main", "--expect-sha", SHA], env = ENV) {
   const calls = [];
   const files = new Map();
   const code = await runE2eStage(
     [...target, "--report-dir", "/tmp/r", ...(part ? ["--part", part, "--part-result", "/tmp/r.json"] : []), ...extra],
     {
-      env: ENV,
+      env,
       effects: {
         readKeyJourneys: () => [],
         boxObservingTests: () => [],
@@ -206,8 +268,8 @@ describe("5178: e2e-stage --part", () => {
       const flag = SPLIT_LEGS.suite.rest === part ? "--test-list-invert" : "--test-list";
       lists[part] = files.get(flagOf(argv, flag)).trim().split("\n");
     }
-    const { staff, doors, content } = lists;
-    assert.deepEqual(staff, [...doors, ...content]);
+    const { staff, ...named } = lists;
+    assert.deepEqual([...staff].sort(), Object.values(named).flat().sort());
   });
 
   it("a share of the main suite that selects no test is red; only a filter may leave it empty", async () => {
@@ -218,25 +280,57 @@ describe("5178: e2e-stage --part", () => {
     assert.ok(calls.find(({ argv }) => argv.includes("test:e2e")).argv.includes("--pass-with-no-tests"));
   });
 
-  it("each part signs in as its own accounts, and only one sees the staff credentials", async () => {
+  it("each part signs in as its own accounts, and only one that signs staff in sees staff credentials", async () => {
     const seen = new Set();
     for (const { name, accounts, size, staff } of SUITE_PARTS) {
       const { calls } = await runPart(name);
       for (const { env } of calls) {
         assert.equal(env.E2E_GOLDEN_ACCOUNT_OFFSET, String(accounts));
         assert.equal(env.E2E_GOLDEN_ACCOUNT_COUNT, String(size));
-        if (!staff) assert.equal(env.DS_STAGE_AGENT_ADMIN_PASSWORD, undefined, name);
+        if (!staff) assert.ok(!Object.keys(env).some((key) => key.startsWith("DS_STAGE_AGENT_")), name);
         for (const key of ["E2E_DOCTOR_EMAIL", "E2E_DOCTOR2_EMAIL"])
           if (env[key]) seen.add(`${env[key]} ${name}`);
       }
-      assert.equal(calls.some(({ env }) => env.DS_STAGE_AGENT_ADMIN_PASSWORD), staff, name);
+      assert.equal(calls.some(({ env }) => env.DS_STAGE_AGENT_ADMIN_PASSWORD), Boolean(staff), name);
     }
     const emails = [...seen].map((s) => s.split(" ")[0]);
     assert.equal(new Set(emails).size, emails.length, [...seen].join("\n"));
   });
 
+  it("`courses` signs in as its own admin with its own values, under the names the specs read", async () => {
+    for (const [target, email] of [
+      [["main", "--expect-sha", SHA], "golden.admin.agent.courses@example.test"],
+      [["pr-7", "--local"], "golden.admin.agent.courses.pr@example.test"],
+    ]) {
+      const { tests } = await runPart("courses", [], target);
+      const staff = tests.filter(({ env }) => env.E2E_STAGE_ADMIN_EMAIL);
+      assert.equal(staff.length, 1);
+      const [{ env }] = staff;
+      assert.equal(env.E2E_STAGE_ADMIN_EMAIL, email);
+      assert.equal(env.DS_STAGE_AGENT_ADMIN_PASSWORD, "kpw");
+      assert.equal(env.DS_STAGE_AGENT_ADMIN_TOTP_SECRET, "ktotp");
+      assert.equal(env.E2E_STAGE_COMMITTEE_EMAIL, undefined);
+      assert.ok(!Object.keys(env).some((key) => /_(COMMITTEE|COURSES)_/.test(key)));
+    }
+  });
+
+  it("a part whose staff account has no values refuses by name: never the values of another account", async () => {
+    for (const [part, name] of [["courses", "DS_STAGE_AGENT_COURSES_PASSWORD"], ["staff", "DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET"]]) {
+      const { code, calls, files } = await runPart(part, [], undefined, { ...ENV, [name]: "" });
+      assert.equal(code, 2);
+      assert.equal(calls.length, 0);
+      const { refusal, unreachable } = JSON.parse(files.get("/tmp/r.json"));
+      assert.match(refusal, new RegExp(`part ${part} signs staff in, and ${name} is empty`));
+      assert.equal(unreachable, undefined, "another machine would not help");
+      // Nothing of it is needed without the live legs, or by another part.
+      const pr = ["pr-7", "--local"];
+      assert.equal((await runPart(part, ["--no-live"], pr, { ...ENV, [name]: "" })).code, 0);
+      assert.equal((await runPart("doors", [], pr, { ...ENV, [name]: "" })).code, 0);
+    }
+  });
+
   it("a spec of another part is not reported as «not run»", async () => {
-    const { files } = await runPart("doors");
+    const { files } = await runPart("model");
     const learning = JSON.parse(files.get("/tmp/r.json")).live.find((l) => l.name === "live/doctor/learning");
     assert.doesNotMatch(learning.detail, /learning-series-live/);
     assert.match(learning.detail, /learning-path-volume-live/);
@@ -295,8 +389,8 @@ describe("5178: one verdict over all parts", () => {
   it("is green only when every part ran and passed; the counts are the sum", () => {
     const { ok, description, block, tally } = merge();
     assert.equal(ok, true);
-    assert.equal(description, "3 passed, 0 failed, 0 skipped");
-    assert.equal(tally.passed, 3);
+    assert.equal(description, `${PART_NAMES.length} passed, 0 failed, 0 skipped`);
+    assert.equal(tally.passed, PART_NAMES.length);
     assert.match(block, /verdict: {5}PASS/);
   });
 
@@ -339,7 +433,7 @@ describe("5178: one verdict over all parts", () => {
       },
     });
     assert.equal(ok, false);
-    assert.equal(description, "2 passed, 1 failed (live/doctor/register-live), 0 skipped");
+    assert.equal(description, `${PART_NAMES.length - 1} passed, 1 failed (live/doctor/register-live), 0 skipped`);
   });
 
   it("6.7: a citation that ran in another part is not missing; one that ran nowhere is", () => {
@@ -358,7 +452,7 @@ describe("5178: one verdict over all parts", () => {
 
   it("a --grep that selected nothing in any part is red; in one part it is enough", () => {
     const none = (name) => part(name, { reports: { suite: { suites: [] } } });
-    const empty = { staff: none("staff"), doors: none("doors") };
+    const empty = Object.fromEntries(PART_NAMES.filter((n) => n !== "content").map((n) => [n, none(n)]));
     assert.equal(merge(empty, { grep: "x" }).ok, true);
     const nowhere = { ...empty, content: none("content") };
     assert.equal(merge(nowhere, { grep: "x" }).ok, false);
@@ -511,8 +605,9 @@ describe("5178: one verdict over all parts", () => {
       const old = { REFUSED_DOORS_THIRD: "golden data too old" };
       const { description } = verdict({
         ...third("STAFF", { UNREACHABLE_STAFF_THIRD: "true" }), ...third("DOORS", old), ...third("CONTENT", { UNREACHABLE_CONTENT_THIRD: "true" }),
+        ...third("COURSES", { UNREACHABLE_COURSES_THIRD: "true" }), ...third("MODEL", { UNREACHABLE_MODEL_THIRD: "true" }),
       });
-      assert.equal(description, "suite not run: stage unreachable from the third machine (staff, content), golden data too old (doors)");
+      assert.equal(description, "suite not run: stage unreachable from the third machine (staff, courses, content, model), golden data too old (doors)");
     });
 
     it("5306: no mix of ends without a report makes a longer status, on whichever machine they came", () => {
@@ -524,11 +619,15 @@ describe("5178: one verdict over all parts", () => {
         ...Object.fromEntries(["", "_AGAIN"].flatMap((job) => [[`PART_${name}${job}`, "success"], [`UNREACHABLE_${name}${job}`, "true"]])),
         ...Object.fromEntries(Object.entries({ PART: "failure", ...end }).map(([key, value]) => [`${key}_${name}_THIRD`, value])),
       });
-      const longest = Math.max(
-        ...ends.flatMap((a) => ends.flatMap((b) => ends.map((c) =>
-          mergeParts({ parts: partsFromEnv({ ...part("STAFF", a), ...part("DOORS", b), ...part("CONTENT", c) }), sha: SHA }).description.length,
-        ))),
+      // One state per part and end; every mix of them, without decoding each one again.
+      const states = PART_NAMES.map((name) =>
+        ends.map((end) => partsFromEnv(part(name.toUpperCase(), end))[name]),
       );
+      const mixes = states.reduce((all, own) => all.flatMap((mix) => own.map((end) => [...mix, end])), [[]]);
+      const longest = mixes.reduce((most, mix) => {
+        const parts = Object.fromEntries(PART_NAMES.map((name, i) => [name, mix[i]]));
+        return Math.max(most, mergeParts({ parts, sha: SHA }).description.length);
+      }, 0);
       assert.ok(longest > 100 && longest <= 140, `${longest}`);
     });
 

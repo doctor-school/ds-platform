@@ -2295,6 +2295,18 @@ export function shaInOriginMain(sha, { git = runGit } = {}) {
   );
 }
 
+/** #5178: the admin the part `courses` of the stage suite signs in as. */
+async function convergeAgentCourses({ slot, goldenSubjects, effects }) {
+  const courses = await effects.idp({
+    op: "agent-courses",
+    slot,
+    label: "converge the agent admin of the course journeys and its TOTP",
+    goldenSubjects,
+  });
+  if (!courses?.subject) throw new SlotError("the agent admin of the course journeys did not resolve to a subject");
+  return courses;
+}
+
 export async function runSlotCommand({
   options,
   images,
@@ -2320,6 +2332,22 @@ export async function runSlotCommand({
         "needs an `idp` effect",
     );
   }
+  if (options.command === "agent-courses") {
+    // #5178: this one account and nothing else — no golden account, no session, no slot —
+    // so it may run while a suite works on the slot.
+    const goldenSubjects = await effects.idp({
+      op: "golden-subjects",
+      label: "read the golden subjects",
+    });
+    const { totp } = await convergeAgentCourses({ slot: options.slot, goldenSubjects, effects });
+    await effects.append(
+      SLOT_LOG_PATH,
+      `${new Date().toISOString()} agent-courses ${options.slot} by ${options.actor ?? "unknown"}\n`,
+      0o640,
+    );
+    const { username, secretsPath } = stageStaffFor(options.slot).courses;
+    return `${username}: TOTP ${totp}; its values are in ${secretsPath}`;
+  }
   // The converge runs FIRST and its subjects are every plan's input: writing a slot env
   // (or the subjects file) before the IdP agrees with it would leave the box claiming
   // subject ids that the identity provider does not hold.
@@ -2338,7 +2366,7 @@ export async function runSlotCommand({
   await effects.alignSubjects(subjects);
   // #2531: the stage-only agent admin and its TOTP factor, on every identity converge,
   // so a fresh box and a drifted one both end with an admin an agent can sign in as.
-  // #5118: of this slot's own pair only (`stageStaffFor`); the other pair stays as it is.
+  // #5118: of this slot's own accounts only (`stageStaffFor`); the others stay as they are.
   const admin = await effects.idp({
     op: "agent-admin",
     slot: options.slot,
@@ -2354,6 +2382,7 @@ export async function runSlotCommand({
     adminSubject: admin.subject,
   });
   if (!committee?.subject) throw new SlotError("the stage agent committee member did not resolve to a subject");
+  await convergeAgentCourses({ slot: options.slot, goldenSubjects: subjects, effects });
 
   // #4914: this run seeded its database and wrote the subjects file from what the IdP
   // held at its start; `main` may have replaced an account since.
@@ -2424,7 +2453,7 @@ export async function runSlotCommand({
 // --- CLI ---------------------------------------------------------------------
 
 const COMMANDS_WITH_SLOT_AND_REF = new Set(["up", "sync"]);
-const COMMANDS_WITH_SLOT = new Set(["down", "reset-identities"]);
+const COMMANDS_WITH_SLOT = new Set(["down", "reset-identities", "agent-courses"]);
 const COMMANDS_WITHOUT_ARGS = new Set(["status", "gc"]);
 
 // #2982: a step ds-release recorded as failed is re-run only on this explicit flag;
@@ -2491,7 +2520,7 @@ export function parseArgs(argv) {
     throw new SlotError(
       "usage: ds-slot up|sync <slot> --ref <sha> [--retry-failed] | " +
         "up main --ref <sha> --local --images-file <path|-> | down <slot> | " +
-        "reset main --yes --ref <sha> [--retry-failed] | reset-identities <slot> | status | gc | " +
+        "reset main --yes --ref <sha> [--retry-failed] | reset-identities <slot> | agent-courses <slot> | status | gc | " +
         "agent-admin-code <slot> [--json]",
     );
   }
@@ -3543,8 +3572,9 @@ function realEffects(
           log,
         });
       }
-      if (step.op === "agent-admin" || step.op === "agent-committee") {
-        const actor = step.op === "agent-admin" ? "admin" : "committee";
+      if (step.op === "golden-subjects") return readCurrentSubjects({ client, subjects: {} });
+      if (/^agent-(admin|committee|courses)$/.test(step.op)) {
+        const actor = step.op.slice("agent-".length);
         const account = stageStaffFor(step.slot)[actor];
         const { secretsPath } = account;
         // Tool-minted credentials stay in the actor's own root-only file.

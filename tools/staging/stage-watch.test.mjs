@@ -405,7 +405,7 @@ describe("5306: the words of the verdict", () => {
   it("the status and the block name the lost connection of that part, and only that as the cause", () => {
     const one = merged(["content"]);
     assert.equal(one.ok, false);
-    assert.equal(one.description, "3 passed, 12 failed, 0 skipped; part content lost the stage");
+    assert.equal(one.description, `${PART_NAMES.length} passed, 12 failed, 0 skipped; part content lost the stage`);
     assert.match(one.block, /part content \(lost the stage during its tests\) FAIL/);
     assert.match(merged(["staff", "content"]).description, /; parts staff, content lost the stage$/);
   });

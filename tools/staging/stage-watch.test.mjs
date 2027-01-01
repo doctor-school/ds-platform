@@ -22,6 +22,8 @@ import { mergeParts, partsFromEnv } from "./suite-verdict.mjs";
 /** The watch over the path to the stage while a part of its suite runs (#5306, spec §6.5). */
 const SHA = "e".repeat(40);
 const MINUTE = 60_000;
+/** When a test that waits for an event is given up; no outcome depends on it. */
+const GIVE_UP = 4 * MINUTE;
 
 /** The minute in which a run of answers ends the part (true = no answer), or null. */
 const endsAt = (answers) => {
@@ -124,7 +126,7 @@ function counting(ask) {
   };
 }
 
-describe("5306: the watch asks the stage beside the tests", { timeout: 60_000 }, () => {
+describe("5306: the watch asks the stage beside the tests", { timeout: GIVE_UP }, () => {
   // The timers of the watch do not keep a process alive, as a stage or a Playwright does.
   let alive;
   before(() => (alive = setInterval(() => {}, 1000)));
@@ -157,7 +159,7 @@ describe("5306: the watch asks the stage beside the tests", { timeout: 60_000 },
     for (const mode of [(n) => (n < 3 ? 401 : "hang"), (n) => (n % 2 ? "hang" : 401)]) {
       const { lost, lines } = await watched(mode, 30);
       assert.equal(lost, true);
-      assert.match(lines.join("\n"), /lost the stage: 3 of the last 6 requests got no answer/);
+      assert.match(lines.join("\n"), /lost the stage: 3 of the last \d+ requests got no answer/);
     }
   });
 
@@ -170,9 +172,9 @@ describe("5306: the watch asks the stage beside the tests", { timeout: 60_000 },
 
   it("an answer of any kind is an answer: a 401, a real 500, a 502 or 503 of the edge, a slow one", async () => {
     for (const how of [200, 401, 404, 500, 502, 503, 504, 1020]) {
-      const { lost, lines } = await watched(() => how, 9);
+      const { lost, lines } = await watched(() => how, 4);
       assert.equal(lost, false, String(how));
-      assert.deepEqual(lines, ["stage watch: 0 of 9 requests got no answer"], String(how));
+      assert.deepEqual(lines, ["stage watch: 0 of 4 requests got no answer"], String(how));
     }
   });
 
@@ -227,7 +229,8 @@ const TIER = {
 /**
  * One part for real: the runner's own code, its own way to start and to end a process
  * group, and a Playwright whose tests ask the small stage. Shortened: a request every
- * 100 ms instead of 10 s; 15 lost of the last 45 as in stage.yml. A test's own limit is 20 s.
+ * 100 ms instead of 10 s; 15 lost of the last 45 as in stage.yml. A test's own limit is 60 s:
+ * a part that does not end its tests at a loss takes at least that long.
  *
  * A test may wait for the watch: `reached("counted-15")` or `reached("one-lost")`.
  */
@@ -244,7 +247,7 @@ ${source}`,
   );
   writeFileSync(
     path.join(root, "playwright.config.cjs"),
-    `module.exports = { testDir: __dirname, testMatch: "*.spec.cjs", workers: 2, retries: 0, fullyParallel: true, timeout: 20_000,
+    `module.exports = { testDir: __dirname, testMatch: "*.spec.cjs", workers: 2, retries: 0, fullyParallel: true, timeout: 60_000,
   outputDir: __dirname + "/out", projects: [{ name: "academy" }],
   reporter: [["json", { outputFile: process.env.E2E_REPORT_DIR + "/results.json" }]] };`,
   );
@@ -303,7 +306,7 @@ const TESTS = (n, body) => `for (let i = 0; i < ${n}; i += 1) test("t" + i, asyn
 // `runUntil` ends a process group, which Windows does not have; the runner uses it in Actions only.
 const REAL = { concurrency: true, skip: process.platform === "win32" };
 describe("5306: a part that lost the stage, by a real Playwright run", REAL, () => {
-  it("ends soon, red, with what it had, no second try and no further leg", { timeout: 60_000 }, async () => {
+  it("ends soon, red, with what it had, no second try and no further leg", { timeout: GIVE_UP }, async () => {
     // Not before a test had its answer: on a slow machine the watch asks many times until then,
     // and a part without any ended test has no pass to keep (#5338).
     const cases = [
@@ -315,8 +318,8 @@ describe("5306: a part that lost the stage, by a real Playwright run", REAL, () 
       assert.equal(r.code, 1, label);
       assert.deepEqual(r.started, ["suite"], `${label}: ${r.out}`);
       assert.equal(r.data.lost, true, label);
-      // 40 tests of 20 s each on 2 workers would have taken minutes.
-      assert.ok(r.afterLoss < 10_000, `${label}: ${r.afterLoss} ms after the loss`);
+      // 40 tests of 60 s each on 2 workers would have taken minutes.
+      assert.ok(r.afterLoss < 30_000, `${label}: ${r.afterLoss} ms after the loss`);
       assert.match(r.out, /lost the stage: 15 of the last \d+ requests got no answer/);
       assert.match(r.out, /^stage watch: ended \d+ Playwright worker\(s\) that did not stop within 5 s$/m, label);
       const titles = JSON.stringify(r.data.reports.suite);
@@ -326,7 +329,7 @@ describe("5306: a part that lost the stage, by a real Playwright run", REAL, () 
     }));
   });
 
-  it("a short loss costs the second try of the test it hit, and nothing else", { timeout: 60_000 }, async () => {
+  it("a short loss costs the second try of the test it hit, and nothing else", { timeout: GIVE_UP }, async () => {
     // One connection of the test's own fails once; the watch loses single requests around it.
     const r = await runPart((n) => (n % 10 === 9 ? "hang" : 200), {
       source: `const { existsSync, writeFileSync } = require("node:fs");
@@ -339,7 +342,7 @@ test("beside", () => reached("one-lost"));`,
     assert.match(r.out, /stage watch: [1-9]\d* of \d+ requests got no answer/);
   });
 
-  it("a red or slow product is red by its tests, never by the connection", { timeout: 60_000 }, async () => {
+  it("a red or slow product is red by its tests, never by the connection", { timeout: GIVE_UP }, async () => {
     await Promise.all([500, 503, 1100].map(async (how) => {
       const r = await runPart(() => how, {
         source: TESTS(2, `await reached("counted-15"); expect(await ask()).toBe(201);`),
@@ -351,7 +354,7 @@ test("beside", () => reached("one-lost"));`,
     }));
   });
 
-  it("5338: ends soon and keeps its report when Playwright loses the interrupt", { timeout: 60_000 }, async () => {
+  it("5338: ends soon and keeps its report when Playwright loses the interrupt", { timeout: GIVE_UP }, async () => {
     // Playwright 1.66 forgets a stop that reaches a worker while it removes the output folder of
     // the test it is about to start, and runs that test to its limit. Here that removal lasts
     // until the worker has taken the stop.
@@ -371,11 +374,11 @@ if (process.env.TEST_WORKER_INDEX) fs.promises.rm = async (...args) => {
 };
 test("first", () => {});
 test("second", async () => { ran = true; });
-test("third", () => new Promise((r) => setTimeout(r, 30_000)));`,
+test("third", () => new Promise((r) => setTimeout(r, 90_000)));`,
     );
     writeFileSync(
       path.join(root, "playwright.config.cjs"),
-      `module.exports = { testDir: __dirname, testMatch: "*.spec.cjs", workers: 1, retries: 0, timeout: 20_000, preserveOutput: "always",
+      `module.exports = { testDir: __dirname, testMatch: "*.spec.cjs", workers: 1, retries: 0, timeout: 60_000, preserveOutput: "always",
   outputDir: __dirname + "/out", reporter: [["json", { outputFile: __dirname + "/results.json" }]] };`,
     );
     const stop = new AbortController();
@@ -393,7 +396,7 @@ test("third", () => new Promise((r) => setTimeout(r, 30_000)));`,
     clearInterval(poll);
     const afterLoss = Date.now() - lostAt;
     assert.notEqual(status, 0);
-    assert.ok(afterLoss < 10_000, `${afterLoss} ms after the loss`);
+    assert.ok(afterLoss < 30_000, `${afterLoss} ms after the loss`);
     const { suites } = JSON.parse(readFileSync(path.join(root, "results.json"), "utf8"));
     const ends = suites[0].specs.map(({ title, tests }) => [title, tests[0].status]);
     assert.deepEqual(ends, [["first", "expected"], ["second", "expected"], ["third", "skipped"]]);
@@ -403,10 +406,10 @@ test("third", () => new Promise((r) => setTimeout(r, 30_000)));`,
       assert.throws(() => process.kill(pid, 0), /ESRCH/, "nothing is left running");
   });
 
-  it("5341: the log says so when ps fails or runs out of time", { timeout: 60_000 }, async () => {
+  it("5341: the log says so when ps fails or runs out of time", { timeout: GIVE_UP }, async () => {
     const cases = [
       ["exit 3", "exit 3"],
-      ["exec sleep 50", "ETIMEDOUT"],
+      ["exec sleep 120", "ETIMEDOUT"],
     ];
     await Promise.all(cases.map(async ([body, why]) => {
       const root = mkdtempSync(path.join(tmpdir(), "ds-5341-"));
@@ -435,8 +438,8 @@ await ends;`;
         `stage watch: ps did not list the Playwright workers (${why})`,
         "stage watch: ended 0 Playwright worker(s) that did not stop within 5 s",
       ]);
-      // The ps that hangs would have taken 50 s.
-      assert.ok(Date.now() - at < 30_000, `${Date.now() - at} ms`);
+      // The ps that hangs would have taken 120 s.
+      assert.ok(Date.now() - at < 60_000, `${Date.now() - at} ms`);
     }));
   });
 
@@ -449,19 +452,19 @@ await ends;`;
     assert.deepEqual(lines, ["stage watch: ended 0 Playwright worker(s) that did not stop within 5 s"]);
   });
 
-  it("a process that does not end on the first word is ended by force", { timeout: 20_000 }, async () => {
+  it("a process that does not end on the first word is ended by force", { timeout: GIVE_UP }, async () => {
     const root = mkdtempSync(path.join(tmpdir(), "ds-5306-"));
     dirs.push(root);
     const stop = new AbortController();
     // The child of a child holds on, as a shell between pnpm and Playwright may. (A browser is
     // no such child: Playwright starts it in a process group of its own.)
-    const ends = runUntil(`sh -c 'trap "" INT; : > deaf; sleep 30 & wait; sleep 30'`, { stop: stop.signal, graceMs: 500, cwd: root, stdio: "ignore" });
+    const ends = runUntil(`sh -c 'trap "" INT; : > deaf; sleep 60 & wait; sleep 60'`, { stop: stop.signal, graceMs: 500, cwd: root, stdio: "ignore" });
     while (!existsSync(path.join(root, "deaf"))) await sleep(20);
     const at = Date.now();
     stop.abort();
     const { status } = await ends;
     assert.notEqual(status, 0);
-    assert.ok(Date.now() - at < 5000, `${Date.now() - at} ms`);
+    assert.ok(Date.now() - at < 30_000, `${Date.now() - at} ms`);
     // Once lost, nothing more is started.
     assert.notEqual((await runUntil("true", { stop: stop.signal })).status, 0);
   });

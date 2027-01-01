@@ -93,7 +93,11 @@ export class KinescopeBroadcastService {
       available: this.available,
       broadcast: row && {
         state: row.state,
-        outcomeUnknown: row.outcomeUnknown,
+        // The flag is raised before a call: while a pass is at work, no answer is
+        // missing yet.
+        outcomeUnknown:
+          row.outcomeUnknown &&
+          !(row.leaseUntil !== null && row.leaseUntil > new Date()),
         failureReason:
           row.failureReason as KinescopeBroadcastFailureReason | null,
         createdAt: row.createdAt.toISOString(),

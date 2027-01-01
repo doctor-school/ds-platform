@@ -330,6 +330,19 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(creates()).toHaveLength(0);
       });
 
+      it("007 EARS-30: while the call is under way, another card reads «creating» and not an unknown outcome", async () => {
+        const id = await b.event("published");
+        const send = fake.createLiveEvent.bind(fake);
+        vi.spyOn(fake, "createLiveEvent").mockImplementation(async (input) => {
+          const { body } = await b.staff("GET", id, "/kinescope-broadcast");
+          expect(body).toMatchObject({
+            broadcast: { state: "creating", outcomeUnknown: false },
+          });
+          return send(input);
+        });
+        expect((await b.create(id)).body.broadcast?.state).toBe("ready");
+      });
+
       it("007 EARS-30: «Проверить сейчас» is refused on any other record", async () => {
         const { id } = await b.ready();
         expect((await b.check(id)).status).toBe(409);
@@ -572,12 +585,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         const { id, kinescopeEventId } = await b.ready("draft");
         const before = (await b.row(id))!;
         fake.calls.length = 0;
-        await b.h.pool.query(
-          "UPDATE events SET title = 'Другое', starts_at = now() + interval '1 day' WHERE id = $1",
-          [id],
-        );
         for (const step of [
           () => b.staff("POST", id, "/publish"),
+          // The start moves on a published event: a reschedule (EARS-19).
+          () =>
+            b.edit(id, { title: "Другое", startsAtMsk: "2027-03-04T19:30" }),
           () => b.configure(id, CDNVIDEO),
           () => b.staff("POST", id, "/open"),
           () => b.configure(id, { provider: "kinescope" }),

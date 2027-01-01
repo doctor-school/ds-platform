@@ -225,6 +225,23 @@ export class BroadcastHarness {
     );
   }
 
+  /** `UpdateEvent`: a multipart form with the changed fields in `payload`. */
+  async edit(id: string, payload: unknown): Promise<{ status: number }> {
+    const boundary = "ds5234";
+    const res = await this.h.app.inject({
+      method: "PATCH",
+      url: `/v1/admin/events/${id}`,
+      headers: {
+        ...DEVICE,
+        ...adminHeaders(this.h.adminSid),
+        "if-match": await this.ifMatch(id),
+        "content-type": `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: `--${boundary}\r\nContent-Disposition: form-data; name="payload"\r\n\r\n${JSON.stringify(payload)}\r\n--${boundary}--\r\n`,
+    });
+    return { status: res.statusCode };
+  }
+
   configure(id: string, payload: unknown) {
     return this.staff("PUT", id, "/stream", { payload });
   }

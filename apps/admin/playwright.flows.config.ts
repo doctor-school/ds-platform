@@ -42,6 +42,7 @@ const stageSpecs = [
   "stage-feed-post-visibility.spec.ts",
   "stage-room-poll.spec.ts",
   "stage-stream-change.spec.ts",
+  "stage-kinescope-broadcast.spec.ts",
 ];
 /**
  * Flow specs that ALSO run on a slot, signed in as the stage agent admin there

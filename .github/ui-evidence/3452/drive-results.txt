@@ -1,0 +1,24 @@
+== before, doctor
+PASS option on, nobody else, signed in and registered: served 0, strip «0 в комнате · Doctor.School · до 13:04 МСК»
+PASS option on, nobody in the room, guest: served 0, strip «0 в комнате · Doctor.School · до 13:04 МСК»
+== before, academy
+PASS option on, nobody else, signed in and registered: served 0, strip «0 в комнате · Doctor.School · до 13:04 МСК»
+PASS option on, nobody in the room, guest: served 0, strip «0 в комнате · Doctor.School · до 13:04 МСК»
+== after, doctor
+PASS option on, nobody else, signed in and registered: served 0, strip «Doctor.School · до 13:04 МСК»
+PASS option on, nobody in the room, guest: served 0, strip «Doctor.School · до 13:04 МСК»
+PASS one more doctor entered: the open page, no reload, strip «1 в комнате · Doctor.School · до 13:04 МСК»
+PASS option on, one other doctor, guest: served 1, strip «1 в комнате · Doctor.School · до 13:04 МСК»
+PASS option off, one other doctor in the room, registered: served null, strip «Doctor.School · до 13:04 МСК»
+PASS option off, guest: served null, strip «Doctor.School · до 13:04 МСК»
+PASS option on again: served 1, strip «1 в комнате · Doctor.School · до 13:04 МСК»
+PASS the doctor left: the open page, no reload, strip «Doctor.School · до 13:04 МСК»
+== after, academy
+PASS option on, nobody else, signed in and registered: served 0, strip «Doctor.School · до 13:04 МСК»
+PASS option on, nobody in the room, guest: served 0, strip «Doctor.School · до 13:04 МСК»
+PASS one more doctor entered: the open page, no reload, strip «1 в комнате · Doctor.School · до 13:04 МСК»
+PASS option on, one other doctor, guest: served 1, strip «1 в комнате · Doctor.School · до 13:04 МСК»
+PASS option off, one other doctor in the room, registered: served null, strip «Doctor.School · до 13:04 МСК»
+PASS option off, guest: served null, strip «Doctor.School · до 13:04 МСК»
+PASS option on again: served 1, strip «1 в комнате · Doctor.School · до 13:04 МСК»
+PASS the doctor left: the open page, no reload, strip «Doctor.School · до 13:04 МСК»

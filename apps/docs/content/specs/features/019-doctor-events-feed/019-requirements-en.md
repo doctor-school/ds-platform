@@ -431,7 +431,7 @@ Every event time the feed and `WebinarCard` render reads under 004 EARS-12 ([004
 
 **Added.**
 
-- **EARS-30** _(realizes: US-2, US-14)_ — While feature 006 reports an open room for an event whose «Показывать зрителям число участников» setting is off, the «Идёт сейчас» block of EARS-6 shall be served with no presence count (`presenceCount: null`) to a reader whose session carries no staff role and shall render with no count, no «0» and no empty slot on both storefronts; while the setting is on, or for a staff reader, the block shall carry the count as EARS-6 states. 006 EARS-19.
+- **EARS-30** _(realizes: US-2, US-14)_ — While feature 006 reports an open room for an event whose «Показывать зрителям число участников» setting is off, the «Идёт сейчас» block of EARS-6 shall be served with no presence count (`presenceCount: null`) to a reader whose session carries no staff role and shall render with no count, no «0» and no empty slot on both storefronts; while the setting is on, or for a staff reader, the block shall carry the count as EARS-6 states. 006 EARS-19. **[Amended 2027-01-01 ([#3452](https://github.com/doctor-school/ds-platform/issues/3452)) — a count of zero is not rendered either; see «Amendment — 2027-01-01».]**
 
 | EARS | Test type               | Indicative target                                                                                | Required proof                                                                                                                                                                                                                                                 |
 | ---- | ----------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -520,3 +520,15 @@ EARS-2…EARS-6, EARS-11 and EARS-16 are read under [004 «Amendment — 2026-12
 - **The month grid, the agenda and the calendar page** show such an event on each of its days (004 EARS-24).
 - **`from` and `to`** of the feed are compared with the day an event shows: the date of the city for an in-person event, the Moscow date for the others.
 - **The city filter** (LD-4) gets no options from this work; it comes with the settlement of [#4952](https://github.com/doctor-school/ds-platform/issues/4952).
+
+## Amendment — 2027-01-01 — the «Идёт сейчас» block leaves out a zero count (source: [#3452](https://github.com/doctor-school/ds-platform/issues/3452), owner decision 2026-10-28)
+
+> **Status:** the «Идёт сейчас» block is live in production and prints «0 в комнате» when the event shows its count and nobody else is in the room, so this is an amendment of EARS-30 rather than an inline rewrite (AGENTS.md §6). The RU twin is [`019-requirements-ru.md`](./019-requirements-ru.md) → «Amendment — 2027-01-01». Production keeps printing the zero until the code of [#3452](https://github.com/doctor-school/ds-platform/issues/3452) is released.
+
+**Provenance.** The owner, 2026-10-28, verbatim: «Да, завести. Разумеется, если речь идёт про отображение кол-ва при включенной соответствующей настройке».
+
+**The rule now (EARS-30).** Where the block is served a presence count of zero, it shall render exactly as where it is served none: the meta line reads «<school> · до <time>», with no «0» and no stray separator. A count of one or more reads «N в комнате», as before. The rule stands in the shared feed model, so it holds on both storefronts and for every reader who is served the number. Leaving out the zero for a staff reader while the option is off is the lead's decision; the owner's words above cover the option being on.
+
+**Verification.** `it('019 EARS-30: ...')` in `packages/events-storefront/src/model/feed.test.ts`: zero leaves the same line as `null`; one is the first count shown.
+
+**What does not change.** The live read still serves the number, zero included; who is served it (006 EARS-19); the count in the room header and in the chat.

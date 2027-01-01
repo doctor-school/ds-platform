@@ -1,0 +1,96 @@
+// usage: tsx drive.ts <doctor|academy> <before|after>
+import { mkdirSync, appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+const root = "/home/user/ds-platform";
+const req = createRequire(`${root}/packages/e2e/package.json`);
+const { chromium, expect } = req("@playwright/test");
+const { signInWithPassword } = await import(`${root}/packages/e2e/lib/sign-in.ts`);
+const [host, tag] = process.argv.slice(2) as ["doctor" | "academy", string];
+const H = {
+  doctor: { base: process.env.DOCTOR_PUBLIC_ORIGIN!, list: "/events", room: "/events/golden-event-live/room", slug: "golden-event-live" },
+  academy: { base: process.env.ACADEMY_PUBLIC_ORIGIN!, list: "/webinars", room: "/webinars/golden-event-live-academy/room", slug: "golden-event-live-academy" },
+}[host];
+const out = process.env.OUT!;
+mkdirSync(out, { recursive: true });
+const pw = process.env.DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED!;
+const log = (s: string) => { console.log(s); appendFileSync(`${out}/drive-${tag}-${host}.txt`, s + "\n"); };
+const sql = (q: string) =>
+  execFileSync("docker", ["exec", "ds-platform-dev-postgres-1", "psql", "-U", "ds", "-d", "ds_dev", "-Atc", q]).toString().trim();
+const option = (on: boolean) => sql(`update events set show_presence_count=${on} where slug='${H.slug}' returning show_presence_count`);
+const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
+const ctx = async (email?: string) => {
+  const c = await browser.newContext({ locale: "ru-RU", timezoneId: "Europe/Moscow", viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+  const p = await c.newPage();
+  if (email) await signInWithPassword(p, { loginPath: "/login" }, { email, password: pw }, H.base);
+  return p;
+};
+const strip = (p: any) => p.getByTestId("live-event-strip").filter({ has: p.locator(`a[href$="/${H.slug}"]`) });
+const meta = (p: any) => strip(p).getByTestId("live-event-strip-meta");
+const served = (p: any) =>
+  p.evaluate(async ([h, slug]: string[]) => {
+    const path = h === "doctor" ? "/v1/storefront/doctor/events/live" : "/v1/public/events/live";
+    const r = await fetch(path, { credentials: "include", cache: "no-store" });
+    const rows = await r.json();
+    return rows.find((x: any) => x.slug === slug)?.presenceCount;
+  }, [host, H.slug]);
+const check = async (name: string, p: any, want: RegExp, count: unknown) => {
+  await p.goto(H.base + H.list, { waitUntil: "load" });
+  await expect(meta(p)).toHaveText(want);
+  const n = await served(p);
+  if (n !== count) throw new Error(`${name}: served ${n}, expected ${count}`);
+  log(`PASS ${name}: served ${n}, strip «${await meta(p).innerText()}»`);
+};
+const shoot = async (p: any, state: string) => {
+  for (const theme of ["light", "dark"])
+    for (const width of [1280, 390]) {
+      await p.setViewportSize({ width, height: 900 });
+      await p.evaluate((t: string) => localStorage.setItem("ds-theme", t), theme);
+      await p.goto(H.base + H.list, { waitUntil: "load" });
+      await expect(strip(p)).toBeVisible();
+      await p.waitForLoadState("networkidle");
+      await expect(p.getByText("Фильтры", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+      await p.evaluate(() => document.fonts.ready);
+      await strip(p).scrollIntoViewIfNeeded();
+      await p.screenshot({ path: `${out}/${tag}-${host}-${state}-${width}-${theme}.png` });
+      const box = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (box > 0) throw new Error(`sideways scroll ${box}`);
+    }
+  await p.setViewportSize({ width: 1280, height: 900 });
+};
+const T = "до \\d{2}:\\d{2} МСК$";
+const none = new RegExp(`^(?!\\d+ в комнате)[^·]+ · ${T}`);
+const n = (k: number) => new RegExp(`^${k} в комнате · [^·]+ · ${T}`);
+try {
+  const a = await ctx("golden.doctor.verified@example.test");
+  const guest = await ctx();
+  sql(`delete from presence_beats where event_id=(select id from events where slug='${H.slug}')`);
+  option(true);
+  const zero = tag === "before" ? n(0) : none;
+  await check("option on, nobody else, signed in and registered", a, zero, 0);
+  await check("option on, nobody in the room, guest", guest, zero, 0);
+  await shoot(a, "on-zero");
+  if (tag !== "before") {
+    await a.goto(H.base + H.list, { waitUntil: "load" });
+    await expect(meta(a)).toHaveText(none);
+    const b = await ctx(process.env.SECOND!);
+    await b.goto(H.base + H.room, { waitUntil: "load" });
+    await expect.poll(() => served(a), { timeout: 30_000 }).toBe(1);
+    await expect(meta(a)).toHaveText(n(1), { timeout: 45_000 });
+    log(`PASS one more doctor entered: the open page, no reload, strip «${await meta(a).innerText()}»`);
+    await check("option on, one other doctor, guest", guest, n(1), 1);
+    await shoot(a, "on-one");
+    option(false);
+    await check("option off, one other doctor in the room, registered", a, none, null);
+    await check("option off, guest", guest, none, null);
+    await shoot(a, "off");
+    option(true);
+    await check("option on again", a, n(1), 1);
+    await b.context().close();
+    await expect.poll(() => served(a), { timeout: 60_000 }).toBe(0);
+    await expect(meta(a)).toHaveText(none, { timeout: 45_000 });
+    log(`PASS the doctor left: the open page, no reload, strip «${await meta(a).innerText()}»`);
+  }
+} finally {
+  await browser.close();
+}

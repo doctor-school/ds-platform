@@ -8,8 +8,8 @@ const { chromium, expect } = req("@playwright/test");
 const { signInWithPassword } = await import(`${root}/packages/e2e/lib/sign-in.ts`);
 const [host, tag] = process.argv.slice(2) as ["doctor" | "academy", string];
 const H = {
-  doctor: { base: "http://localhost:3004", list: "/events", room: "/events/golden-event-live/room", slug: "golden-event-live" },
-  academy: { base: "http://localhost:3001", list: "/webinars", room: "/webinars/golden-event-live-academy/room", slug: "golden-event-live-academy" },
+  doctor: { base: process.env.DOCTOR_PUBLIC_ORIGIN!, list: "/events", room: "/events/golden-event-live/room", slug: "golden-event-live" },
+  academy: { base: process.env.ACADEMY_PUBLIC_ORIGIN!, list: "/webinars", room: "/webinars/golden-event-live-academy/room", slug: "golden-event-live-academy" },
 }[host];
 const out = process.env.OUT!;
 mkdirSync(out, { recursive: true });

@@ -22,6 +22,8 @@ export interface EventCard {
   isLoading: boolean;
   /** Read the event again; `false` when the read failed. */
   reload: () => Promise<boolean>;
+  /** Read the event again and answer it; `null` when the read failed. */
+  readAgain: () => Promise<EventAdminDetail | null>;
   /** The version a form rendered at `rendered` sends ({@link versionToSend}). */
   versionToSend: (rendered: number) => number;
   /** Record an applied write of this tab: the version sent and the answer. */
@@ -52,7 +54,14 @@ export function useEventCard(id: string): EventCard {
     state.eventId === id ? state : { eventId: id, writes: new Map() };
   const { refetch } = query;
 
-  const reload = useCallback(async () => !(await refetch()).isError, [refetch]);
+  const readAgain = useCallback(async () => {
+    const { isError, data } = await refetch();
+    return isError ? null : (data?.data ?? null);
+  }, [refetch]);
+  const reload = useCallback(
+    async () => (await readAgain()) !== null,
+    [readAgain],
+  );
   const wrote = useCallback(
     (sent: number, answer: EventAdminDetail) =>
       setState((before) => ({
@@ -70,6 +79,7 @@ export function useEventCard(id: string): EventCard {
     detail: newerDetail(result, own.last),
     isLoading: query.isLoading,
     reload,
+    readAgain,
     versionToSend: (rendered) => versionToSend(rendered, own.writes),
     wrote,
   };

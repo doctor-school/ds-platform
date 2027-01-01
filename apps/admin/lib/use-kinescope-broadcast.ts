@@ -9,6 +9,7 @@ import {
   kinescopeRefetchInterval,
 } from "@/lib/kinescope-broadcast";
 import type { EventCard } from "@/lib/use-event-card";
+import type { TaxonomyHttpError } from "@/providers/data-provider";
 
 export interface KinescopeBroadcastCard {
   /** The record as the api knows it; `undefined` until the first answer. */
@@ -62,36 +63,42 @@ export function useKinescopeBroadcast(
   }, [detail.state]);
 
   /**
-   * This tab asked for a broadcast that may still become the stream. Over once it has,
-   * once the create was refused, and once the stream was changed: then the broadcast
-   * leaves the stream alone (EARS-29), and the next such step is somebody else's.
+   * This tab asked for a broadcast that may still become the stream: its create or its
+   * check was not refused, and the record is `creating`, or `ready` and the event not
+   * read since. Past that the broadcast leaves the stream alone (EARS-29), and the next
+   * step to Kinescope is somebody else's.
    */
   const asked = useRef(false);
+  const shown = useRef(detail);
+  function takeOwnStep(after: EventAdminDetail) {
+    if (asked.current && isStreamOfBroadcast(shown.current, after))
+      card.wrote(shown.current.version, after);
+    asked.current = false;
+  }
+  useEffect(() => {
+    const before = shown.current.streamConfig;
+    const now = detail.streamConfig;
+    // Whichever read brought the newer event, the page's own included.
+    if (
+      before?.provider !== now?.provider ||
+      before?.embedRef !== now?.embedRef
+    )
+      takeOwnStep(detail);
+    shown.current = detail;
+  }, [detail]);
 
   const state = read && (read.broadcast?.state ?? "none");
   const before = useRef(state);
   useEffect(() => {
     // A card that opened on a ready broadcast has no news.
     if (state === "ready" && before.current && before.current !== "ready")
-      void card.reload();
+      void card.readAgain().then((after) => {
+        if (after) takeOwnStep(after);
+      });
     if (state === "failed") asked.current = false;
     before.current = state;
     // Once for each change of the record.
   }, [state]);
-
-  const shown = useRef(detail);
-  useEffect(() => {
-    const last = shown.current;
-    shown.current = detail;
-    const sameStream =
-      last.streamConfig?.provider === detail.streamConfig?.provider &&
-      last.streamConfig?.embedRef === detail.streamConfig?.embedRef;
-    if (sameStream) return;
-    if (asked.current && isStreamOfBroadcast(last, detail))
-      card.wrote(last.version, detail);
-    asked.current = false;
-    // Whichever read brought the newer event, the page's own included.
-  }, [detail]);
 
   async function command(
     kind: "create" | "check",
@@ -110,9 +117,15 @@ export function useKinescopeBroadcast(
         values: {},
         meta: version === undefined ? {} : { version },
       });
+    } catch (refusal) {
+      // A refusal of the api, unlike a lost answer, means that nothing was asked.
+      const { statusCode } = refusal as TaxonomyHttpError;
+      if (statusCode >= 400 && statusCode < 500) asked.current = false;
+      throw refusal;
     } finally {
       const { data } = await refetch();
-      if (data?.data.broadcast?.state === "failed") asked.current = false;
+      const now = data?.data.broadcast?.state;
+      if (now !== "creating" && now !== "ready") asked.current = false;
       sending.current = false;
       setPending(null);
     }

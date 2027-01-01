@@ -29,6 +29,8 @@ export class KinescopeDouble {
   plan = {
     /** Kinescope answers nothing at all. */
     silent: false,
+    /** The list of events answers nothing: a lookup decides nothing. */
+    lookupSilent: false,
     /** The DRM callback is not confirmed. */
     drmRefused: false,
     /**
@@ -50,6 +52,7 @@ export class KinescopeDouble {
         : { status: 200, json: { data: {} } };
     if (pathname === "/v2/live/events") {
       if (method === "POST") return this.#create(body);
+      if (this.plan.lookupSilent) return null;
       const data = this.events.filter(
         (e) => e.parent_id === searchParams.get("project_id"),
       );

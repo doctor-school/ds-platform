@@ -39,5 +39,11 @@ export const kinescopeDouble = {
     };
   },
   plan: (plan: Partial<Plan>) => double(plan),
-  reset: () => double({ silent: false, drmRefused: false, creates: [] }),
+  reset: () =>
+    double({
+      silent: false,
+      lookupSilent: false,
+      drmRefused: false,
+      creates: [],
+    }),
 };

@@ -15,6 +15,7 @@ export class KinescopeDouble {
   calls: string[];
   plan: {
     silent: boolean;
+    lookupSilent: boolean;
     drmRefused: boolean;
     creates: KinescopeCreateOutcome[];
   };

@@ -104,7 +104,12 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
     });
     afterEach(async () => {
       vi.restoreAllMocks();
-      double.plan = { silent: false, drmRefused: false, creates: [] };
+      double.plan = {
+        silent: false,
+        lookupSilent: false,
+        drmRefused: false,
+        creates: [],
+      };
       await b.cleanup();
     });
     afterAll(() => b.h.app.close());
@@ -171,7 +176,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(
           inspect(
             sentryCalls().map((call) => call.mock.calls),
-            { depth: 10 },
+            { depth: 10, maxArrayLength: null },
           ),
         ).not.toContain(secret);
       }
@@ -199,10 +204,13 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         expect(await shownRows(id)).toHaveLength(n + 1);
       }
       const rows = await shownRows(id);
-      expect(rows[0]).toEqual({
+      // Whatever order the ledger answers in.
+      expect(rows).toContainEqual({
         subject_id: b.h.adminSub,
         metadata: { aggregateId: id },
       });
+      for (const { metadata } of rows)
+        expect(metadata).toEqual({ aggregateId: id });
       expect(new Set(rows.map((r) => r.subject_id)).size).toBe(2);
     });
 

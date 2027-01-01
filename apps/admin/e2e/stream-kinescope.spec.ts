@@ -76,6 +76,35 @@ async function choose(page: Page): Promise<void> {
   await expect(page.getByTestId("embed-ref")).toHaveCount(0);
 }
 
+/**
+ * «Проверить сейчас». Until then the double answers no lookup: the sweep of the api
+ * must not find the event before the press.
+ */
+async function checkNow(page: Page): Promise<void> {
+  await expect(page.getByTestId("kinescope-check")).toBeVisible();
+  await kinescopeDouble.plan({ lookupSilent: false });
+  await page.getByTestId("kinescope-check").click();
+}
+
+/** Makes the page read the event again under its open forms: an outdated title. */
+async function readAgain(page: Page): Promise<void> {
+  await page.locator("#title").fill(`Устаревшая правка ${Date.now()}`);
+  await page.getByTestId("submit-event").click();
+  await page.getByTestId("edit-reload").click();
+  await expect(page.getByTestId("edit-error")).toHaveCount(0);
+}
+
+const OTHER_LINK = CDNVIDEO.replace("plid=b", "plid=c");
+
+/** An unsaved link of this page must not replace the Kinescope another one chose. */
+async function expectSaveRefused(page: Page, id: string): Promise<void> {
+  await page.getByTestId("save-stream").click();
+  await expect(page.getByTestId("stream-error")).toContainText(
+    "Ничего не сохранено",
+  );
+  expect((await storedStream(page, id))?.provider).toBe("kinescope");
+}
+
 async function storedStream(
   page: Page,
   id: string,
@@ -337,13 +366,13 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
       const id = await eventOnCdnvideo(page, "published");
       await choose(page);
       const before = await kinescopeDouble.state();
-      await kinescopeDouble.plan({ creates: [outcome] });
+      await kinescopeDouble.plan({ creates: [outcome], lookupSilent: true });
       await page.getByTestId("kinescope-create").click();
       await expect(block(page, "unknown")).toContainText(
         "Kinescope не ответил. Проверяем, создана ли трансляция",
       );
       if (found === "one") await evidenceShot(page, "kinescope-unknown", SHOT);
-      await page.getByTestId("kinescope-check").click();
+      await checkNow(page);
       await expect(block(page, "ready")).toBeVisible();
 
       const after = await kinescopeDouble.state();
@@ -360,14 +389,14 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
   }) => {
     const id = await eventOnCdnvideo(page, "published");
     await choose(page);
-    await kinescopeDouble.plan({ creates: ["created"] });
+    await kinescopeDouble.plan({ creates: ["created"], lookupSilent: true });
     await page.getByTestId("kinescope-create").click();
     await expect(block(page, "unknown")).toBeVisible();
     await pressCdnvideo(page);
     await expect(page.getByTestId("stream-ok")).toBeVisible();
 
     await choose(page);
-    await page.getByTestId("kinescope-check").click();
+    await checkNow(page);
     await expect(block(page, "ready-other")).toContainText("Трансляция готова");
     expect((await storedStream(page, id))?.provider).toBe("cdnvideo");
     await expect(page.getByTestId("save-stream")).toHaveText(
@@ -391,10 +420,14 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
       const title = `Правка до трансляции ${Date.now()}`;
       await page.locator("#title").fill(title);
       await choose(page);
-      if (by !== "create") await kinescopeDouble.plan({ creates: ["created"] });
+      if (by !== "create")
+        await kinescopeDouble.plan({
+          creates: ["created"],
+          lookupSilent: by === "check",
+        });
       await page.getByTestId("kinescope-create").click();
-      if (by === "check") await page.getByTestId("kinescope-check").click();
-      // The sweep of the stand runs every minute, or by its default every five.
+      if (by === "check") await checkNow(page);
+      // The api of this run sweeps every minute (`KINESCOPE_RECONCILE_EVERY_MIN`).
       await expect(block(page, "ready")).toBeVisible({ timeout: 90_000 });
       await expect(page.locator("#title")).toHaveValue(title);
 
@@ -421,7 +454,7 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
     const id = await eventOnCdnvideo(page, "published");
     await page.locator("#title").fill("Правка, которую нельзя сохранить");
     await choose(page);
-    await kinescopeDouble.plan({ creates: ["created"] });
+    await kinescopeDouble.plan({ creates: ["created"], lookupSilent: true });
     await page.getByTestId("kinescope-create").click();
     await expect(block(page, "unknown")).toBeVisible();
     const other = await page.context().newPage();
@@ -430,13 +463,95 @@ test.describe("007 EARS-29…EARS-34 — the Kinescope broadcast in the stream c
     await other.getByTestId("submit-event").click();
     await expect(other.getByTestId("edit-ok")).toBeVisible();
 
-    await page.getByTestId("kinescope-check").click();
+    await checkNow(page);
     await expect(block(page, "ready")).toBeVisible();
     await page.getByTestId("submit-event").click();
     await expect(page.getByText("Ничего не сохранено")).toBeVisible();
     await expect(page.locator("#title")).toHaveValue(
       "Правка, которую нельзя сохранить",
     );
+  });
+
+  test("007 EARS-25: after a refused create, another operator's broadcast is not this tab's own write", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await page.route("**/kinescope-broadcast", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: { code: "KINESCOPE_NOT_CONFIGURED", message: "x" },
+          })
+        : route.continue(),
+    );
+    await choose(page);
+    await page.getByTestId("kinescope-create").click();
+    await expect(page.getByTestId("stream-error")).toBeVisible();
+    await page.unroute("**/kinescope-broadcast");
+    await page.getByTestId("provider").selectOption("youtube");
+    await page.getByTestId("embed-ref").fill(FIRST);
+
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await choose(other);
+    await other.getByTestId("kinescope-create").click();
+    await expect(block(other, "ready")).toBeVisible();
+
+    await readAgain(page);
+    await expectSaveRefused(page, id);
+  });
+
+  test("007 EARS-25: after a broadcast that left the stream alone, another operator's switch is not this tab's own write", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await choose(page);
+    await kinescopeDouble.plan({ creates: ["created"], lookupSilent: true });
+    await page.getByTestId("kinescope-create").click();
+    await expect(block(page, "unknown")).toBeVisible();
+
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await other.getByTestId("embed-ref").fill(OTHER_LINK);
+    await other.getByTestId("save-stream").click();
+    await expect(other.getByTestId("stream-ok")).toBeVisible();
+    // The form shows exactly the event as it is now, so its version is the newest.
+    await page.getByTestId("provider").selectOption("cdnvideo");
+    await readAgain(page);
+    await expect(page.getByTestId("embed-ref")).toHaveValue(OTHER_LINK);
+
+    await choose(page);
+    await checkNow(page);
+    await expect(block(page, "ready-other")).toBeVisible();
+    await page.getByTestId("provider").selectOption("youtube");
+    await page.getByTestId("embed-ref").fill(FIRST);
+
+    await other.reload();
+    await choose(other);
+    await expect(block(other, "ready-other")).toBeVisible();
+    await other.getByTestId("save-stream").click();
+    await expect(block(other, "ready")).toBeVisible();
+
+    await readAgain(page);
+    await expectSaveRefused(page, id);
+  });
+
+  test("007 EARS-25: a link typed for the provider of the event survives another operator's switch to Kinescope, and its save is refused", async ({
+    page,
+  }) => {
+    const id = await eventOnCdnvideo(page, "published");
+    await page.getByTestId("embed-ref").fill(OTHER_LINK);
+    const other = await page.context().newPage();
+    await other.goto(`/events/${id}`);
+    await choose(other);
+    await other.getByTestId("kinescope-create").click();
+    await expect(block(other, "ready")).toBeVisible();
+
+    await readAgain(page);
+    await expect(page.getByTestId("provider")).toHaveValue("kinescope");
+    await page.getByTestId("provider").selectOption("cdnvideo");
+    await expect(page.getByTestId("embed-ref")).toHaveValue(OTHER_LINK);
+    await expectSaveRefused(page, id);
   });
 
   test("007 EARS-29: the chosen provider is shown whole, in a field of the same height", async ({

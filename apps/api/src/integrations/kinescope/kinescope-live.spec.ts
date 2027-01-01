@@ -422,6 +422,33 @@ describe("the live-event calls of the Kinescope client", () => {
     });
   });
 
+  it("007 EARS-30: a lookup has one limit for all its reads, past which it fails instead of answering", async () => {
+    let reads = 0;
+    const client = new KinescopeApiClient(TOKEN, PROJECT, {
+      liveProjectId: LIVE,
+      lookupLimitMs: 60,
+      logger: { log: () => undefined, warn: () => undefined },
+      // Each read is well within the limit of a call, and no two agree.
+      fetchImpl: async (_url, { signal }) => {
+        reads += 1;
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, 40);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            reject(signal.reason as Error);
+          });
+        });
+        return json(200, {
+          data: [liveEvent()],
+          meta: { pagination: { total: 101 } },
+        });
+      },
+    });
+    const error = await caught(client.listLiveEventsByCreationId(creationId));
+    expect(String(error)).toContain("timeout");
+    expect(reads).toBe(2);
+  });
+
   it("007 EARS-34: an event of another project, or of none, is never read, ended or deleted", async () => {
     for (const parent_id of [PROJECT, null]) {
       const foreign = liveEvent({ parent_id });
@@ -514,6 +541,16 @@ describe("the live settings", () => {
     const applied = await new KinescopeSettings(config, fake).apply();
     return { fake, applied };
   };
+
+  it("007 EARS-34: every environment that does not name itself another one counts as production", () => {
+    const of = (SENTRY_ENVIRONMENT?: string) =>
+      configOf(SENTRY_ENVIRONMENT ? { SENTRY_ENVIRONMENT } : {}).production;
+    expect(of()).toBe(true);
+    expect(of("production")).toBe(true);
+    expect(of("prod")).toBe(true);
+    expect(of("stage")).toBe(false);
+    expect(of("development")).toBe(false);
+  });
 
   it("007 EARS-34: at boot the callback goes to the video project and to the live project; without a live project to the video project only", async () => {
     const both = await boot(configOf(CALLBACK));

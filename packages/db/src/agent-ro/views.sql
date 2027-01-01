@@ -49,6 +49,16 @@ EXCEPTION WHEN undefined_table OR undefined_column THEN
 END $agent_ro$;
 
 DO $agent_ro$ BEGIN
+  GRANT SELECT (id, event_id, state, outcome_unknown, lease_until, stream_version_seen, failure_reason, state_since, created_at, ready_at, finished_at) ON public.event_kinescope_broadcasts TO agent_ro_owner;
+  CREATE VIEW agent_ro.event_kinescope_broadcasts AS
+    SELECT id, event_id, state, outcome_unknown, lease_until, stream_version_seen, failure_reason,
+           state_since, created_at, ready_at, finished_at
+    FROM public.event_kinescope_broadcasts;
+EXCEPTION WHEN undefined_table OR undefined_column THEN
+  RAISE WARNING 'agent_ro.event_kinescope_broadcasts is not re-created: %', SQLERRM;
+END $agent_ro$;
+
+DO $agent_ro$ BEGIN
   GRANT SELECT (id, event_id, kind, provider, duration_sec, status, first_published_at, deleted_at, version, created_at, updated_at, poster_file_id) ON public.event_recordings TO agent_ro_owner;
   CREATE VIEW agent_ro.event_recordings AS
     SELECT id, event_id, kind, provider, duration_sec, status, first_published_at, deleted_at,

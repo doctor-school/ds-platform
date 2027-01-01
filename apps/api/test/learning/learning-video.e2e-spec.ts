@@ -132,6 +132,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         webhookCredentials: WEBHOOK,
         applyAccountSettings: false,
         webhookUrl: null,
+        production: false,
         reconcileEveryMin: 24 * 60,
         handoffGiveUpHours: GIVE_UP_HOURS,
       };
@@ -706,6 +707,24 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         [handoffId],
       );
       expect(rows[0]!.lease_until?.getTime()).toBe(newer.getTime());
+    });
+
+    it("EARS-49: in a pass that has run for long, a handoff still gets a whole lease", async () => {
+      const { handoffId } = await handedOff();
+      let leaseUntil = 0;
+      kinescope.beforeGet = async () => {
+        const { rows } = await h.pool.query<{ lease_until: Date }>(
+          "SELECT lease_until FROM learning_video_handoffs WHERE id = $1",
+          [handoffId],
+        );
+        leaseUntil = rows[0]!.lease_until.getTime();
+      };
+      try {
+        await handoffs.process(handoffId, new Date(Date.now() - 3 * 60_000));
+      } finally {
+        kinescope.beforeGet = null;
+      }
+      expect(leaseUntil).toBeGreaterThan(Date.now() + 60_000);
     });
 
     // ── V-23: the webhook and the reconciliation (EARS-48, EARS-49) ───────

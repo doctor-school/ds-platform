@@ -84,10 +84,21 @@ export function EventFacts({ detail }: { detail: EventAdminDetail }) {
   );
 }
 
-/** The stream config where the state allows no change of it (007 EARS-3). */
-export function StreamFacts({ detail }: { detail: EventAdminDetail }) {
+/**
+ * The stream config where the state allows no change of it (007 EARS-3). Of Kinescope
+ * only the provider is named: its reference was typed by nobody, and the key is never
+ * here (EARS-31). `finished` — its broadcast is over (EARS-33).
+ */
+export function StreamFacts({
+  detail,
+  finished,
+}: {
+  detail: EventAdminDetail;
+  finished: boolean;
+}) {
   const t = useTranslations();
   const stream = detail.streamConfig;
+  const kinescope = stream?.provider === "kinescope";
   return (
     <div className="flex flex-col gap-4" data-testid="stream-read-only">
       <Alert variant="info" role="note">
@@ -97,10 +108,17 @@ export function StreamFacts({ detail }: { detail: EventAdminDetail }) {
         <Fact label={t("events.fields.provider")}>
           {stream ? t(`events.providers.${stream.provider}`) : null}
         </Fact>
-        <Fact label={t("events.fields.embedRef")} wide>
-          {stream?.embedRef}
-        </Fact>
+        {kinescope ? null : (
+          <Fact label={t("events.fields.embedRef")} wide>
+            {stream?.embedRef}
+          </Fact>
+        )}
       </dl>
+      {kinescope && finished ? (
+        <p className="text-sm" data-testid="kinescope-finished">
+          {t("events.kinescope.finished")}
+        </p>
+      ) : null}
     </div>
   );
 }

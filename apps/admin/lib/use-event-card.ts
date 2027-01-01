@@ -22,6 +22,8 @@ export interface EventCard {
   isLoading: boolean;
   /** Read the event again; `false` when the read failed. */
   reload: () => Promise<boolean>;
+  /** Read the event again and answer it; `null` when the read failed. */
+  readAgain: () => Promise<EventAdminDetail | null>;
   /** The version a form rendered at `rendered` sends ({@link versionToSend}). */
   versionToSend: (rendered: number) => number;
   /** Record an applied write of this tab: the version sent and the answer. */
@@ -52,7 +54,14 @@ export function useEventCard(id: string): EventCard {
     state.eventId === id ? state : { eventId: id, writes: new Map() };
   const { refetch } = query;
 
-  const reload = useCallback(async () => !(await refetch()).isError, [refetch]);
+  const readAgain = useCallback(async () => {
+    const { isError, data } = await refetch();
+    return isError ? null : (data?.data ?? null);
+  }, [refetch]);
+  const reload = useCallback(
+    async () => (await readAgain()) !== null,
+    [readAgain],
+  );
   const wrote = useCallback(
     (sent: number, answer: EventAdminDetail) =>
       setState((before) => ({
@@ -70,6 +79,7 @@ export function useEventCard(id: string): EventCard {
     detail: newerDetail(result, own.last),
     isLoading: query.isLoading,
     reload,
+    readAgain,
     versionToSend: (rendered) => versionToSend(rendered, own.writes),
     wrote,
   };
@@ -95,6 +105,13 @@ export interface EventSave {
     rendered: number,
     send: (version: number) => Promise<{ data: unknown }>,
   ) => Promise<boolean | null>;
+  /**
+   * Say why another command on the event, sent from this form, was refused;
+   * `fallback` is the key of its own words.
+   */
+  refused: (error: unknown, fallback?: string) => void;
+  /** Take the event this tab already holds into the form, edits included. */
+  take: () => void;
   /** Load the current event into the form; `false` when the read failed. */
   reload: () => Promise<boolean>;
 }
@@ -141,6 +158,13 @@ export function useEventSave(
     setLoaded((n) => n + 1);
   }
 
+  function refused(caught: unknown, fallback = keys.fallback) {
+    const answer = eventSaveRefusal(caught, { ...keys, fallback });
+    setError(caught);
+    setRefusal(answer);
+    if (answer.stateKey) setHeld(true);
+  }
+
   return {
     open,
     refusal,
@@ -164,10 +188,7 @@ export function useEventSave(
       try {
         answer = (await send(version)).data as EventAdminDetail;
       } catch (caught) {
-        const refused = eventSaveRefusal(caught, keys);
-        setError(caught);
-        setRefusal(refused);
-        if (refused.stateKey) setHeld(true);
+        refused(caught);
         sending.current = false;
         return false;
       }
@@ -177,6 +198,8 @@ export function useEventSave(
       void card.reload();
       return true;
     },
+    refused,
+    take: release,
     reload: async () => {
       if (!(await card.reload())) return false;
       release();

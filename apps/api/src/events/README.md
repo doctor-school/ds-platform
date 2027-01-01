@@ -337,6 +337,22 @@ service then publishes `stream-changed` to the room (`../room-channel/README.md`
   stream-config **form** (stock Refine) + its browser E2E are the integration slice
   (#595); this handler ships the backend command + its Vitest e2e/unit.
 
+## EARS-29…EARS-34 — the Kinescope broadcast of an event
+
+The platform creates the broadcast itself; nobody types its reference. `PUT …/stream`
+takes `{ provider: "kinescope" }` alone and sets the event's own `ready` broadcast, else
+409 `KINESCOPE_BROADCAST_NOT_READY`. Spec: 007 design, «Amendment — 2026-12-30».
+
+- `../event-broadcast/` — the record, the calls to Kinescope and the sweep.
+- `kinescope-broadcast.commands.ts`, `kinescope-broadcast.admin.controller.ts` —
+  `GET`/`POST /v1/admin/events/:id/kinescope-broadcast`, `POST …/check`, `POST …/ingest`.
+- **The stream key is a secret.** Only `…/ingest` answers with it, `no-store`, after one
+  `event.stream_key_shown` audit row; nothing stores or logs it.
+  `test/admin/kinescope-ingest.e2e-spec.ts` searches every table, log line and error for a
+  known fake key: extend it with any new path an answer of Kinescope takes.
+- `event-command-http.ts` — the precondition, the acting account and the refusals every
+  admin command on an event answers with.
+
 ## What's here
 
 | Concern                                                                                               | File                          |
@@ -457,7 +473,7 @@ service then publishes `stream-changed` to the room (`../room-channel/README.md`
 | `GET /v1/admin/events?q=&page=&pageSize=`      | `platform_admin`, `broadcast_director`                  | Paged `EventAdminList`; strict query (EARS-14): `q` over title/slug/school, `sort`+`dir`, `state`, `startsFrom`/`startsTo` (the days the list shows); no `sort` = title ASC                     |
 | `GET /v1/admin/events/time-zones`              | `platform_admin`, `broadcast_director`                  | `EventTimeZones` (007 EARS-26: the zones a typed city may take, each with the Russian name of its place)                                                                                        |
 | `GET /v1/admin/events/:id`                     | `platform_admin`, `broadcast_director`                  | `EventAdminDetail`                                                                                                                                                                              |
-| `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director`                  | `ConfigureStream` (EARS-3 `{ provider ∈ rutube\|youtube, embedRef }`; upsert; 409 outside `draft`, `published`, `live`)                                                                         |
+| `PUT /v1/admin/events/:id/stream`              | `platform_admin`, `broadcast_director`                  | `ConfigureStream` (EARS-3 `{ provider, embedRef }` or `{ provider: "kinescope" }`; upsert; 409 outside `draft`, `published`, `live`)                                                            |
 | `POST /v1/admin/events/:id/publish`            | `platform_admin`, `broadcast_director`                  | `PublishEvent` (EARS-4 `draft → published`; refused ≠ `draft`; +1 audit row)                                                                                                                    |
 | `POST /v1/admin/events/:id/open`               | `platform_admin`, `broadcast_director`                  | `OpenRoom` (EARS-5 `published → live`; refused ≠ `published`; +1 `event.went_live` audit row)                                                                                                   |
 | `POST /v1/admin/events/:id/close`              | `platform_admin`, `broadcast_director`                  | `CloseRoom` (EARS-5 `live → ended`; refused ≠ `live`; +1 `event.ended` audit row)                                                                                                               |

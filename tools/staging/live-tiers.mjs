@@ -171,6 +171,8 @@ export const LIVE_TIERS = Object.freeze([
       "e2e/stage-room-poll.spec.ts",
       // 006 EARS-25 (#5236): staff change the stream of a live event (S7).
       "e2e/stage-stream-change.spec.ts",
+      // 007 EARS-29 (#5234): staff create a Kinescope broadcast and finish it (S8).
+      "e2e/stage-kinescope-broadcast.spec.ts",
       // 024 V-20 (#4517): staff compose and publish an interactive series (S6).
       "e2e/learning-series.spec.ts",
     ],

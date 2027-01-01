@@ -40,8 +40,20 @@ Spec: `apps/docs/content/specs/features/024-learning-module-path/024-design.md`
   (EARS-48: Basic check, then the API re-read; the body never moves a handoff)
   and `POST /v1/integrations/kinescope/drm-auth` (EARS-51 for a lesson,
   006 EARS-21 for a broadcast: `200` / `403`, fail-closed). Mounted by `LearningModule`, the consumer.
+- `record-first.ts` — what every record handed to Kinescope shares (024-design
+  §10.2): the row lease, the passes run off the response path, and which of several
+  objects with one creation id stays. Used by the lesson video handoffs and by the
+  broadcasts of events.
+- `reconcile-sweep.ts` — `KinescopeReconcileSweep`, the interval and the one-pass-at-a-time
+  rule both sweeps extend.
 - `kinescope.module.ts` — `KinescopeModule`: binds the config, the client and
   the boot apply.
 
-The upload, the handoff machine and the reconciliation sweep live with their
-consumer in `apps/api/src/learning/video/`.
+The upload, the handoff machine and their sweep live with their consumer in
+`apps/api/src/learning/video/`; the broadcast of an event and its sweep in
+`apps/api/src/event-broadcast/`.
+
+An api that must not reach Kinescope runs over the HTTP double
+`packages/e2e/doubles/kinescope-api.mjs`, as the admin journeys do in CI. A local api
+counts as production unless `SENTRY_ENVIRONMENT` says otherwise, and production
+creates no broadcast without the DRM callback and the signing key (007 EARS-34).

@@ -38,6 +38,8 @@ export interface KinescopeConfig {
   applyAccountSettings: boolean;
   /** The webhook endpoint production registers — derived from the DRM callback URL's origin. */
   webhookUrl: string | null;
+  /** Every environment that is not explicitly another one: no unprotected broadcast (007 EARS-34). */
+  production: boolean;
   reconcileEveryMin: number;
   handoffGiveUpHours: number;
 }

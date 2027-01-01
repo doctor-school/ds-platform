@@ -22,6 +22,7 @@ import type { RecordingsProjectionService } from "../recordings/recordings.proje
 import type { PresencePublisher } from "../room/presence-publisher.service.js";
 import type { AttendanceFactsProducer } from "../room/attendance-facts.producer.js";
 import type { CentrifugoChatGateway } from "../room-channel/chat.gateway.js";
+import type { KinescopeBroadcastService } from "../event-broadcast/event-broadcast.service.js";
 import { EventsService, type UploadedPdf } from "./events.service.js";
 
 // The unit half of the 007 service: an in-memory storage and a repository double.
@@ -248,6 +249,9 @@ function service(
       findForEvent: () => Promise.resolve(null),
     } as unknown as SettlementsRepository,
     { enabled: false } as unknown as CentrifugoChatGateway,
+    {
+      endWithEvent: () => Promise.resolve(() => {}),
+    } as unknown as KinescopeBroadcastService,
   );
 }
 

@@ -29,6 +29,8 @@ issues:
     2547,
     4986,
     4987,
+    5236,
+    5234,
   ]
 prior_decisions:
   - ADR-0014 — Product-design delivery lifecycle (§2 PRD → EARS `realizes:` trace; §3/§4 canvas is source when one exists — here there is **no** admin canvas, a recorded Stage-A gap, so wave 1 uses stock Refine UI and carries no canvas-fidelity EARS)

@@ -14,7 +14,7 @@ The DS Platform admin app (Next.js 16 + **Refine** CSR shell, ADR-0004 §3/§5).
 
 ## The 007 event surface
 
-`events` resource: list (all states + lifecycle badge + air time with its zone label + edit link), create (full aggregate + program-PDF upload), and a detail page carrying the aggregate edit (incl. PDF replace), the stream config (closed enum `rutube | youtube`), and the lifecycle action bar. The lifecycle actions are derived **only** from the server-supplied `EventAdminDetail.validTransitions` (`lib/lifecycle.ts`) — the UI offers only the transitions valid from the current state; the api guard is the authority (EARS-7).
+`events` resource: list (all states + lifecycle badge + air time with its zone label + edit link), create (full aggregate + program-PDF upload), and a detail page carrying the aggregate edit (incl. PDF replace), the stream config (`components/stream-config-form.tsx`), and the lifecycle action bar. With Kinescope chosen the reference field gives way to `components/kinescope-broadcast-block.tsx` (007 EARS-29…31): the state of the broadcast, its one action, and the server and the stream key, which live in the memory of the open block only — read with a plain `fetch` (`lib/kinescope-broadcast.ts`), never through Refine, whose mutation cache would keep them. The lifecycle actions are derived **only** from the server-supplied `EventAdminDetail.validTransitions` (`lib/lifecycle.ts`) — the UI offers only the transitions valid from the current state; the api guard is the authority (EARS-7).
 
 ## The 012 taxonomy surface
 

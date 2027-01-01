@@ -1028,6 +1028,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/events/{id}/kinescope-broadcast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["KinescopeBroadcastAdminController_read"];
+        put?: never;
+        post: operations["KinescopeBroadcastAdminController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/events/{id}/kinescope-broadcast/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KinescopeBroadcastAdminController_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/events/{id}/kinescope-broadcast/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["KinescopeBroadcastAdminController_ingest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/events/{id}/open": {
         parameters: {
             query?: never;
@@ -5177,6 +5225,9 @@ export interface components {
             embedRef: string;
             /** @enum {string} */
             provider: "rutube" | "youtube" | "vk" | "cdnvideo";
+        } | {
+            /** @constant */
+            provider: "kinescope";
         };
         ConfirmPhoneRequestDto: {
             code: string;
@@ -6200,6 +6251,23 @@ export interface components {
         InvestorRequestIntakeResultDto: {
             /** Format: uuid */
             id: string;
+        };
+        KinescopeBroadcastReadDto: {
+            available: boolean;
+            broadcast: {
+                /** Format: date-time */
+                createdAt: string;
+                failureReason: ("refused" | "protection-not-confirmed" | "gave-up" | "not-found") | null;
+                finishedAt: string | null;
+                outcomeUnknown: boolean;
+                readyAt: string | null;
+                /** @enum {string} */
+                state: "creating" | "ready" | "failed" | "finishing" | "finished";
+            } | null;
+        };
+        KinescopeIngestDto: {
+            server: string;
+            streamKey: string;
         };
         LearningAttemptDto: {
             /** Format: uuid */
@@ -10459,6 +10527,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    KinescopeBroadcastAdminController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KinescopeBroadcastReadDto"];
+                };
+            };
+        };
+    };
+    KinescopeBroadcastAdminController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KinescopeBroadcastReadDto"];
+                };
+            };
+        };
+    };
+    KinescopeBroadcastAdminController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KinescopeBroadcastReadDto"];
+                };
+            };
+        };
+    };
+    KinescopeBroadcastAdminController_ingest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KinescopeIngestDto"];
+                };
             };
         };
     };

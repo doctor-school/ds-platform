@@ -4287,6 +4287,8 @@ describe("#4172 golden volume covers the schema", () => {
     // in the slot's project, and the sweep would title-search and fail it.
     learning_video_masters:
       "024 EARS-45 master: written only by a real browser upload into the private bucket; a seeded row has no object behind its key",
+    event_kinescope_broadcasts:
+      "007 EARS-29 — the platform's own broadcasts in Kinescope; a seeded row would name one that does not exist there",
     learning_video_handoffs:
       "024 EARS-47 handoff: in-flight Kinescope integration state; a seeded row would point at no video of the slot's project and the sweep would error it",
   };

@@ -1,4 +1,7 @@
-import type { ApiEnv } from "../../config/env.schema.js";
+import {
+  NON_PRODUCTION_ENVIRONMENTS,
+  type ApiEnv,
+} from "../../config/env.schema.js";
 import type { KinescopeConfig } from "./kinescope.types.js";
 
 /**
@@ -44,6 +47,7 @@ export function kinescopeConfigFromEnv(env: ApiEnv): KinescopeConfig | null {
     webhookUrl: callbackUrl
       ? callbackUrl.replace(/\/drm-auth$/, "/webhook")
       : null,
+    production: !NON_PRODUCTION_ENVIRONMENTS.has(env.SENTRY_ENVIRONMENT),
     reconcileEveryMin: env.KINESCOPE_RECONCILE_EVERY_MIN,
     handoffGiveUpHours: env.KINESCOPE_HANDOFF_GIVE_UP_HOURS,
   };

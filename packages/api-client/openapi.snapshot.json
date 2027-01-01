@@ -850,19 +850,34 @@
         "type": "object"
       },
       "ConfigureStreamRequestDto": {
-        "properties": {
-          "embedRef": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
+        "oneOf": [
+          {
+            "properties": {
+              "embedRef": {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              "provider": {
+                "enum": ["rutube", "youtube", "vk", "cdnvideo"],
+                "type": "string"
+              }
+            },
+            "required": ["provider", "embedRef"],
+            "type": "object"
           },
-          "provider": {
-            "enum": ["rutube", "youtube", "vk", "cdnvideo"],
-            "type": "string"
+          {
+            "additionalProperties": false,
+            "properties": {
+              "provider": {
+                "const": "kinescope",
+                "type": "string"
+              }
+            },
+            "required": ["provider"],
+            "type": "object"
           }
-        },
-        "required": ["provider", "embedRef"],
-        "type": "object"
+        ]
       },
       "ConfirmPhoneRequestDto": {
         "properties": {
@@ -5830,6 +5845,105 @@
           }
         },
         "required": ["id"],
+        "type": "object"
+      },
+      "KinescopeBroadcastReadDto": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "broadcast": {
+            "anyOf": [
+              {
+                "properties": {
+                  "createdAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "type": "string"
+                  },
+                  "failureReason": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "refused",
+                          "protection-not-confirmed",
+                          "gave-up",
+                          "not-found"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "finishedAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "outcomeUnknown": {
+                    "type": "boolean"
+                  },
+                  "readyAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "state": {
+                    "enum": [
+                      "creating",
+                      "ready",
+                      "failed",
+                      "finishing",
+                      "finished"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "outcomeUnknown",
+                  "failureReason",
+                  "createdAt",
+                  "readyAt",
+                  "finishedAt"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["available", "broadcast"],
+        "type": "object"
+      },
+      "KinescopeIngestDto": {
+        "properties": {
+          "server": {
+            "type": "string"
+          },
+          "streamKey": {
+            "type": "string"
+          }
+        },
+        "required": ["server", "streamKey"],
         "type": "object"
       },
       "LearningAttemptDto": {
@@ -19303,6 +19417,116 @@
           }
         },
         "tags": ["EventsAdmin"]
+      }
+    },
+    "/v1/admin/events/{id}/kinescope-broadcast": {
+      "get": {
+        "operationId": "KinescopeBroadcastAdminController_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KinescopeBroadcastReadDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["KinescopeBroadcastAdmin"]
+      },
+      "post": {
+        "operationId": "KinescopeBroadcastAdminController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KinescopeBroadcastReadDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["KinescopeBroadcastAdmin"]
+      }
+    },
+    "/v1/admin/events/{id}/kinescope-broadcast/check": {
+      "post": {
+        "operationId": "KinescopeBroadcastAdminController_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KinescopeBroadcastReadDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["KinescopeBroadcastAdmin"]
+      }
+    },
+    "/v1/admin/events/{id}/kinescope-broadcast/ingest": {
+      "post": {
+        "operationId": "KinescopeBroadcastAdminController_ingest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KinescopeIngestDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": ["KinescopeBroadcastAdmin"]
       }
     },
     "/v1/admin/events/{id}/open": {

@@ -159,6 +159,11 @@ const DIRECTOR_REACH = [
   "DELETE /v1/admin/events/:id/polls/:pollId",
   "POST /v1/admin/events/:id/polls/:pollId/open",
   "POST /v1/admin/events/:id/polls/:pollId/close",
+  // 007 EARS-29…EARS-31 (#5234) — the Kinescope broadcast of an event.
+  "GET /v1/admin/events/:id/kinescope-broadcast",
+  "POST /v1/admin/events/:id/kinescope-broadcast",
+  "POST /v1/admin/events/:id/kinescope-broadcast/check",
+  "POST /v1/admin/events/:id/kinescope-broadcast/ingest",
 ];
 const DIRECTOR_REACH_ROUTES: Record<string, string[]> = Object.fromEntries(
   DIRECTOR_REACH.map((endpoint) => [
@@ -372,6 +377,29 @@ const FLOOR_ROUTES: {
     method: "PUT",
     url: `/v1/admin/events/${ABSENT_ID}/stream`,
     payload: { provider: "rutube", embedRef: "x" },
+  },
+  {
+    endpoint: "GET /v1/admin/events/:id/kinescope-broadcast",
+    method: "GET",
+    url: `/v1/admin/events/${ABSENT_ID}/kinescope-broadcast`,
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/kinescope-broadcast",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/kinescope-broadcast`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/kinescope-broadcast/check",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/kinescope-broadcast/check`,
+    payload: {},
+  },
+  {
+    endpoint: "POST /v1/admin/events/:id/kinescope-broadcast/ingest",
+    method: "POST",
+    url: `/v1/admin/events/${ABSENT_ID}/kinescope-broadcast/ingest`,
+    payload: {},
   },
   {
     endpoint: "POST /v1/admin/events/:id/publish",
@@ -2096,7 +2124,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
       // 007 EARS-22 (#4432) added `CopyEvent` (`:id/copy`). Both are outside
       // 049 EARS-7's «Director reach», so they stay `platform_admin` alone and
       // fall to the default expectation below.
-      expect(events.length).toBe(15);
+      // The four of the Kinescope broadcast (007 EARS-29…31, #5234) are in that reach.
+      expect(events.length).toBe(19);
       for (const row of events) {
         // 007 EARS-8's classification, unchanged: only the floor beneath it rose.
         expect(row.meta.access, row.endpoint).toBe("authenticated");

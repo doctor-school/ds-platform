@@ -359,11 +359,11 @@ export type StreamProvider = z.infer<typeof StreamProviderSchema>;
 
 /**
  * The providers a person may TYPE as a source (024 EARS-44, ADR-0017 §2).
- * `kinescope` is a read-only member of the enum: a Kinescope source is written
- * only by a video handoff that Kinescope reported `done`, so every Kinescope
- * source has its master in DS storage. Every hand-typed source write — the 006
- * stream config, the 014 recordings, the 024 step and series-part source — reads
- * this set, so a typed `kinescope` is an enum refusal on `provider`.
+ * `kinescope` is a read-only member of the enum: nobody types a Kinescope
+ * reference. A video source is written only by a handoff that Kinescope reported
+ * `done`, a stream only from the broadcast the platform created (007 EARS-29).
+ * Every hand-typed source write — the 014 recordings, the 024 step and series-part
+ * source, the typed half of the stream config — reads this set.
  */
 export const TYPED_STREAM_PROVIDERS = STREAM_PROVIDERS.filter(
   (p): p is Exclude<StreamProvider, "kinescope"> => p !== "kinescope",
@@ -496,7 +496,7 @@ export const EMBED_REF_SHAPES = {
 // emits an UNTAGGED issue (the admin resolver's "paste a link" copy); the shape
 // mismatch carries `params.shape` (the provider), which picks the provider-named
 // RU copy.
-export const ConfigureStreamRequestSchema = z
+const TypedStreamSchema = z
   .object({
     provider: TypedStreamProviderSchema,
     embedRef: EmbedRefSchema,
@@ -504,6 +504,16 @@ export const ConfigureStreamRequestSchema = z
   .superRefine((value, ctx) => {
     refineEmbedRefForProvider(ctx, value.provider, value.embedRef);
   });
+
+/**
+ * A typed config, or `{ provider: "kinescope" }` alone: the system takes the event's
+ * own broadcast (007 EARS-32). Strict, so a body that carries a Kinescope reference
+ * is a 400 and never silently read without it (EARS-29).
+ */
+export const ConfigureStreamRequestSchema = z.discriminatedUnion("provider", [
+  TypedStreamSchema,
+  z.strictObject({ provider: z.literal("kinescope") }),
+]);
 
 /**
  * The provider-scoped `embedRef` check, extracted so every surface that stores a

@@ -196,6 +196,10 @@
     "S7": {
       "status": "FULL",
       "gap": null
+    },
+    "S8": {
+      "status": "FULL",
+      "gap": null
     }
   },
   "tests": [
@@ -2853,6 +2857,17 @@
         ],
         [
           "006 EARS-25: the operator changes the stream and the rooms open on the academy storefront show the new player without a reload"
+        ]
+      ]
+    },
+    {
+      "rows": ["S8"],
+      "leg": "live/admin/event-lifecycle",
+      "file": "stage-kinescope-broadcast.spec.ts",
+      "project": "chromium",
+      "titles": [
+        [
+          "007 EARS-29: staff create a Kinescope broadcast, see the server and the key for the studio, and switch the live stream to CDNvideo and back"
         ]
       ]
     }

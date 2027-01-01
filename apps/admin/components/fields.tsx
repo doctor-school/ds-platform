@@ -19,7 +19,12 @@ export const TokenSelect = React.forwardRef<
   HTMLSelectElement,
   React.ComponentProps<"select">
 >(({ className, ...props }, ref) => (
-  <select ref={ref} className={cn(CONTROL_CLASS, "h-11", className)} {...props} />
+  // The browser centres the text itself; the padding would leave 16 px for a line of 20.
+  <select
+    ref={ref}
+    className={cn(CONTROL_CLASS, "h-11 py-0", className)}
+    {...props}
+  />
 ));
 TokenSelect.displayName = "TokenSelect";
 
@@ -27,7 +32,11 @@ export const TokenTextarea = React.forwardRef<
   HTMLTextAreaElement,
   React.ComponentProps<"textarea">
 >(({ className, ...props }, ref) => (
-  <textarea ref={ref} className={cn(CONTROL_CLASS, "min-h-24", className)} {...props} />
+  <textarea
+    ref={ref}
+    className={cn(CONTROL_CLASS, "min-h-24", className)}
+    {...props}
+  />
 ));
 TokenTextarea.displayName = "TokenTextarea";
 

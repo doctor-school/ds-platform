@@ -147,6 +147,14 @@ describe("translateIssue — admin form RU error mapping (#665)", () => {
     ).toContain("embedRefUrl");
   });
 
+  it("007 EARS-32: Kinescope asks for no reference, whatever the hidden field holds", () => {
+    for (const embedRef of ["", "ччсапп"])
+      expect(
+        StreamConfigFormSchema.safeParse({ provider: "kinescope", embedRef })
+          .success,
+      ).toBe(true);
+  });
+
   it("maps a garbage embed id to the provider-specific shape key (Stage-B «ччсапп», #665)", () => {
     // The Stage-B repro: a keyboard-mash token is neither a URL nor a valid
     // provider id — the SSOT `EMBED_REF_SHAPES` refinement flags it with

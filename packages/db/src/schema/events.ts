@@ -401,7 +401,72 @@ export const streamConfig = pgTable(
   ],
 );
 
+/** 007 EARS-29, EARS-30, EARS-33 — the states of a Kinescope broadcast (007 design). */
+export const kinescopeBroadcastState = pgEnum("kinescope_broadcast_state", [
+  "creating",
+  "ready",
+  "failed",
+  "finishing",
+  "finished",
+]);
+
+/**
+ * 007 EARS-29 (ADR-0017 A1) — the broadcast the platform created in Kinescope for
+ * an event, at most one per event. `id` is the creation id: it ends the title in
+ * Kinescope, and the row is committed before any call. There is no column for the
+ * server or the stream key, on purpose (EARS-31).
+ */
+export const eventKinescopeBroadcasts = pgTable(
+  "event_kinescope_broadcasts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .unique()
+      .references(() => events.id, { onDelete: "restrict" }),
+    state: kinescopeBroadcastState("state").notNull().default("creating"),
+    /** Null until Kinescope confirmed the event; then the reference of the stream. */
+    kinescopeEventId: text("kinescope_event_id").unique(),
+    /** The last create's outcome was not learnt: look for the id before sending again. */
+    outcomeUnknown: boolean("outcome_unknown").notNull().default(false),
+    /** The request, the sweep and «Проверить сейчас» never work one row at once. */
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    /** `stream_config.version` at the last create or repeat (EARS-29). */
+    streamVersionSeen: integer("stream_version_seen").notNull(),
+    /** `KinescopeBroadcastFailureReasonSchema`; the text is in the admin catalogue. */
+    failureReason: text("failure_reason"),
+    /** When `state` was entered: both 24-hour limits of EARS-30 and EARS-33 count from it. */
+    stateSince: timestamp("state_since", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /** The IdP subject of the staff member who pressed «Создать трансляцию». */
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("event_kinescope_broadcasts_state_idx").on(t.state, t.readyAt),
+    check(
+      "event_kinescope_broadcasts_failure_reason",
+      sql`${t.failureReason} IS NULL OR ${t.failureReason} IN ('refused', 'protection-not-confirmed', 'gave-up', 'not-found')`,
+    ),
+    check(
+      "event_kinescope_broadcasts_failed_has_reason",
+      sql`(${t.state} = 'failed') = (${t.failureReason} IS NOT NULL)`,
+    ),
+    check(
+      "event_kinescope_broadcasts_ready_has_id",
+      sql`${t.state} NOT IN ('ready', 'finished') OR ${t.kinescopeEventId} IS NOT NULL`,
+    ),
+  ],
+);
+
 export type Event = typeof events.$inferSelect;
 export type NewEvent = typeof events.$inferInsert;
 export type StreamConfigRow = typeof streamConfig.$inferSelect;
 export type NewStreamConfigRow = typeof streamConfig.$inferInsert;
+export type KinescopeBroadcastRow =
+  typeof eventKinescopeBroadcasts.$inferSelect;

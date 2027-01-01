@@ -879,6 +879,12 @@ published one-lesson course under that school and nothing retires it: one course
 unbounded: an operator `reset main` re-clones the slot's rows (the courses go), while the
 videos stay in Kinescope.
 
+The Kinescope broadcast of an event (007 EARS-29, `stage-kinescope-broadcast.spec.ts`, register
+S8) lives in the one live project all slots share, and only the slot's own database knows it.
+The spec finishes its broadcast itself. After a drive by hand close or cancel every event that
+has one, and wait for «Трансляция завершена», before the slot is taken down or reset:
+otherwise its Kinescope event stays there and nothing finishes it.
+
 The five journeys of #4950 leave on slot `main` per run, all under names of their own: 7
 directions, experts, projects and schools, 7 unpublished courses, 6 hidden events and one
 cancelled event, which the listings keep until its start 7 days ahead. An operator

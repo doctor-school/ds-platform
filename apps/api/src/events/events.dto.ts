@@ -6,6 +6,8 @@ import {
   EventLiveStripSchema,
   EventPageViewSchema,
   EventPartnersSchema,
+  KinescopeBroadcastReadSchema,
+  KinescopeIngestSchema,
   LegacyBroadcastCreateBodySchema,
   ParticipationCtaSchema,
   MonthBroadcastListSchema,
@@ -48,14 +50,23 @@ export class LegacyBroadcastCreateDto extends createZodDto(
 ) {}
 
 /**
- * `PUT /v1/admin/events/:id/stream` body — the explicit stream provider (closed
- * enum `rutube | youtube`) + the embed reference (EARS-3). An out-of-enum
- * provider is a 400 at the `ZodValidationPipe`, before the handler runs, so no
- * config is recorded for an unknown provider.
+ * `PUT /v1/admin/events/:id/stream` body — a provider of the closed enum with its
+ * embed reference (EARS-3), or Kinescope with none (EARS-32). Anything else, a typed
+ * Kinescope reference included, is a 400 at the `ZodValidationPipe`, before the
+ * handler runs, so no config is recorded for it.
  */
-export class ConfigureStreamRequestDto extends createZodDto(
+// The schema is a union, and a class cannot extend one: the handler names the type.
+export class ConfigureStreamRequestDto extends (createZodDto(
   ConfigureStreamRequestSchema,
+) as unknown as new () => object) {}
+
+/** 007 EARS-29, EARS-30 — the state of an event's Kinescope broadcast. */
+export class KinescopeBroadcastReadDto extends createZodDto(
+  KinescopeBroadcastReadSchema,
 ) {}
+
+/** 007 EARS-31 — the server and the stream key: a secret. */
+export class KinescopeIngestDto extends createZodDto(KinescopeIngestSchema) {}
 
 /**
  * 020 EARS-1 (#1764) — the ONE server-resolved participation policy object

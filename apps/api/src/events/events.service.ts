@@ -78,6 +78,7 @@ import {
   typingZoneOf,
 } from "./event-city.js";
 import { EventClassificationError } from "./event-classification.js";
+import { KinescopeBroadcastService } from "../event-broadcast/event-broadcast.service.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
 import { publicSpecialtyNames } from "./event-specialties.js";
@@ -478,7 +479,7 @@ function assertEditable(event: Event): void {
  * machine is named first (014 EARS-27): on a `legacy` эфир the command does not
  * exist at all.
  */
-function assertStreamConfigurable(event: Event): void {
+export function assertStreamConfigurable(event: Event): void {
   assertBroadcastCommandOrigin(event);
   const state = event.state as EventLifecycleState;
   if (!isStreamConfigurable(state, event.origin))
@@ -498,7 +499,7 @@ function assertStreamConfigurable(event: Event): void {
  * what actually closes the read-to-write window. This exists so the common case
  * refuses before any transaction opens, with the same error either path raises.
  */
-function assertVersion(
+export function assertVersion(
   event: Event,
   expectedVersion: number | undefined,
 ): void {
@@ -637,16 +638,21 @@ export class EventsService {
     // 006 EARS-25 (#5236) — a change of the stream tells the open rooms.
     @Inject(CentrifugoChatGateway)
     private readonly channel: CentrifugoChatGateway,
+    // 007 EARS-32, EARS-33 (#5234) — the event's own broadcast in Kinescope.
+    @Inject(KinescopeBroadcastService)
+    private readonly broadcasts: KinescopeBroadcastService,
   ) {}
 
   /**
-   * 025 EARS-9 (#3845) — the work an `ended` target adds to its transition:
-   * `fence` records one `attendance.confirmed` per doctor with presence inside
-   * the transaction that commits the end, and `publish` (run only after that
-   * transaction committed) fires their `PointsCredited`. The open poll closes in
-   * the same `fence` (052 EARS-4), and `publish` tells the room (052 EARS-5). Every other target gets neither.
-   * `live → ended` is the only edge into `ended`, reached by `CloseRoom` and by
-   * the generic {@link transition}; both run this.
+   * 025 EARS-9 (#3845) — the work the end of an event adds to its transition.
+   * Of an `ended` target `fence` records one `attendance.confirmed` per doctor with
+   * presence inside the transaction that commits the end, and `publish` (run only
+   * after that transaction committed) fires their `PointsCredited`. The open poll
+   * closes in the same `fence` (052 EARS-4), and `publish` tells the room (052
+   * EARS-5). Of `ended` and `cancelled` alike the Kinescope broadcast is marked as
+   * finishing and then finished off the response path (007 EARS-33). Every other
+   * target gets nothing. `live → ended` is the only edge into `ended`, reached by
+   * `CloseRoom` and by the generic {@link transition}; both run this.
    */
   private endOfEvent(
     to: EventLifecycleState,
@@ -655,10 +661,19 @@ export class EventsService {
     fence?: (tx: Tx, row: EventAggregate) => Promise<void>;
     publish: () => Promise<void>;
   } {
-    if (to !== "ended") return { publish: async () => {} };
+    if (to !== "ended" && to !== "cancelled")
+      return { publish: async () => {} };
     let publish: () => Promise<void> = async () => {};
     return {
       fence: async (tx, row) => {
+        const finishBroadcast = await this.broadcasts.endWithEvent(
+          tx,
+          row.event.id,
+        );
+        if (to === "cancelled") {
+          publish = async () => finishBroadcast();
+          return;
+        }
         const tellRoom = await this.polls.closeAtEventEnd(
           tx,
           row.event.id,
@@ -670,6 +685,7 @@ export class EventsService {
           endedAt: row.event.updatedAt,
         });
         publish = async () => {
+          finishBroadcast();
           tellRoom();
           await credit();
         };
@@ -1172,11 +1188,12 @@ export class EventsService {
 
   /**
    * EARS-3 — `ConfigureStream`: record the event's stream config from an
-   * **explicit** provider in the closed enum `rutube | youtube` plus an embed
+   * **explicit** provider in the closed enum plus an embed
    * reference (the provider-scoped stream id, never a URL to be sniffed — the
    * enum is validated at the I/O boundary by `ConfigureStreamRequestSchema`, so
    * an unknown provider is a 400 and never reaches here, and no config is
-   * recorded for it). The write is an idempotent upsert (one config per event),
+   * recorded for it). Kinescope comes without a reference: the event's own `ready`
+   * broadcast is taken, else `KinescopeBroadcastNotReadyError` (EARS-32). The write is an idempotent upsert (one config per event),
    * so correcting a wrong reference while `published` replaces the single row
    * with **no state reversal** (US-3). Configuring is refused
    * ({@link StreamNotConfigurableError}) where `isStreamConfigurable` says no; the
@@ -1198,10 +1215,16 @@ export class EventsService {
 
     assertStreamConfigurable(current.event);
     assertVersion(current.event, expectedVersion);
+    // A close or a cancellation after this read has raised the event's version, so
+    // the write below cannot set a broadcast that is being finished.
+    const stream =
+      input.provider === "kinescope"
+        ? await this.broadcasts.streamOf(id)
+        : input;
 
     const updated = await this.repo.upsertStreamConfig(
       id,
-      input,
+      stream,
       expectedVersion,
     );
     if (!updated)

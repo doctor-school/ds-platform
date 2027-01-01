@@ -70,17 +70,17 @@ export function eventFormFields(detail?: EventAdminDetail): EventFormFields {
   };
 }
 
-/** The stream-config half of the same projection (007 EARS-3). */
+/**
+ * The stream-config half of the same projection (007 EARS-3). A Kinescope stream
+ * has no reference to show: nobody types one (EARS-29).
+ */
 export function streamConfigFields(
   detail: EventAdminDetail,
 ): StreamConfigFields {
+  const stream = detail.streamConfig;
   return {
-    // The form offers the typed providers only (024 EARS-44); a stream config
-    // is never written with `kinescope`, so a stored one is always among them.
-    provider:
-      TYPED_STREAM_PROVIDERS.find((p) => p === detail.streamConfig?.provider) ??
-      TYPED_STREAM_PROVIDERS[0]!,
-    embedRef: detail.streamConfig?.embedRef ?? "",
+    provider: stream?.provider ?? TYPED_STREAM_PROVIDERS[0]!,
+    embedRef: !stream || stream.provider === "kinescope" ? "" : stream.embedRef,
   };
 }
 

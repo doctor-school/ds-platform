@@ -20,6 +20,9 @@ import { EventProgrammeService } from "./event-programme.service.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { FilesModule } from "../files/index.js";
 import { MailerModule } from "../mailer/mailer.module.js";
+import { EventBroadcastModule } from "../event-broadcast/event-broadcast.module.js";
+import { KinescopeBroadcastAdminController } from "./kinescope-broadcast.admin.controller.js";
+import { KinescopeBroadcastCommands } from "./kinescope-broadcast.commands.js";
 
 /**
  * Event module. Hosts both the 007 admin authoring surface (write side) and the
@@ -69,6 +72,8 @@ import { MailerModule } from "../mailer/mailer.module.js";
     FilesModule,
     // 007 EARS-26 (#2547): the settlement an event is held in.
     AddressesModule,
+    // 007 EARS-29 (#5234): the broadcast of an event in Kinescope.
+    EventBroadcastModule,
   ],
   // 014 EARS-24 (#1741): the «Архивный эфир» creation entry is its own
   // controller because it is the entry to the LEGACY machine, not a variant of
@@ -82,6 +87,7 @@ import { MailerModule } from "../mailer/mailer.module.js";
     // 032 EARS-30 (#5006) — `/v1/organisations/:slug/events`, signed-in.
     OrganisationEventsController,
     LegacyBroadcastsAdminController,
+    KinescopeBroadcastAdminController,
   ],
   providers: [
     EventsService,
@@ -90,6 +96,7 @@ import { MailerModule } from "../mailer/mailer.module.js";
     EventsLiveService,
     EventRegistrantNotices,
     EventProgrammeService,
+    KinescopeBroadcastCommands,
   ],
   // `ParticipationService` and `EventsService` are exported for the DOCTOR
   // storefront's twin routes (020 LD-1): the doctor host mounts thin routes over

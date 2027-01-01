@@ -319,6 +319,12 @@ export function buildGoldenPointsLedger(input: {
     });
   }
 
+  // A posting id is the position of its fact: each account after the first ten of the pool
+  // (#5178) comes after all before it, so a pool that grows keeps the written positions.
+  const place = new Map(pool.map((id, i) => [id, Math.max(0, i - 9)]));
+  const placeOf = (fact: GoldenPointsFact) => place.get(fact.personId) ?? 0;
+  facts.sort((a, b) => placeOf(a) - placeOf(b));
+
   const holders = [...new Set(facts.map((f) => f.personId))];
   const accounts = holders.map((personId) => ({
     id: goldenPointsAccountId(personId),

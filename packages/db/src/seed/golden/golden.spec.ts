@@ -5394,6 +5394,65 @@ describe("#4172 golden attention-points ledger", () => {
     expect(await accountsOf([...pool].reverse())).toEqual(base);
   });
 
+  it("#5178: the accounts beyond the tenth come last, so a written posting and registration keep their ids", () => {
+    const pool = golden.workerPool.verifiedCardiologist;
+    const added = new Set<string>(pool.slice(10).map((d) => d.id));
+    expect(added.size).toBeGreaterThan(0);
+    const first = ledger.facts.findIndex((f) => added.has(f.personId));
+    expect(
+      ledger.facts.slice(first).every((f) => added.has(f.personId)),
+    ).toBe(true);
+
+    // What the seed of ten accounts wrote: copy 9 at 190…194, the attended эфир at 200…209.
+    const row = (ordinal: number) =>
+      dataset.registrations.find(
+        (r) => r.id === goldenUuid(GOLDEN_GROUP.registrations, ordinal),
+      )?.userId;
+    expect([190, 191, 192, 193, 194].map(row)).toEqual(
+      Array.from({ length: 5 }, () => pool[9]!.id),
+    );
+    expect(Array.from({ length: 10 }, (_, d) => row(200 + d))).toEqual(
+      pool.slice(0, 10).map((d) => d.id),
+    );
+  });
+
+  it("#5178: a pool that grows again appends its facts: no posting id of the present pool moves", async () => {
+    const pool = golden.workerPool.verifiedCardiologist;
+    const next = {
+      ...pool[1]!,
+      id: goldenUuid(GOLDEN_GROUP.users, 100 + pool.length),
+    };
+    // The new doctor completes the same lessons as the last one of the pool.
+    const last = pool.at(-1)!.id;
+    const copyOf = <T extends { personId: string }>(rows: readonly T[]) => [
+      ...rows,
+      ...rows
+        .filter((r) => r.personId === last)
+        .map((r) => ({ ...r, personId: next.id })),
+    ];
+    vi.resetModules();
+    vi.doMock("./ids.js", async (importActual) => ({
+      ...(await importActual<typeof import("./ids.js")>()),
+      golden: {
+        ...golden,
+        workerPool: { verifiedCardiologist: [...pool, next] },
+      },
+    }));
+    try {
+      const { buildGoldenPointsLedger } = await import("./points-ledger.js");
+      const grown = buildGoldenPointsLedger({
+        learning: { ...dataset, learningFacts: copyOf(dataset.learningFacts) },
+        starterAt: now,
+      }).facts.map((f) => f.eventId);
+      const present = ledger.facts.map((f) => f.eventId);
+      expect(grown.length).toBeGreaterThan(present.length + 1);
+      expect(grown.slice(0, present.length)).toEqual(present);
+    } finally {
+      vi.doUnmock("./ids.js");
+      vi.resetModules();
+    }
+  });
+
   it("refuses a database without the issuance account or the rule book", () => {
     const ctx = freshPointsContext(ledger);
     expect(() =>

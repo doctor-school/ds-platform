@@ -73,6 +73,8 @@ async function plannedCalls(options, shaInMain = () => true) {
         return { subject: "slot-agent-admin" };
       case "agent-committee":
         return { subject: "slot-agent-committee" };
+      case "agent-courses":
+        return { subject: "slot-agent-courses" };
       default:
         return undefined;
     }
@@ -112,9 +114,9 @@ test("2985: the local converge plans exactly the operator's steps, in order", as
   assert.equal(operator.calls[floor][1][0].refuse, true);
   const identitySteps = local.calls
     .filter(([kind]) => kind === "idp")
-    .slice(0, 3)
+    .slice(0, 4)
     .map(([, [step]]) => step);
-  assert.deepEqual(identitySteps.map(({ op }) => op), ["golden-identities", "agent-admin", "agent-committee"]);
+  assert.deepEqual(identitySteps.map(({ op }) => op), ["golden-identities", "agent-admin", "agent-committee", "agent-courses"]);
   assert.equal(identitySteps[2].adminSubject, "slot-agent-admin");
   assert.deepEqual(local.calls, operator.calls);
   assert.equal(local.line, operator.line);

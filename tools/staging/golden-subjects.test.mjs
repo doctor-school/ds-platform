@@ -273,7 +273,7 @@ test("an account at the limit is kept, and nothing is counted unless the slot as
 test("only the suite's accounts are ever replaced, whatever their history", async () => {
   assert.deepEqual(
     [...GOLDEN_RECREATE_KEYS],
-    ["doctorVerified", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `doctorVerifiedW${n}`)],
+    ["doctorVerified", ...Array.from({ length: 15 }, (_, i) => `doctorVerifiedW${i + 1}`)],
   );
   for (const account of LIVE.filter((a) => GOLDEN_RECREATE_KEYS.includes(a.key))) {
     assert.equal(account.mfaEnrolled, false);

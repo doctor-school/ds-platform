@@ -491,7 +491,7 @@ whose changes since the newest green candidate reach neither production nor this
    ends green with the output `unreachable`, and **`converge-again`** does the same on another
    machine (#5284), then **`converge-third`** on a last one (#5306). A refusal of the box, a refused key or a connection that broke after
    it was made is red at once, and so is a path lost while the job polls the driver.
-2. **`suite-staff`, `suite-doors`, `suite-content`** (environment `stage`) run the suite in
+2. **`suite-staff`, `suite-courses`, `suite-doors`, `suite-content`, `suite-model`** (environment `stage`) run the suite in
    parts at the same time (#5178, «The parts of the suite» below). Each checks out the SHA and runs
    `node tools/staging/e2e-stage.mjs main --expect-sha <sha> --part <part>` with `STAGE_BASE_DOMAIN`,
    `E2E_HTTP_USER` and the stage secrets (basic-auth password, captcha test token, the
@@ -653,11 +653,18 @@ The rules are in `second-try.mjs`, their tests drive a real Playwright (`second-
 is the whole suite in one process, as `pnpm deploy:prod` and `--local` run it. Two legs run at
 the same time only when neither changes what the other reads:
 
-| Part      | What it runs                                                                                                                                                                                                                                        | Why together                                                                                                                                                                                                                       | Golden accounts                    |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `staff`   | both `live/admin/*` legs, the staff specs of `live/doctor/learning`; every test whose result depends on which rows a listing, a calendar, a catalogue or a home page shows: the rest of the main suite and of `live/academy/default`, `events-live` | the IdP accepts a one-time code of the agent admin once (#5118); these legs publish live events, hide a post of the Academy home and publish experts, which all listings show. It is the only part that gets the staff credentials | `w6`…`w9`; the doctor pair `w6 w7` |
-| `doors`   | the sign-in host, the three walks, the sign-in and registration scenarios, `register-live`, `account-live`, the rest of `live/doctor/learning`                                                                                                      | the api counts wrong passwords per IP address, and the lock that keeps one outstanding works inside one machine; everything else registers doctors of its own                                                                      | `w2`…`w5`                          |
-| `content` | the 3D model, the legal pages, the education index; the legs that open golden rows by slug as the golden doctor pair                                                                                                                                | the pair signs in and out in one place at a time                                                                                                                                                                                   | the verified doctor and `w1`       |
+| Part      | What it runs                                                                                                                                                                                                                                                                               | Why together                                                                                                                                                                       | Golden accounts                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `staff`   | both `live/admin/*` legs, `events-live`, and the staff specs of `live/doctor/learning` that publish an event or an expert; every test whose result depends on which rows a listing, a calendar, a catalogue or a home page shows: the rest of the main suite and of `live/academy/default` | these legs publish live events and experts and hide a post of the Academy home, which all listings show                                                                            | `w6`…`w9`; the doctor pair `w6 w7` |
+| `courses` | the other staff specs of `live/doctor/learning`; the three walks                                                                                                                                                                                                                           | they sign staff in, as an admin of their own (below), and publish only courses under draft schools of their own, which no listing shows; the walks read every page and change none | `w12`…`w15`                        |
+| `doors`   | the sign-in host, the sign-in and registration scenarios, `register-live`, `account-live`                                                                                                                                                                                                  | the api counts wrong passwords per IP address, and the lock that keeps one outstanding works inside one machine; everything else registers doctors of its own                      | `w2`…`w5`                          |
+| `content` | the legal pages, the education index; the legs that open golden rows by slug as the golden doctor pair                                                                                                                                                                                     | the pair signs in and out in one place at a time                                                                                                                                   | the verified doctor and `w1`       |
+| `model`   | the 3D model (053); the specs of `live/doctor/learning` without staff                                                                                                                                                                                                                      | the model page asks the api nothing; the specs read golden courses and schools as doctors they register                                                                            | `w10`, `w11`                       |
+
+`staff` and `courses` are the only parts that get staff credentials, each of its own accounts
+([Stage staff](#stage-staff-the-accounts-of-main-and-of-the-pr-slots)); one without them
+refuses to start and names the empty variable. A new staff spec of `live/doctor/learning` runs in
+`staff` until it is named in `COURSE_FILES`, after a check that it publishes nothing a listing shows.
 
 A split leg names files for some parts and gives every other file to one of them
 (`--test-list` in one part, `--test-list-invert` with the same names in the other), so a new
@@ -825,11 +832,13 @@ environment:
   lifecycle and roster access.
 - `DS_STAGE_AGENT_COMMITTEE_PASSWORD` and `DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET` for
   the committee decision on the doctor congress.
+- `DS_STAGE_AGENT_COURSES_PASSWORD` and `DS_STAGE_AGENT_COURSES_TOTP_SECRET` for the part
+  `courses` (`--part courses`) only.
 
 The names are the same for every slot, the values are not: `main` and the PR slots have
-different accounts ([below](#stage-staff-one-pair-for-main-one-for-the-pr-slots)). The
+different accounts ([below](#stage-staff-the-accounts-of-main-and-of-the-pr-slots)). The
 runner takes the username from the slot; the values come from Environment `stage` for
-`main` and `stage-pr` for a PR slot. With values of the other pair the admin refuses the
+`main` and `stage-pr` for a PR slot. With values of another account the admin refuses the
 password, and the failed test says so.
 
 The runner forwards the staff keys only to the admin leg, and the admin's keys alone
@@ -1087,7 +1096,7 @@ With neither route resolvable the command refuses, naming both.
 ## `reset-identities <slot>` — the golden accounts on the shared IdP
 
 The golden dataset's live accounts (two doctors, the MFA doctor, the admin, and the #2805
-worker pool `golden.doctor.verified.w1…w9@example.test`, which reuses
+worker pool `golden.doctor.verified.w1…w15@example.test`, which reuses
 `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED`) and the
 soft-deleted doctor live on the SHARED stage Zitadel, not per slot, and nothing else
 provisions them — without this command `slot up` refuses at its `seed:golden` one-shot.
@@ -1106,7 +1115,7 @@ One run does four things, in order (plus the stage staff, below):
    the way a broken login does. Every step is probe-then-act and a failing
    act is a hard failure: there is no blanket tolerated-failure flag in this path.
 2. **Write the subjects.** Every `DS_GOLDEN_SUB_*` (the five named accounts and the
-   worker pool's `…_VERIFIED_W1`…`_W9`) is written idempotently to
+   worker pool's `…_VERIFIED_W1`…`_W15`) is written idempotently to
    `/etc/ds-platform/golden-subjects.env` (root, 0644 — opaque ids, not secrets), and
    `renderSlotEnv` merges that file into every rendered slot env, so `seed:golden`
    resolves them with no human step. Rendering a slot env before this command has ever
@@ -1118,28 +1127,33 @@ One run does four things, in order (plus the stage staff, below):
    assigns), so no session or rate-limit key survives an identity reset.
 4. **Append one audit line** to `/var/log/ds-platform/slot.log`.
 
-#### Stage staff: one pair for `main`, one for the PR slots
+#### Stage staff: the accounts of `main` and of the PR slots
 
 The IdP accepts a one-time code once per account, so the suite on `main`, which decides a
 release, shares no staff account with a PR slot (#5118). `stageStaffFor(slot)` in `idp.mjs`
-is the one place that chooses the pair:
+is the one place that chooses them:
 
-| Slot                | Agent admin                          | Agent committee member                   | Files under `/etc/ds-platform/`                            | GitHub Environment |
-| ------------------- | ------------------------------------ | ---------------------------------------- | ---------------------------------------------------------- | ------------------ |
-| `main`              | `golden.admin.agent@example.test`    | `golden.committee.agent@example.test`    | `stage-agent-admin.env`, `stage-agent-committee.env`       | `stage`            |
-| every `pr-<N>` slot | `golden.admin.agent.pr@example.test` | `golden.committee.agent.pr@example.test` | `stage-pr-agent-admin.env`, `stage-pr-agent-committee.env` | `stage-pr`         |
+| Slot                | Agent admin                          | Agent committee member                   | Agent admin of `courses`                     | Files under `/etc/ds-platform/`                                                          | GitHub Environment |
+| ------------------- | ------------------------------------ | ---------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------ |
+| `main`              | `golden.admin.agent@example.test`    | `golden.committee.agent@example.test`    | `golden.admin.agent.courses@example.test`    | `stage-agent-admin.env`, `stage-agent-committee.env`, `stage-agent-courses.env`          | `stage`            |
+| every `pr-<N>` slot | `golden.admin.agent.pr@example.test` | `golden.committee.agent.pr@example.test` | `golden.admin.agent.courses.pr@example.test` | `stage-pr-agent-admin.env`, `stage-pr-agent-committee.env`, `stage-pr-agent-courses.env` | `stage-pr`         |
 
-**What is left.** All PR slots share the second pair. Two PR slots that run staff legs at
+The second admin is there because two parts of the suite sign staff in at the same time (#5178).
+It has the rights of the first. Its specs read the same variables as all others: the runner hands
+them `DS_STAGE_AGENT_COURSES_PASSWORD` and `DS_STAGE_AGENT_COURSES_TOTP_SECRET` under the names of
+the first admin. A run of the whole suite in one process signs in as the first admin alone.
+
+**What is left.** All PR slots share the second row. Two PR slots that run staff legs at
 the same time, or an agent who signs in to a PR slot by hand during such a run, can still
 take each other's codes (`user.human.mfa.otp.check.reused` at the IdP). That costs a pull
 request a repeated run; a release candidate is not affected.
 
-The same run converges the pair of ITS slot through the golden identity writers and never
-writes the other pair. The agent admin holds `doctor_guest`, `platform_admin` and
+The same run converges the accounts of ITS slot through the golden identity writers and never
+writes the others. Both agent admins hold `doctor_guest`, `platform_admin` and
 `learning_rules_editor`, the committee member `doctor_guest` and
 `congress-program-committee`. Before a change, converge checks that the account's subject
-differs from the golden subjects and from the other three staff accounts. For a committee
-account an existing email hit must also be the expected human with the exact username and
+differs from the golden subjects and from the other staff accounts. For every account
+but the first admin an existing email hit must also be the expected human with the exact username and
 email in the stage organization, with no unexpected stage-project role.
 
 The accounts' TOTP factors follow the same probe, write and read-back sequence:
@@ -1151,9 +1165,14 @@ The accounts' TOTP factors follow the same probe, write and read-back sequence:
 | READY                                   | no                       | remove THIS account's factor (`DELETE /management/v1/users/{id}/auth_factors/otp`, proven by re-read), then register as above |
 
 The tool mints the credentials in the root-owned `0600` files of the table above. After
-the first converge of a pair, and after every new password or factor, copy the values into
+the first converge of an account, and after every new password or factor, copy the values into
 the secrets of its GitHub Environment. The password is stored before the first IdP write
 and the TOTP secret before verification, so converge can resume after a failure.
+`pnpm stage:slot agent-courses <slot>` converges the admin of `courses` alone: no golden account, no
+session and no slot changes, so it may run beside a suite, but not while a converge of `main` or, for
+a PR slot, of any PR slot runs: when both enrol the first factor, the stored secret and the one at the
+IdP can differ for good, and later converges keep both. Use it to have the account, and its values
+in the GitHub Environment, before the commit that needs them reaches `main`.
 After an external factor reset, remove that account's stored TOTP line and rerun
 `reset-identities` to re-enroll it.
 
@@ -1185,8 +1204,8 @@ once; deleting it is safe.
 **An account past 2,000 events is replaced** (`GOLDEN_EVENT_LIMIT` in `idp.mjs`), only by a
 converge of slot `main` (`up`, `sync`, `reset` and `reset-identities`). It is deleted and
 created with the same username, password, email state and role, and gets a new Zitadel id.
-Only `golden.doctor.verified` and its workers `w1`…`w9` may be replaced
-(`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa` and the four stage staff
+Only `golden.doctor.verified` and its workers `w1`…`w15` may be replaced
+(`GOLDEN_RECREATE_KEYS`). `golden.admin`, `golden.doctor.mfa` and the stage staff
 accounts never are. An account on the list is replaced only when the IdP
 names nothing but a password and email or SMS codes for it; the api enrols the code factors
 again by itself when a code is asked for. An authenticator app, a security key, a passkey,

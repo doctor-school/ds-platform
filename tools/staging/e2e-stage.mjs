@@ -117,7 +117,7 @@ import { boxSpawnArgs, remoteBash, sshCapture } from "../deploy/lib/remote.mjs";
 import { ATTEMPT_TIMEOUT_MS, causeOf, RETRY_DELAYS_MS } from "../deploy/lib/retrying-fetch.mjs";
 
 function isStageStaffEnv(name) {
-  return /^DS_STAGE_AGENT_(ADMIN|COMMITTEE)_/i.test(name);
+  return /^DS_STAGE_AGENT_/i.test(name);
 }
 
 /** The repo root — every leg runs from there, like the scripts in `package.json`. */
@@ -811,7 +811,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * from the end (axe first, failing tiers last) into `+N more`, a group with no name
  * left shows its count, then every group takes its short form
  * (`; 4 died; 4 exited; KJ 2 rows; 1 axe`), then the counts and the prefix
- * shorten (`no suite report; 1130p/12f/838s`).
+ * shorten (`no suite report; 1130p/12f/838s`), and at last the end is cut off.
  */
 export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) {
   const totals = { passed: 0, failed: 0, skipped: 0 };
@@ -935,9 +935,10 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
     return out;
   };
   candidates.push(shortFlags(assemble(short)), shortFlags(assemble(short, true)));
+  // GitHub refuses a longer one, and the commit would stay without a verdict.
   return (
     candidates.find((text) => text.length <= STATUS_DESCRIPTION_MAX) ??
-    candidates[candidates.length - 1]
+    `${candidates.at(-1).slice(0, STATUS_DESCRIPTION_MAX - 1)}…`
   );
 }
 
@@ -2178,6 +2179,24 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
     }
   }
 
+  // Without them the staff specs of the part would only be left out as «missing env»: a PR-slot
+  // run would be green without them (#5178).
+  const noValue =
+    part === undefined || !options.live
+      ? []
+      : Object.values(suitePart(part).staff ?? {})
+          .map((key) => stageStaffFor(slot)[key])
+          .flatMap(({ passwordEnvVar, totpEnvVar }) => [passwordEnvVar, totpEnvVar])
+          .filter((name) => !env[name]);
+  if (noValue.length > 0) {
+    const refusal =
+      `e2e:stage refuses: part ${part} signs staff in, and ${noValue.join(", ")} ` +
+      `${noValue.length === 1 ? "is" : "are"} empty — set from the box as tools/staging/README.md says («Stage staff»)`;
+    effects.log(refusal);
+    recordPart({ refusal });
+    return exitCodeFor({ preflightOk: false, legs: [] });
+  }
+
   // ABSOLUTE: Playwright resolves a reporter's `outputFile`/`outputFolder` against
   // the CONFIG's directory, not the cwd, so a repo-relative path would bury the run
   // at `packages/e2e/packages/e2e/…` and the verdict block would report «no scenario
@@ -2297,6 +2316,9 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
   // leg (#3191), except a tier `live-tiers.mjs` excludes from it with a reason:
   // that leg is named with its reason, never run, and a plain slot run keeps it.
   const live = [];
+  const signsStaffIn = (tier) => tier.host === "admin" || tier.staffAdmin;
+  // The whole suite in one process runs leg after leg, so the first admin does for all.
+  const staffKeys = part === undefined ? { admin: "admin", committee: "committee" } : suitePart(part).staff;
   if (options.live) {
     for (const tier of liveTiers.filter((t) => axeHost(t.host))) {
       const share = legSelection(part, tier.name);
@@ -2325,22 +2347,24 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
       // `staffAdmin`: a non-admin tier whose journey authors its own content as
       // the stage agent admin on the slot's admin host (024 V-19, #4517) — the
       // admin's origin and secrets only, never the committee member's.
-      // Only one part may sign staff in: the others never see the credentials (#5178).
-      const staffPart = part === undefined || suitePart(part).staff;
-      if ((tier.host === "admin" || tier.staffAdmin) && staffPart) {
-        // The credentials in `env` are of the same pair: Environment `stage` for `main`,
+      // A part signs staff in as accounts of its own or not at all (#5178).
+      if (signsStaffIn(tier) && staffKeys) {
+        // The credentials in `env` are of the same slot: Environment `stage` for `main`,
         // `stage-pr` for a PR slot (#5118).
-        const { admin, committee } = stageStaffFor(slot);
-        const staff = tier.host === "admin" ? [admin, committee] : [admin];
+        const accounts = stageStaffFor(slot);
+        const admin = accounts[staffKeys.admin];
+        const committee = tier.host === "admin" ? accounts[staffKeys.committee] : undefined;
         legEnv.E2E_ADMIN_URL = `https://${slotHostnames(slot, baseDomain).admin}`;
         legEnv.E2E_STAGE_ADMIN_EMAIL = admin.username;
-        if (tier.host === "admin")
-          legEnv.E2E_STAGE_COMMITTEE_EMAIL = committee.username;
+        if (committee) legEnv.E2E_STAGE_COMMITTEE_EMAIL = committee.username;
         // Playwright's error-time ARIA snapshot is independent of trace and
         // screenshot settings. Keep the MFA form out of published reports.
         legEnv.PLAYWRIGHT_NO_COPY_PROMPT = "1";
-        for (const { passwordEnvVar, totpEnvVar } of staff)
-          for (const name of [passwordEnvVar, totpEnvVar]) legEnv[name] = env[name];
+        // The specs read the admin they sign in as under the names of the first one.
+        legEnv[accounts.admin.passwordEnvVar] = env[admin.passwordEnvVar];
+        legEnv[accounts.admin.totpEnvVar] = env[admin.totpEnvVar];
+        if (committee)
+          for (const name of [committee.passwordEnvVar, committee.totpEnvVar]) legEnv[name] = env[name];
       }
       const plan = planLiveLeg(tier, { ...env, ...legEnv }, share);
       if (!plan.run) {

@@ -312,7 +312,7 @@ export function buildGoldenReplacementMarks(
 
 const attendees = golden.workerPool.verifiedCardiologist;
 
-/** The worker-pool doctors' registrations on the event they attended; ordinals above the pool's 100–159. */
+/** The worker-pool doctors' registrations on the event they attended; ordinals 200–299, between the pool's other ones (`dataset.ts`). */
 export function buildGoldenAttendeeRegistrations(now: Date): NewRegistration[] {
   return attendees.map((doctor, d) => ({
     id: goldenUuid(GOLDEN_GROUP.registrations, 200 + d),

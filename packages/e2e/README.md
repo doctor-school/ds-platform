@@ -650,11 +650,11 @@ password (`DS_GOLDEN_PASSWORD_DOCTOR_*` — the seed never invents a password). 
 mistyped name fails loudly with the accepted names listed.
 
 **Parallel workers (#2805).** The suite runs `fullyParallel` on `E2E_WORKERS`
-workers (default 4, at most `GOLDEN_WORKER_POOL_SIZE` = 10 — more is refused when
+workers (default 4, at most `GOLDEN_WORKER_POOL_SIZE` = 16 — more is refused when
 the config loads). Each worker signs in as its OWN golden account: steps and walks
 resolve a seed name through `lib/worker-golden.ts`, which picks
 `golden.workerPool.<seed>[testInfo.parallelIndex]` (worker 0 = the catalogue
-account, workers 1–9 = `golden.doctor.verified.w<n>@example.test`, all with the
+account, workers 1–15 = `golden.doctor.verified.w<n>@example.test`, all with the
 same `DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED`). A logout, a reset request or a sign-in
 code in one worker therefore never reaches another worker's session or inbox read.
 The parts of the stage suite run at the same time against one slot, so each starts at

@@ -1822,7 +1822,7 @@ test("`reset` refuses without `--yes`, and only `main` is resettable", () => {
 
 function staffEffectResult(step) {
   if (step.op === "golden-identities") return SUBJECTS;
-  if (step.op === "agent-admin" || step.op === "agent-committee") {
+  if (/^agent-(admin|committee|courses)$/.test(step.op)) {
     return { subject: `${step.op}-subject` };
   }
   return undefined;
@@ -1863,6 +1863,7 @@ test("`up` converges the golden identities FIRST — its subjects are the plan's
   // #2531: the agent admin (account + TOTP) converges right behind the golden five.
   assert.equal(seen[1][1], "agent-admin");
   assert.equal(seen[2][1], "agent-committee");
+  assert.equal(seen[3][1], "agent-courses");
   const env = seen.find(([path]) => path === slotEnvPath("pr-7"));
   assert.ok(env, "the slot env was written");
   assert.match(env[1], new RegExp(`${GOLDEN_SUBJECT_ENV_VARS[0]}=${SUBJECTS[GOLDEN_SUBJECT_ENV_VARS[0]]}`));
@@ -1955,6 +1956,7 @@ test("`reset-identities` converges the agent admin too (#2531)", async () => {
     "align",
     "agent-admin",
     "agent-committee",
+    "agent-courses",
     "align",
   ]);
 });
@@ -1998,9 +2000,41 @@ test("#5118: every identity converge names its slot, and the slot env gets that 
     assert.deepEqual(staffSteps, [
       ["agent-admin", slot],
       ["agent-committee", slot],
+      ["agent-courses", slot],
       ["agent-admin", slot],
       ["agent-committee", slot],
+      ["agent-courses", slot],
     ]);
+  }
+});
+
+test("#5178: `agent-courses <slot>` converges that one account: no golden account, no session, no other write", async () => {
+  assert.deepEqual(parseArgs(["agent-courses", "main"]), { command: "agent-courses", slot: "main", sha: undefined });
+  for (const bad of [["agent-courses"], ["agent-courses", "stage"], ["agent-courses", "main", "--yes"]])
+    assert.throws(() => parseArgs(bad), SlotError);
+  for (const slot of ["main", "pr-7"]) {
+    const seen = [];
+    const never = (name) => async () => assert.fail(`${name} must not run`);
+    const line = await runSlotCommand({
+      options: { command: "agent-courses", slot, actor: "tech-lead" },
+      // A PR slot that is not up: the account belongs to all of them.
+      liveSlots: live({}),
+      baseDomain: BASE,
+      effects: {
+        ...Object.fromEntries(["sql", "sh", "write", "alignSubjects", "ship", "prune"].map((n) => [n, never(n)])),
+        append: async (path, contents) => seen.push(["append", path, contents.split(" ").slice(1).join(" ")]),
+        idp: async ({ op, slot: of, goldenSubjects }) => {
+          seen.push([op, of, goldenSubjects]);
+          return op === "golden-subjects" ? SUBJECTS : { subject: "s", totp: "enrolled" };
+        },
+      },
+    });
+    assert.deepEqual(seen, [
+      ["golden-subjects", undefined, undefined],
+      ["agent-courses", slot, SUBJECTS],
+      ["append", "/var/log/ds-platform/slot.log", `agent-courses ${slot} by tech-lead\n`],
+    ]);
+    assert.match(line, slot === "main" ? /^golden\.admin\.agent\.courses@example\.test: TOTP enrolled/ : /courses\.pr@example/);
   }
 });
 

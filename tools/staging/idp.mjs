@@ -15,10 +15,10 @@
  *    guarantees their existence, their password and their email-verified state, and on
  *    slot `main` replaces a suite account whose event history grew too long (#4914).
  *
- * 3. **The stage staff** (#2531, #5118). An agent admin and an agent committee member
+ * 3. **The stage staff** (#2531, #5118, #5178). Two agent admins and an agent committee member
  *    outside the golden catalogue whose password and TOTP factor this file converges, so
  *    an agent can pass the admin's second-factor challenge without the owner's
- *    authenticator: one pair for slot `main`, another for the PR slots (`stageStaffFor`).
+ *    authenticator: one set for slot `main`, another for the PR slots (`stageStaffFor`).
  *
  * Shape of every function here: the PLANS are pure (`planRedirectUriConverge`,
  * `planGoldenIdentities`) and the effects arrive injected (`fetch`, `readFile`,
@@ -239,6 +239,72 @@ export const GOLDEN_IDP_ACCOUNTS = Object.freeze([
     subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W9",
     passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
   }),
+  Object.freeze({
+    key: "doctorVerifiedW10",
+    username: "golden.doctor.verified.w10@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W10",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW11",
+    username: "golden.doctor.verified.w11@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W11",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW12",
+    username: "golden.doctor.verified.w12@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W12",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW13",
+    username: "golden.doctor.verified.w13@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W13",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW14",
+    username: "golden.doctor.verified.w14@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W14",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
+  Object.freeze({
+    key: "doctorVerifiedW15",
+    username: "golden.doctor.verified.w15@example.test",
+    role: "doctor_guest",
+    roleKeys: ["doctor_guest"],
+    emailVerified: true,
+    mfaEnrolled: false,
+    idpAccountExpected: true,
+    subjectEnvVar: "DS_GOLDEN_SUB_DOCTOR_VERIFIED_W15",
+    passwordEnvVar: "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED",
+  }),
 ]);
 
 /**
@@ -265,6 +331,12 @@ export const GOLDEN_RECREATE_KEYS = Object.freeze([
   "doctorVerifiedW7",
   "doctorVerifiedW8",
   "doctorVerifiedW9",
+  "doctorVerifiedW10",
+  "doctorVerifiedW11",
+  "doctorVerifiedW12",
+  "doctorVerifiedW13",
+  "doctorVerifiedW14",
+  "doctorVerifiedW15",
 ]);
 
 /** Root-only (0600), tool-owned: what the converge last set as each account's password. */
@@ -1619,10 +1691,29 @@ export const STAGE_AGENT_COMMITTEE = Object.freeze({
   secretsPath: "/etc/ds-platform/stage-agent-committee.env",
 });
 
-const MAIN_STAFF = Object.freeze({ admin: STAGE_AGENT_ADMIN, committee: STAGE_AGENT_COMMITTEE });
+/**
+ * #5178: a second admin with the rights of the first. The part `courses` of the stage suite
+ * signs staff in at the same time as the part `staff`, and the IdP accepts a one-time code
+ * once per account.
+ */
+const STAGE_AGENT_COURSES = Object.freeze({
+  ...STAGE_AGENT_ADMIN,
+  key: "agentCourses",
+  username: "golden.admin.agent.courses@example.test",
+  subjectEnvVar: "DS_STAGE_AGENT_COURSES_SUB",
+  passwordEnvVar: "DS_STAGE_AGENT_COURSES_PASSWORD",
+  totpEnvVar: "DS_STAGE_AGENT_COURSES_TOTP_SECRET",
+  secretsPath: "/etc/ds-platform/stage-agent-courses.env",
+});
+
+const MAIN_STAFF = Object.freeze({
+  admin: STAGE_AGENT_ADMIN,
+  committee: STAGE_AGENT_COMMITTEE,
+  courses: STAGE_AGENT_COURSES,
+});
 
 /**
- * #5118: the second pair, shared by all PR slots. The IdP accepts a one-time code once
+ * #5118: the accounts shared by all PR slots. The IdP accepts a one-time code once
  * per account, so a suite on a PR slot must not sign in as the accounts of `main`, whose
  * run decides a release. The rights and the variable names are the same; the values are
  * the ones of GitHub Environment `stage-pr`.
@@ -1640,17 +1731,23 @@ const PR_SLOT_STAFF = Object.freeze({
     username: "golden.committee.agent.pr@example.test",
     secretsPath: "/etc/ds-platform/stage-pr-agent-committee.env",
   }),
+  courses: Object.freeze({
+    ...STAGE_AGENT_COURSES,
+    key: "prAgentCourses",
+    username: "golden.admin.agent.courses.pr@example.test",
+    secretsPath: "/etc/ds-platform/stage-pr-agent-courses.env",
+  }),
 });
 
-/** All four accounts: none of them may ever resolve to the subject of another. */
+/** All of them: none of them may ever resolve to the subject of another. */
 export const STAGE_STAFF_ACCOUNTS = Object.freeze([
   ...Object.values(MAIN_STAFF),
   ...Object.values(PR_SLOT_STAFF),
 ]);
 
 /**
- * The one place that decides which staff accounts a slot uses: `{ admin, committee }`.
- * Fail-closed: a caller that does not know its slot must not end up on `main`'s pair.
+ * The one place that decides which staff accounts a slot uses: `{ admin, committee, courses }`.
+ * Fail-closed: a caller that does not know its slot must not end up on the accounts of `main`.
  */
 export function stageStaffFor(slot) {
   if (slot === "main") return MAIN_STAFF;
@@ -1773,7 +1870,7 @@ function defaultRandomPassword() {
 }
 
 /**
- * Converge one staff account of the slot's pair: the account (through `convergeGoldenIdentities`, so it
+ * Converge one staff account of the slot: the account (through `convergeGoldenIdentities`, so it
  * gets the same create / password / verify-email / grant verbs as the golden five),
  * then its TOTP factor — probe → act only when needed → re-read to prove the act.
  *
@@ -1799,15 +1896,18 @@ export async function convergeStageStaff({
   actor = "admin",
   adminSubject,
 }) {
-  if (actor !== "admin" && actor !== "committee") throw new IdpError("unknown stage staff actor");
+  const staff = stageStaffFor(slot);
+  if (!Object.hasOwn(staff, actor)) throw new IdpError("unknown stage staff actor");
   const committee = actor === "committee";
-  const account = stageStaffFor(slot)[actor];
+  // The first admin may have been made by hand, so only the tool-made accounts are held to it.
+  const exact = actor !== "admin";
+  const account = staff[actor];
   if (committee && !adminSubject) throw new IdpError("the stage agent admin subject is required");
   if (GOLDEN_IDP_ACCOUNTS.some((golden) => golden.username === account.username)) {
     throw new IdpError(`${account.username} is a golden account — refusing to converge its factor`);
   }
-  const committeeOrg = committee ? await resolveOrgId(client, env) : undefined;
-  // #5118: read only. The other pair is never written here, but must not be hit either.
+  const expectedOrg = exact ? await resolveOrgId(client, env) : undefined;
+  // #5118: read only. No other staff account is written here, and none may be hit either.
   const otherStaff = new Map();
   for (const { username } of STAGE_STAFF_ACCOUNTS) {
     if (username === account.username) continue;
@@ -1830,12 +1930,12 @@ export async function convergeStageStaff({
   };
   const validateAccount = (resolved, { live }) => {
     validateSubject(resolved.userId);
-    if (!committee || !live) return;
+    if (!exact || !live) return;
     // User v2 ListUsers searches by email, which can match a different account.
     if (
       resolved.username !== account.username ||
       resolved.humanEmail !== account.username ||
-      resolved.resourceOwner !== committeeOrg
+      resolved.resourceOwner !== expectedOrg
     ) {
       throw new IdpError(`${account.username} did not resolve to the expected stage human — refusing to modify it`);
     }
@@ -1858,7 +1958,7 @@ export async function convergeStageStaff({
     validateAccount,
     beforeWrite: persistPassword,
     passwords: { [account.passwordEnvVar]: secrets[account.passwordEnvVar] },
-    env: committee ? { ...env, IDP_ORG_ID: committeeOrg } : env,
+    env: exact ? { ...env, IDP_ORG_ID: expectedOrg } : env,
     projectName,
     passwordState,
     log,

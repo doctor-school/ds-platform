@@ -142,19 +142,19 @@ describe("stage.yml", () => {
     const commands = suite.run
       .split("\n")
       .filter((line) => line && !line.startsWith("#"));
-    const pairs = ["admin", "committee"].flatMap((actor) => [
+    const pairs = ["admin", "committee", "courses"].flatMap((actor) => [
       [`DS_STAGE_AGENT_${actor.toUpperCase()}_PASSWORD`, `stage_suite_${actor}_password`],
       [`DS_STAGE_AGENT_${actor.toUpperCase()}_TOTP_SECRET`, `stage_suite_${actor}_totp`],
     ]);
     for (const [key] of pairs) {
       assert.equal(suite.env[key], "$" + "{{ secrets." + key + " }}");
     }
-    assert.deepEqual(commands.slice(0, 5), [
+    assert.deepEqual(commands.slice(0, pairs.length + 1), [
       ...pairs.map(([key, local]) => `declare +x ${local}="$${key}"`),
       `unset ${pairs.map(([key]) => key).join(" ")}`,
     ]);
     const launch = commands.findIndex((line) => line.startsWith("/usr/bin/time "));
-    assert.ok(launch > 5, "the credentials must leave the ambient environment before launch");
+    assert.ok(launch > pairs.length + 1, "the credentials must leave the ambient environment before launch");
     assert.deepEqual(
       commands.slice(launch - pairs.length, launch),
       pairs.map(([key, local]) => `${key}="$${local}" \\`),
@@ -162,8 +162,8 @@ describe("stage.yml", () => {
     const status = commands.indexOf("rc=$?");
     assert.ok(status > launch);
     assert.equal(commands[status + 1], `unset ${pairs.map(([, local]) => local).join(" ")}`);
-    const copies = commands.filter((line) => /DS_STAGE_AGENT_(ADMIN|COMMITTEE)_|stage_suite_(admin|committee)_/.test(line));
-    assert.equal(copies.length, 10, "no other command references a staff credential");
+    const copies = commands.filter((line) => /DS_STAGE_AGENT_|stage_suite_(admin|committee|courses)_/.test(line));
+    assert.equal(copies.length, 2 * pairs.length + 2, "no other command references a staff credential");
   });
 
   it("3119: the suite reads the box through the CI key's observe verb, written before it runs", () => {
@@ -273,7 +273,7 @@ describe("stage.yml", () => {
   };
 
   it("5178: a part that was cancelled closes the status as a failure that names it, never pending", () => {
-    const { status, sent } = runVerdict({ PART_STAFF: "cancelled", PART_DOORS: "cancelled", PART_CONTENT: "cancelled" });
+    const { status, sent } = runVerdict(Object.fromEntries(PART_NAMES.map((name) => [`PART_${name.toUpperCase()}`, "cancelled"])));
     assert.equal(status, 1, "the job is red, so a re-run of the failed jobs repeats it");
     assert.match(sent, /state=failure/);
     assert.match(sent, /description=suite not run: cancelled$/m);
@@ -771,6 +771,8 @@ describe("stage.yml — the PR-slot dispatch (#4202)", () => {
         "DS_STAGE_AGENT_ADMIN_TOTP_SECRET",
         "DS_STAGE_AGENT_COMMITTEE_PASSWORD",
         "DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET",
+        "DS_STAGE_AGENT_COURSES_PASSWORD",
+        "DS_STAGE_AGENT_COURSES_TOTP_SECRET",
         "E2E_CAPTCHA_TEST_TOKEN",
         "STAGE_BASIC_AUTH_PASS",
       ],

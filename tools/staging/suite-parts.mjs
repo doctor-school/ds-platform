@@ -9,20 +9,25 @@
  * Two legs may run at the same time only when neither changes what the other reads.
  * Every leg of a slot shares one database, one IdP and one Mailpit, so:
  *
- * - `staff` signs in the one agent admin of its slot, whose one-time code the IdP accepts once
- *   (#5118): every leg that signs staff in is here, and only this part gets the staff
- *   credentials. Those legs also publish live events, hide a post of the Academy home
- *   and publish experts, which every listing of the storefronts shows. So a test whose
- *   result depends on WHICH rows a listing, a calendar, a catalogue or a home page shows
- *   runs here too, never beside them. One that only opens such a page may run elsewhere:
+ * - `staff` holds everything that publishes an event or an expert, or hides a post of the
+ *   Academy home: every listing of the storefronts shows those. So a test whose result
+ *   depends on WHICH rows a listing, a calendar, a catalogue or a home page shows runs
+ *   here too, never beside them. One that only opens such a page may run elsewhere:
  *   `live/doctor/shell` searches for a word of the first card, `feed-live` reads its own
  *   block, the axe legs check accessibility, and the Academy's shell specs check the
  *   header and footer around the listing. In doubt it belongs here.
+ * - `courses` signs staff in too, as an admin of its own, because the IdP accepts a
+ *   one-time code once per account (#5118). Its files publish only courses of their own,
+ *   under schools, projects and experts that stay drafts, and answer a doctor they
+ *   registered themselves: no listing shows any of it. The walks run before them: they
+ *   read every page of both sites and change none.
  * - `doors` is the sign-in host and the scenarios that type a wrong password: the api
  *   counts failures per IP address and one machine's lock (`login-failure-gate.ts`)
- *   keeps at most one outstanding.
+ *   keeps at most one outstanding. No other part types one.
  * - `content` reads golden rows by slug, as a guest, as the golden doctor pair or as
  *   doctors it registers itself.
+ * - `model` is the 3D model page, which asks the api nothing, and the course journeys
+ *   without staff: golden courses and schools read by doctors they register themselves.
  *
  * ── Nothing can fall out ─────────────────────────────────────────────────────
  * A split leg names files for some parts and gives ALL THE REST to one: that part runs
@@ -44,12 +49,24 @@ import { LIVE_TIERS } from "./live-tiers.mjs";
  * `accounts` is the first account of the golden worker pool the part signs in as: worker
  * `n` of the main suite is account `accounts + n`, and the live legs' doctor pair is the
  * part's first two. `size` accounts from there belong to the part alone; a worker beyond
- * them that asks for one is refused (`packages/e2e/lib/worker-golden.ts`).
+ * them that asks for one is refused (`packages/e2e/lib/worker-golden.ts`). A part with the
+ * main suite's four workers needs `accounts + 4` within the pool (its `playwright.config.ts`).
+ *
+ * `staff` names the accounts the part signs staff in as, by their key in `stageStaffFor`
+ * (`idp.mjs`): `admin` is the one its specs read as the stage agent admin. No account is in
+ * two parts; a part without `staff` never sees a staff credential.
  */
 export const SUITE_PARTS = Object.freeze([
-  Object.freeze({ name: "staff", accounts: 6, size: 4, staff: true }),
-  Object.freeze({ name: "doors", accounts: 2, size: 4, staff: false }),
-  Object.freeze({ name: "content", accounts: 0, size: 2, staff: false }),
+  Object.freeze({
+    name: "staff",
+    accounts: 6,
+    size: 4,
+    staff: Object.freeze({ admin: "admin", committee: "committee" }),
+  }),
+  Object.freeze({ name: "courses", accounts: 12, size: 4, staff: Object.freeze({ admin: "courses" }) }),
+  Object.freeze({ name: "doors", accounts: 2, size: 4 }),
+  Object.freeze({ name: "content", accounts: 0, size: 2 }),
+  Object.freeze({ name: "model", accounts: 10, size: 2 }),
 ]);
 export const PART_NAMES = Object.freeze(SUITE_PARTS.map((part) => part.name));
 
@@ -83,6 +100,22 @@ export function staffFiles(tier) {
   return (tier?.gated ?? []).filter((g) => g.requires.includes(STAFF_SECRET)).map((g) => g.file);
 }
 
+const LEARNING_STAFF_FILES = staffFiles(LIVE_TIERS.find((tier) => tier.name === LEARNING));
+/**
+ * The staff files of `live/doctor/learning` that change no listing. A new one stays in `staff`
+ * until somebody has checked what it publishes and named it here.
+ */
+const COURSE_FILES = [
+  "e2e/learning-entry-test-live.spec.ts",
+  "e2e/learning-partner-feedback-live.spec.ts",
+  "e2e/learning-question-formats-live.spec.ts",
+  "e2e/learning-rule-change-live.spec.ts",
+  "e2e/learning-test-out-live.spec.ts",
+  "e2e/learning-video-kinescope-live.spec.ts",
+  "e2e/school-mentoring-live.spec.ts",
+  "e2e/school-reviews-live.spec.ts",
+];
+
 /** Split legs: the files a part takes; `rest` names the part that takes every other one. */
 export const SPLIT_LEGS = Object.freeze({
   suite: {
@@ -96,6 +129,8 @@ export const SPLIT_LEGS = Object.freeze({
         "sign-in-host/doctor-landing.spec.ts",
         "sign-in-host/healthz.spec.ts",
         "sign-in-host/storefront-journeys.spec.ts",
+      ],
+      courses: [
         "derived/links.walk.spec.ts",
         "derived/navigation.walk.spec.ts",
         "derived/routes.walk.spec.ts",
@@ -109,8 +144,8 @@ export const SPLIT_LEGS = Object.freeze({
         feature("academy", "028-legal-pages"),
         feature("doctor", "028-legal-pages"),
         feature("academy", "045-education-index-demo"),
-        feature("academy", "053-product-model-page"),
       ],
+      model: [feature("academy", "053-product-model-page")],
     },
   },
   "live/academy/default": {
@@ -151,8 +186,11 @@ export const SPLIT_LEGS = Object.freeze({
     },
   },
   [LEARNING]: {
-    rest: "doors",
-    files: { staff: staffFiles(LIVE_TIERS.find((tier) => tier.name === LEARNING)) },
+    rest: "model",
+    files: {
+      courses: COURSE_FILES,
+      staff: LEARNING_STAFF_FILES.filter((file) => !COURSE_FILES.includes(file)),
+    },
   },
 });
 

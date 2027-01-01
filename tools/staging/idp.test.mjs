@@ -541,9 +541,9 @@ test("an app the shared project does not carry is a hard failure, never a create
 const LIVE_ACCOUNT_COUNT = GOLDEN_IDP_ACCOUNTS.filter((account) => account.idpAccountExpected).length;
 
 test("the catalogue holds the four named live accounts and the #2805 worker pool", () => {
-  assert.equal(LIVE_ACCOUNT_COUNT, 4 + 9);
-  const pool = GOLDEN_IDP_ACCOUNTS.filter((account) => /^doctorVerifiedW\d$/.test(account.key));
-  assert.equal(pool.length, 9);
+  assert.equal(LIVE_ACCOUNT_COUNT, 4 + 15);
+  const pool = GOLDEN_IDP_ACCOUNTS.filter((account) => /^doctorVerifiedW\d+$/.test(account.key));
+  assert.equal(pool.length, 15);
   assert.ok(pool.every((account) => account.passwordEnvVar === "DS_GOLDEN_PASSWORD_DOCTOR_VERIFIED"));
   assert.equal(new Set(GOLDEN_SUBJECT_ENV_VARS).size, GOLDEN_SUBJECT_ENV_VARS.length);
 });
@@ -1063,7 +1063,7 @@ test("agentAdminCode prints the current code and how long it stays valid", () =>
     err.message.includes(admin.secretsPath) && /reset-identities/.test(err.message));
 });
 
-test("#5118: `main` keeps its two accounts, every PR slot uses the second pair", () => {
+test("#5118: `main` keeps its accounts, the PR slots use others", () => {
   const main = stageStaffFor("main");
   assert.equal(main.admin.username, "golden.admin.agent@example.test");
   assert.equal(main.committee.username, "golden.committee.agent@example.test");
@@ -1071,17 +1071,54 @@ test("#5118: `main` keeps its two accounts, every PR slot uses the second pair",
   assert.equal(main.committee.secretsPath, "/etc/ds-platform/stage-agent-committee.env");
 
   const slot = stageStaffFor("pr-7");
-  assert.equal(stageStaffFor("pr-5118"), slot, "one pair for all PR slots");
-  for (const actor of ["admin", "committee"]) {
-    // Same rights and the same variable names: the pairs differ in who signs in, not in what they may do.
+  assert.equal(stageStaffFor("pr-5118"), slot, "the same for all PR slots");
+  for (const actor of ["admin", "committee", "courses"]) {
+    // Same rights and the same variable names: they differ in who signs in, not in what they may do.
     for (const key of ["roleKeys", "passwordEnvVar", "totpEnvVar", "subjectEnvVar"])
       assert.deepEqual(slot[actor][key], main[actor][key], `${actor}.${key}`);
   }
-  assert.equal(STAGE_STAFF_ACCOUNTS.length, 4);
+  assert.equal(STAGE_STAFF_ACCOUNTS.length, 6);
   for (const field of ["key", "username", "secretsPath"])
-    assert.equal(new Set(STAGE_STAFF_ACCOUNTS.map((account) => account[field])).size, 4, field);
+    assert.equal(new Set(STAGE_STAFF_ACCOUNTS.map((account) => account[field])).size, 6, field);
   for (const account of STAGE_STAFF_ACCOUNTS)
     assert.ok(!GOLDEN_IDP_ACCOUNTS.some((g) => g.username === account.username || g.key === account.key));
+});
+
+test("#5178: the courses part has an admin of its own, with the rights of the first and values of its own", () => {
+  for (const slot of ["main", "pr-7"]) {
+    const { admin, courses } = stageStaffFor(slot);
+    assert.deepEqual(courses.roleKeys, admin.roleKeys);
+    for (const field of ["username", "secretsPath", "subjectEnvVar", "passwordEnvVar", "totpEnvVar"])
+      assert.notEqual(courses[field], admin[field], `${slot} ${field}`);
+  }
+  assert.equal(stageStaffFor("main").courses.username, "golden.admin.agent.courses@example.test");
+  assert.equal(stageStaffFor("main").courses.secretsPath, "/etc/ds-platform/stage-agent-courses.env");
+});
+
+test("#5178: a hit on the courses admin that is not exactly this human, or has another role, is refused before a write", async () => {
+  const human = {
+    userId: "id-agent",
+    username: "golden.admin.agent.courses@example.test",
+    details: { resourceOwner: "org-stage" },
+    human: { email: { email: "golden.admin.agent.courses@example.test", isVerified: true } },
+  };
+  const roles = (...roleKeys) => ({ body: { result: [{ id: "g-1", projectId: "p1", roleKeys }] } });
+  for (const [hit, grant, error] of [
+    [{ ...human, username: "golden.admin.agent@example.test" }, roles("doctor_guest"), /expected stage human/],
+    [{ ...human, details: { resourceOwner: "org-foreign" } }, roles("doctor_guest"), /expected stage human/],
+    [human, roles("doctor_guest", "congress-program-committee"), /unexpected role/],
+  ]) {
+    const h = agentHarness({
+      actor: "courses",
+      routes: agentRoutes({
+        factorReads: ["AUTH_FACTOR_STATE_READY"],
+        extra: { "POST /v2/users": { body: { result: [hit] } }, "POST /management/v1/users/grants/_search": grant },
+      }),
+    });
+    await assert.rejects(h.run(), error);
+    assert.equal(h.writes.length, 0);
+    assert.ok(!h.calls.some((call) => /\/password|\/totp|\/auth_factors|\/grants$|^(PUT|DELETE) /.test(call.key)));
+  }
 });
 
 test("#5118: nothing but a slot name chooses an account — no silent fall-back to `main`", () => {
@@ -1195,7 +1232,7 @@ function agentHarness({
       slot,
       actor,
       adminSubject,
-      env: actor === "committee" ? { IDP_ORG_ID: "org-stage" } : undefined,
+      env: actor !== "admin" ? { IDP_ORG_ID: "org-stage" } : undefined,
     });
   return { calls, writes, lines, run };
 }
@@ -1357,7 +1394,7 @@ test("a singleton committee email hit must be the exact stage human before any w
   }
 });
 
-test("#5118: each pair converges its own account and no other", async () => {
+test("#5118: a slot converges its own account and no other", async () => {
   for (const [slot, username] of [
     ["main", "golden.admin.agent@example.test"],
     ["pr-7", "golden.admin.agent.pr@example.test"],
@@ -1384,9 +1421,9 @@ test("#5118: each pair converges its own account and no other", async () => {
   }
 });
 
-test("#5118: a subject of any of the other three staff accounts is refused before a write", async () => {
+test("#5118: a subject of any other staff account is refused before a write", async () => {
   for (const slot of ["main", "pr-7"]) {
-    for (const actor of ["admin", "committee"]) {
+    for (const actor of ["admin", "committee", "courses"]) {
       const own = stageStaffFor(slot)[actor];
       for (const other of STAGE_STAFF_ACCOUNTS.filter((account) => account !== own)) {
         const h = agentHarness({

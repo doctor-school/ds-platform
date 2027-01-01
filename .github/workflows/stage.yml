@@ -96,6 +96,10 @@ on:
         required: true
       DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET:
         required: true
+      DS_STAGE_AGENT_COURSES_PASSWORD:
+        required: true
+      DS_STAGE_AGENT_COURSES_TOTP_SECRET:
+        required: true
       E2E_CAPTCHA_TEST_TOKEN:
         required: true
       STAGE_BASIC_AUTH_PASS:
@@ -424,8 +428,8 @@ jobs:
     runs-on: ubuntu-24.04
     environment: stage
     # PART_LIMIT_MINUTES of suite-parts.mjs, on which the freshness limit of the golden
-    # data and the slot hold rely. The slowest part takes about 30 min; a slow run and two
-    # repeats of a failed video test (#4844, #5178) end at about 45 min. The second try of a
+    # data and the slot hold rely. The slowest part takes about 25 min; a slow run and two
+    # repeats of a failed video test (#4844, #5178) end at about 40 min. The second try of a
     # few failed tests (#5158) adds minutes; a part that would need more is cancelled = red.
     timeout-minutes: 75
     permissions: &suite-permissions
@@ -569,6 +573,8 @@ jobs:
           DS_STAGE_AGENT_ADMIN_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_ADMIN_TOTP_SECRET }}
           DS_STAGE_AGENT_COMMITTEE_PASSWORD: ${{ secrets.DS_STAGE_AGENT_COMMITTEE_PASSWORD }}
           DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET }}
+          DS_STAGE_AGENT_COURSES_PASSWORD: ${{ secrets.DS_STAGE_AGENT_COURSES_PASSWORD }}
+          DS_STAGE_AGENT_COURSES_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_COURSES_TOTP_SECRET }}
           DS_GOLDEN_PASSWORD_ADMIN: ${{ secrets.DS_GOLDEN_PASSWORD_ADMIN }}
           DS_GOLDEN_PASSWORD_DOCTOR_MFA: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_MFA }}
           DS_GOLDEN_PASSWORD_DOCTOR_UNVERIFIED: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_UNVERIFIED }}
@@ -580,7 +586,9 @@ jobs:
           declare +x stage_suite_admin_totp="$DS_STAGE_AGENT_ADMIN_TOTP_SECRET"
           declare +x stage_suite_committee_password="$DS_STAGE_AGENT_COMMITTEE_PASSWORD"
           declare +x stage_suite_committee_totp="$DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET"
-          unset DS_STAGE_AGENT_ADMIN_PASSWORD DS_STAGE_AGENT_ADMIN_TOTP_SECRET DS_STAGE_AGENT_COMMITTEE_PASSWORD DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET
+          declare +x stage_suite_courses_password="$DS_STAGE_AGENT_COURSES_PASSWORD"
+          declare +x stage_suite_courses_totp="$DS_STAGE_AGENT_COURSES_TOTP_SECRET"
+          unset DS_STAGE_AGENT_ADMIN_PASSWORD DS_STAGE_AGENT_ADMIN_TOTP_SECRET DS_STAGE_AGENT_COMMITTEE_PASSWORD DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET DS_STAGE_AGENT_COURSES_PASSWORD DS_STAGE_AGENT_COURSES_TOTP_SECRET
           mkdir -p "$REPORT_DIR"
           # The suite reads the box only through the forced command's `observe`
           # verb (packages/e2e/lib/stage-observe.ts): two paths and a destination.
@@ -598,11 +606,13 @@ jobs:
           DS_STAGE_AGENT_ADMIN_TOTP_SECRET="$stage_suite_admin_totp" \
           DS_STAGE_AGENT_COMMITTEE_PASSWORD="$stage_suite_committee_password" \
           DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET="$stage_suite_committee_totp" \
+          DS_STAGE_AGENT_COURSES_PASSWORD="$stage_suite_courses_password" \
+          DS_STAGE_AGENT_COURSES_TOTP_SECRET="$stage_suite_courses_totp" \
           /usr/bin/time -v -o "$RUNNER_TEMP/time.log" \
             node tools/staging/e2e-stage.mjs main --expect-sha "$SHA" --report-dir "$REPORT_DIR" \
             --part "$PART" --part-result "$RUNNER_TEMP/part.json"
           rc=$?
-          unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp
+          unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp stage_suite_courses_password stage_suite_courses_totp
           set -e
           kill "$sampler" 2>/dev/null || true
           # Numbers only, so the job log carries them too: the step summary is not
@@ -687,6 +697,8 @@ jobs:
 
   suite-doors: *suite
   suite-content: *suite
+  suite-courses: *suite
+  suite-model: *suite
 
   # The second machine of a part (#5284): the same steps, inputs, limit and freshness check.
   suite-staff-again:
@@ -712,6 +724,26 @@ jobs:
   suite-content-again:
     needs: [converge, converge-again, converge-third, suite-content]
     if: "!cancelled() && needs.suite-content.result == 'success' && needs.suite-content.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-courses-again:
+    needs: [converge, converge-again, converge-third, suite-courses]
+    if: "!cancelled() && needs.suite-courses.result == 'success' && needs.suite-courses.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-model-again:
+    needs: [converge, converge-again, converge-third, suite-model]
+    if: "!cancelled() && needs.suite-model.result == 'success' && needs.suite-model.outputs.unreachable == 'true'"
     runs-on: ubuntu-24.04
     environment: stage
     timeout-minutes: 75
@@ -751,6 +783,26 @@ jobs:
     outputs: *suite-outputs
     env: *suite-env
     steps: *suite-steps
+  suite-courses-third:
+    needs: [converge, converge-again, converge-third, suite-courses-again]
+    if: "!cancelled() && needs.suite-courses-again.result == 'success' && needs.suite-courses-again.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
+  suite-model-third:
+    needs: [converge, converge-again, converge-third, suite-model-again]
+    if: "!cancelled() && needs.suite-model-again.result == 'success' && needs.suite-model-again.outputs.unreachable == 'true'"
+    runs-on: ubuntu-24.04
+    environment: stage
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *suite-outputs
+    env: *suite-env
+    steps: *suite-steps
 
   # The one writer of the suite's status. `always()`: a part that was cancelled, never got
   # a machine or left no report is a red part here, never a pending status.
@@ -768,6 +820,12 @@ jobs:
       - suite-content
       - suite-content-again
       - suite-content-third
+      - suite-courses
+      - suite-courses-again
+      - suite-courses-third
+      - suite-model
+      - suite-model-again
+      - suite-model-third
     # A converge that failed, on any machine, has written the status itself.
     if: >-
       always() && needs.converge.result == 'success' &&
@@ -832,6 +890,30 @@ jobs:
           REPORT_CONTENT_THIRD: ${{ needs.suite-content-third.outputs.report }}
           UNREACHABLE_CONTENT_THIRD: ${{ needs.suite-content-third.outputs.unreachable }}
           REFUSED_CONTENT_THIRD: ${{ needs.suite-content-third.outputs.refused }}
+          PART_COURSES: ${{ needs.suite-courses.result }}
+          REPORT_COURSES: ${{ needs.suite-courses.outputs.report }}
+          UNREACHABLE_COURSES: ${{ needs.suite-courses.outputs.unreachable }}
+          REFUSED_COURSES: ${{ needs.suite-courses.outputs.refused }}
+          PART_COURSES_AGAIN: ${{ needs.suite-courses-again.result }}
+          REPORT_COURSES_AGAIN: ${{ needs.suite-courses-again.outputs.report }}
+          UNREACHABLE_COURSES_AGAIN: ${{ needs.suite-courses-again.outputs.unreachable }}
+          REFUSED_COURSES_AGAIN: ${{ needs.suite-courses-again.outputs.refused }}
+          PART_COURSES_THIRD: ${{ needs.suite-courses-third.result }}
+          REPORT_COURSES_THIRD: ${{ needs.suite-courses-third.outputs.report }}
+          UNREACHABLE_COURSES_THIRD: ${{ needs.suite-courses-third.outputs.unreachable }}
+          REFUSED_COURSES_THIRD: ${{ needs.suite-courses-third.outputs.refused }}
+          PART_MODEL: ${{ needs.suite-model.result }}
+          REPORT_MODEL: ${{ needs.suite-model.outputs.report }}
+          UNREACHABLE_MODEL: ${{ needs.suite-model.outputs.unreachable }}
+          REFUSED_MODEL: ${{ needs.suite-model.outputs.refused }}
+          PART_MODEL_AGAIN: ${{ needs.suite-model-again.result }}
+          REPORT_MODEL_AGAIN: ${{ needs.suite-model-again.outputs.report }}
+          UNREACHABLE_MODEL_AGAIN: ${{ needs.suite-model-again.outputs.unreachable }}
+          REFUSED_MODEL_AGAIN: ${{ needs.suite-model-again.outputs.refused }}
+          PART_MODEL_THIRD: ${{ needs.suite-model-third.result }}
+          REPORT_MODEL_THIRD: ${{ needs.suite-model-third.outputs.report }}
+          UNREACHABLE_MODEL_THIRD: ${{ needs.suite-model-third.outputs.unreachable }}
+          REFUSED_MODEL_THIRD: ${{ needs.suite-model-third.outputs.refused }}
         run: node tools/staging/suite-verdict.mjs --expect-sha "$SHA" --out "$RUNNER_TEMP/verdict.json"
       - name: Commit status — the suite verdict
         if: always()
@@ -1054,6 +1136,8 @@ jobs:
           DS_STAGE_AGENT_ADMIN_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_ADMIN_TOTP_SECRET }}
           DS_STAGE_AGENT_COMMITTEE_PASSWORD: ${{ secrets.DS_STAGE_AGENT_COMMITTEE_PASSWORD }}
           DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET }}
+          DS_STAGE_AGENT_COURSES_PASSWORD: ${{ secrets.DS_STAGE_AGENT_COURSES_PASSWORD }}
+          DS_STAGE_AGENT_COURSES_TOTP_SECRET: ${{ secrets.DS_STAGE_AGENT_COURSES_TOTP_SECRET }}
           DS_GOLDEN_PASSWORD_ADMIN: ${{ secrets.DS_GOLDEN_PASSWORD_ADMIN }}
           DS_GOLDEN_PASSWORD_DOCTOR_MFA: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_MFA }}
           DS_GOLDEN_PASSWORD_DOCTOR_UNVERIFIED: ${{ secrets.DS_GOLDEN_PASSWORD_DOCTOR_UNVERIFIED }}
@@ -1069,7 +1153,9 @@ jobs:
           declare +x stage_suite_admin_totp="$DS_STAGE_AGENT_ADMIN_TOTP_SECRET"
           declare +x stage_suite_committee_password="$DS_STAGE_AGENT_COMMITTEE_PASSWORD"
           declare +x stage_suite_committee_totp="$DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET"
-          unset DS_STAGE_AGENT_ADMIN_PASSWORD DS_STAGE_AGENT_ADMIN_TOTP_SECRET DS_STAGE_AGENT_COMMITTEE_PASSWORD DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET
+          declare +x stage_suite_courses_password="$DS_STAGE_AGENT_COURSES_PASSWORD"
+          declare +x stage_suite_courses_totp="$DS_STAGE_AGENT_COURSES_TOTP_SECRET"
+          unset DS_STAGE_AGENT_ADMIN_PASSWORD DS_STAGE_AGENT_ADMIN_TOTP_SECRET DS_STAGE_AGENT_COMMITTEE_PASSWORD DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET DS_STAGE_AGENT_COURSES_PASSWORD DS_STAGE_AGENT_COURSES_TOTP_SECRET
           mkdir -p "$REPORT_DIR"
           filters=()
           [ -n "$PROJECT" ] && filters+=(--project "$PROJECT")
@@ -1081,10 +1167,12 @@ jobs:
           DS_STAGE_AGENT_ADMIN_TOTP_SECRET="$stage_suite_admin_totp" \
           DS_STAGE_AGENT_COMMITTEE_PASSWORD="$stage_suite_committee_password" \
           DS_STAGE_AGENT_COMMITTEE_TOTP_SECRET="$stage_suite_committee_totp" \
+          DS_STAGE_AGENT_COURSES_PASSWORD="$stage_suite_courses_password" \
+          DS_STAGE_AGENT_COURSES_TOTP_SECRET="$stage_suite_courses_totp" \
           node tools/staging/e2e-stage.mjs "$SLOT" --local --report-dir "$REPORT_DIR" \
             --part "$PART" --part-result "$RUNNER_TEMP/part.json" --slot-sha "$SHA" --no-box-observe "${filters[@]}"
           rc=$?
-          unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp
+          unset stage_suite_admin_password stage_suite_admin_totp stage_suite_committee_password stage_suite_committee_totp stage_suite_courses_password stage_suite_courses_totp
           set -e
           # The health read got no reply in any attempt, so no test ran.
           if [ "$rc" -eq 2 ] && jq -e '.unreachable == true' "$RUNNER_TEMP/part.json" > /dev/null 2>&1; then
@@ -1108,6 +1196,8 @@ jobs:
 
   slot-suite-doors: *slot-suite
   slot-suite-content: *slot-suite
+  slot-suite-courses: *slot-suite
+  slot-suite-model: *slot-suite
 
   # The second machine of a part, as for `main` (#5284).
   slot-suite-staff-again:
@@ -1133,6 +1223,26 @@ jobs:
   slot-suite-content-again:
     needs: [slot-gate, slot-suite-content]
     if: github.ref != 'refs/heads/main' && needs.slot-suite-content.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-courses-again:
+    needs: [slot-gate, slot-suite-courses]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-courses.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-model-again:
+    needs: [slot-gate, slot-suite-model]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-model.outputs.unreachable == 'true'
     runs-on: ubuntu-24.04
     environment: stage-pr
     timeout-minutes: 75
@@ -1172,6 +1282,26 @@ jobs:
     outputs: *slot-suite-outputs
     env: *slot-suite-env
     steps: *slot-suite-steps
+  slot-suite-courses-third:
+    needs: [slot-gate, slot-suite-courses-again]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-courses-again.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
+  slot-suite-model-third:
+    needs: [slot-gate, slot-suite-model-again]
+    if: github.ref != 'refs/heads/main' && needs.slot-suite-model-again.outputs.unreachable == 'true'
+    runs-on: ubuntu-24.04
+    environment: stage-pr
+    timeout-minutes: 75
+    permissions: *suite-permissions
+    outputs: *slot-suite-outputs
+    env: *slot-suite-env
+    steps: *slot-suite-steps
 
   # slot-verdict — the branch's code, treated as PR code: no environment, no secret,
   # only `GITHUB_TOKEN` with `pull-requests: write` (+ `contents: read` for its
@@ -1190,6 +1320,12 @@ jobs:
       - slot-suite-content
       - slot-suite-content-again
       - slot-suite-content-third
+      - slot-suite-courses
+      - slot-suite-courses-again
+      - slot-suite-courses-third
+      - slot-suite-model
+      - slot-suite-model-again
+      - slot-suite-model-third
     if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1241,6 +1377,24 @@ jobs:
           PART_CONTENT_THIRD: ${{ needs.slot-suite-content-third.result }}
           REPORT_CONTENT_THIRD: ${{ needs.slot-suite-content-third.outputs.report }}
           UNREACHABLE_CONTENT_THIRD: ${{ needs.slot-suite-content-third.outputs.unreachable }}
+          PART_COURSES: ${{ needs.slot-suite-courses.result }}
+          REPORT_COURSES: ${{ needs.slot-suite-courses.outputs.report }}
+          UNREACHABLE_COURSES: ${{ needs.slot-suite-courses.outputs.unreachable }}
+          PART_COURSES_AGAIN: ${{ needs.slot-suite-courses-again.result }}
+          REPORT_COURSES_AGAIN: ${{ needs.slot-suite-courses-again.outputs.report }}
+          UNREACHABLE_COURSES_AGAIN: ${{ needs.slot-suite-courses-again.outputs.unreachable }}
+          PART_COURSES_THIRD: ${{ needs.slot-suite-courses-third.result }}
+          REPORT_COURSES_THIRD: ${{ needs.slot-suite-courses-third.outputs.report }}
+          UNREACHABLE_COURSES_THIRD: ${{ needs.slot-suite-courses-third.outputs.unreachable }}
+          PART_MODEL: ${{ needs.slot-suite-model.result }}
+          REPORT_MODEL: ${{ needs.slot-suite-model.outputs.report }}
+          UNREACHABLE_MODEL: ${{ needs.slot-suite-model.outputs.unreachable }}
+          PART_MODEL_AGAIN: ${{ needs.slot-suite-model-again.result }}
+          REPORT_MODEL_AGAIN: ${{ needs.slot-suite-model-again.outputs.report }}
+          UNREACHABLE_MODEL_AGAIN: ${{ needs.slot-suite-model-again.outputs.unreachable }}
+          PART_MODEL_THIRD: ${{ needs.slot-suite-model-third.result }}
+          REPORT_MODEL_THIRD: ${{ needs.slot-suite-model-third.outputs.report }}
+          UNREACHABLE_MODEL_THIRD: ${{ needs.slot-suite-model-third.outputs.unreachable }}
           BRANCH: ${{ github.ref_name }}
         run: |
           if ! [[ "$SLOT" =~ ^pr-[1-9][0-9]{0,9}$ ]]; then
@@ -1252,9 +1406,10 @@ jobs:
           node --input-type=module -e '
             import { readFileSync, writeFileSync } from "node:fs";
             import { renderPrVerdictComment, suiteStoppedReason } from "./tools/staging/e2e-stage.mjs";
+            import { PART_NAMES } from "./tools/staging/suite-parts.mjs";
             const e = process.env;
             const merged = JSON.parse(readFileSync(process.argv[2], "utf8"));
-            const results = `${e.PART_STAFF}, ${e.PART_DOORS}, ${e.PART_CONTENT}`;
+            const results = PART_NAMES.map((name) => e[`PART_${name.toUpperCase()}`]).join(", ");
             // After a hand-over the first jobs, which are green then, say nothing.
             const handedOver = Object.keys(e).some((k) => k.startsWith("UNREACHABLE_") && e[k] === "true");
             const reason = e.GATE_REASON ||

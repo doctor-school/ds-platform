@@ -491,7 +491,8 @@ jobs:
           subs=""
           for key in DOCTOR_UNVERIFIED DOCTOR_VERIFIED DOCTOR_MFA DOCTOR_DELETED ADMIN \
             DOCTOR_VERIFIED_W1 DOCTOR_VERIFIED_W2 DOCTOR_VERIFIED_W3 DOCTOR_VERIFIED_W4 DOCTOR_VERIFIED_W5 \
-            DOCTOR_VERIFIED_W6 DOCTOR_VERIFIED_W7 DOCTOR_VERIFIED_W8 DOCTOR_VERIFIED_W9; do
+            DOCTOR_VERIFIED_W6 DOCTOR_VERIFIED_W7 DOCTOR_VERIFIED_W8 DOCTOR_VERIFIED_W9 \
+            DOCTOR_VERIFIED_W10 DOCTOR_VERIFIED_W11 DOCTOR_VERIFIED_W12 DOCTOR_VERIFIED_W13 DOCTOR_VERIFIED_W14 DOCTOR_VERIFIED_W15; do
             subs="$subs -e DS_GOLDEN_SUB_$key=ci-golden-$key"
           done
           docker run --rm --network host $subs \
@@ -503,8 +504,8 @@ jobs:
           seeded="$(docker exec ds-runtime-db psql -U ds -d ds_image -tAc \
             "select count(*) from users where zitadel_sub like 'ci-golden-%'")"
           echo "golden accounts seeded: $seeded" | tee -a readiness.txt
-          if [ "$seeded" != 14 ]; then
-            echo "::error::the golden seed wrote $seeded of the 14 golden accounts from ds-api-migrate — the stage slot/template seed would not seed"
+          if [ "$seeded" != 20 ]; then
+            echo "::error::the golden seed wrote $seeded of the 20 golden accounts from ds-api-migrate — the stage slot/template seed would not seed"
             exit 1
           fi
       - &boot

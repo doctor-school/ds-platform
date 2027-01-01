@@ -1279,12 +1279,12 @@ export const realEffects = {
   },
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   // `stop`: a signal that ends the command (#5306); without one the run blocks, as ever.
-  run: (argv, { env, stop }) => {
+  run: (argv, { env, stop, log }) => {
     const inherited = { ...process.env };
     for (const name of Object.keys(inherited).filter(isStageStaffEnv)) delete inherited[name];
     const command = assertShellInert(argv);
     const options = { cwd: REPO_ROOT, stdio: "inherit", shell: true, env: { ...inherited, ...env } };
-    return stop ? runUntil(command, { ...options, stop }) : spawnSync(command, options);
+    return stop ? runUntil(command, { ...options, stop, log }) : spawnSync(command, options);
   },
   watchStage: (options) => watchStage(options),
   writeFile: (file, content) => {
@@ -2209,7 +2209,7 @@ async function runOnSlot({ options, env, effects, liveTiers, recordVerdict, reco
       : effects.watchStage({ url: healthUrl, fetchHealth: effects.fetchHealth, log: effects.log });
   const stop = watch?.signal;
   const run = async (argv, env) =>
-    (await effects.run(argv, stop ? { env, stop } : { env })).status;
+    (await effects.run(argv, stop ? { env, stop, log: effects.log } : { env })).status;
   const legs = [];
   const reports = new Map();
   const unstable = [];

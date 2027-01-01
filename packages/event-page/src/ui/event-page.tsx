@@ -1,3 +1,4 @@
+import { cache, type ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Badge } from "@ds/design-system/badge";
@@ -62,6 +63,39 @@ export interface EventPageProps {
     /** The hybrid format tab, LD-4 — `offline` | `online`; anything else is ignored. */
     mode?: string | string[];
   }>;
+}
+
+/** One public read per request: {@link EventPageGate} and {@link EventPage} share it. */
+const readEventPage = cache(
+  async (slug: string, contentSet: EventPageHostConfig["contentSet"]) =>
+    fetchPublicEventPage(slug, contentSet, await headers()),
+);
+
+/**
+ * 004 EARS-6 (#4550) — answers HTTP 404 for an event that does not exist or is
+ * not public. It is mounted from the event route's `layout.tsx`, because the
+ * segment's `loading.tsx` wraps the page alone: a `notFound()` of the page runs
+ * after the skeleton has gone out with a `200`. A failed read is left to the
+ * page, whose `error.tsx` does not cover this layout.
+ *
+ * A request of the router (a prefetch of a link, a move inside the site) passes:
+ * it shows no status, the page's own `notFound()` answers it, and a check here
+ * would cost one read per link in view and hold the prefetched skeleton back.
+ * `Sec-Fetch-Dest` is how it is told apart, because Next strips its own router
+ * headers from `headers()`; a client that does not send it is checked.
+ */
+export async function EventPageGate({
+  config,
+  params,
+  children,
+}: Pick<EventPageProps, "config" | "params"> & { children: ReactNode }) {
+  if ((await headers()).get("sec-fetch-dest") === "empty") return children;
+  const { slug } = await params;
+  const event = await readEventPage(slug, config.contentSet).catch(
+    () => undefined,
+  );
+  if (event === null) notFound();
+  return children;
 }
 
 /** The `mode` URL codec of the hybrid tabs (LD-4): a known half or nothing. */
@@ -150,7 +184,7 @@ export async function EventPage({
   const h = await headers();
   // The session-free page read: the client chain and the host's relay cookie
   // only (`contentSet.relayCookie`, gate D4).
-  const event = await fetchPublicEventPage(slug, config.contentSet, h);
+  const event = await readEventPage(slug, config.contentSet);
   // Draft or unknown slug renders not-found; a hidden event stays a reachable 200.
   if (!event) notFound();
 

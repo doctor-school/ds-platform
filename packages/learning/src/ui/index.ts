@@ -4,7 +4,7 @@ export { registerHref } from "./host-config";
 export { CoursePath, type CoursePathProps } from "./course-path";
 export { StepScreen, type StepScreenProps } from "./step-screen";
 export { TestOutScreen, type TestOutScreenProps } from "./test-out-screen";
-export { CoursePathPage, SchoolPage, StepPage, TestOutPage } from "./pages";
+export { CoursePathPage, SchoolPage, SchoolPageGate, StepPage, TestOutPage } from "./pages";
 export {
   SchoolScreen,
   SchoolScreenSkeleton,

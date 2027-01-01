@@ -4,6 +4,7 @@ import {
   MOSCOW_TIME_ZONE,
   formatEventTime,
 } from "./event-time.js";
+import { formatDoctorEventsFeedDayLabel } from "./doctor-events-feed.schema.js";
 
 /**
  * 004 EARS-12 as amended 2026-12-29 — the one event-time formatter. Every
@@ -145,6 +146,41 @@ describe("formatEventTime (004 EARS-12)", () => {
       monthLabel: "Июль 2026",
       zoneLabel: "МСК",
     });
+  });
+});
+
+describe("the date with its year (004 EARS-12, #5311)", () => {
+  it("004 EARS-12: the full date and the day label carry the year without «г.», in every year", () => {
+    for (const [startsAt, fullDate, dayLabel] of [
+      [EVENING, "16 июля 2026", "16 июля 2026, четверг"],
+      ["2021-09-28T16:00:00Z", "28 сентября 2021", "28 сентября 2021, вторник"],
+      ["2031-05-01T16:00:00Z", "1 мая 2031", "1 мая 2031, четверг"],
+    ] as const) {
+      expect(
+        formatEventTime({ startsAt, viewerZone: MOSCOW_TIME_ZONE }),
+      ).toMatchObject({ fullDate, dayLabel });
+    }
+  });
+
+  it("004 EARS-12: the year is that of the zone shown", () => {
+    // 01:00 МСК on 1 January 2027, still 2026 in London.
+    const newYear = {
+      startsAt: "2026-12-31T22:00:00Z",
+      participationFormat: "online",
+      venueTimeZone: null,
+    } as const;
+    expect(
+      formatEventTime({ ...newYear, viewerZone: MOSCOW_TIME_ZONE }).fullDate,
+    ).toBe("1 января 2027");
+    expect(
+      formatEventTime({ ...newYear, viewerZone: "Europe/London" }).fullDate,
+    ).toBe("31 декабря 2026");
+  });
+
+  it("019 EARS-2: the day label of the doctor feed read carries the year", () => {
+    expect(formatDoctorEventsFeedDayLabel("2026-09-12")).toBe(
+      "12 сентября 2026, суббота",
+    );
   });
 });
 

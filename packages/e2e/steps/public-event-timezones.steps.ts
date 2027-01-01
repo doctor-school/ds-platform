@@ -8,10 +8,10 @@ import {
 } from "@playwright/test";
 
 import { baseUrlFor } from "../hosts.js";
+import { expectedEventDate } from "../lib/event-date.js";
 import { reachFeedCard } from "../lib/feed-card.js";
 import { redirectsBesidesSilentCheck } from "../lib/silent-check.js";
 import { standHttpCredentials } from "../lib/stand-http-credentials.js";
-import { expectedEventPageDate } from "../lib/event-page-date.js";
 import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
 import {
   After,
@@ -78,11 +78,7 @@ function expected(event: PublicEvent, zone: string) {
     minute: "2-digit",
     hourCycle: "h23",
   }).format(instant);
-  const date = new Intl.DateTimeFormat("ru-RU", {
-    ...options,
-    day: "numeric",
-    month: "long",
-  }).format(instant);
+  const date = expectedEventDate(instant, zone);
   const weekday = new Intl.DateTimeFormat("ru-RU", {
     ...options,
     weekday: "long",
@@ -92,11 +88,7 @@ function expected(event: PublicEvent, zone: string) {
 }
 
 async function assertPageTime(page: Page, event: PublicEvent, zone: string) {
-  // The page states the year (020 EARS-2); the feed card does not.
-  const value = {
-    ...expected(event, zone),
-    date: expectedEventPageDate(new Date(event.startsAt), zone),
-  };
+  const value = expected(event, zone);
   await expect(page.getByTestId("event-page-hero")).toContainText(
     `${value.date}, ${value.time} (${value.label}) · ${event.durationMin} минут`,
   );

@@ -252,6 +252,26 @@ describe("buildFeedItems — the one card projection of both hosts", () => {
     expect(items.map((i) => i.groupKey)).toEqual(["2026-09", "2026-08"]);
   });
 
+  it("004 EARS-12: the day heading and the date of every card carry the year, whatever year it is", () => {
+    const [near, far] = build([
+      card({ id: "near", startsAt: "2026-10-20T16:00:00.000Z" }),
+      card({ id: "far", startsAt: "2027-01-21T16:00:00.000Z" }),
+    ]);
+    expect([near?.groupLabel, near?.dateLabel]).toEqual([
+      "20 октября 2026, вторник",
+      "20 октября 2026 · вт",
+    ]);
+    expect([far?.groupLabel, far?.dateLabel]).toEqual([
+      "21 января 2027, четверг",
+      "21 января 2027 · чт",
+    ]);
+    const [past] = build(
+      [card({ state: "past", startsAt: "2021-09-28T16:00:00.000Z" })],
+      { tense: "past" },
+    );
+    expect(past?.dateLabel).toBe("28 сентября 2021 · вт");
+  });
+
   it("NEW: an online event at 23:30 МСК groups under the next day for a МСК+2 viewer; an in-person event without a city keeps its Moscow day", () => {
     const at = "2026-10-20T20:30:00.000Z"; // 23:30 МСК, 01:30 МСК+2 next day
     const [offline, online] = build(
@@ -377,6 +397,9 @@ describe("myEventsCut — 019 EARS-11", () => {
       { viewerZone: "Europe/Moscow", routes: ROUTES, copy: FEED_COPY },
     );
     expect(rows.map((r) => r.title)).toEqual(["Моё 1", "Моё 2", "Моё 3"]);
+    // 004 EARS-12 — a row's date carries its year.
+    for (const row of rows)
+      expect(row.school).toMatch(/^\d{1,2} \p{L}+ 2026, \p{L}{2} · Школа$/u);
     expect(rows[0]?.href).toBe("/events/mine-1");
     expect(rows[0]?.time).toBe("13:00 МСК");
     expect(

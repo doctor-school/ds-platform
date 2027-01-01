@@ -664,7 +664,7 @@ Feature: Minimal event admin — one operator creates, publishes, streams, runs,
     When the operator saves
     Then the event starts seven hours earlier than before and still at 10:00 of its city
     And one event.rescheduled audit row records both starts
-    And each registrant gets one letter with "23 апреля, 10:00 МСК" and "23 апреля, 10:00 МСК+7", each with its city
+    And each registrant gets one letter with "23 апреля 2027, пятница, 10:00 МСК" and "23 апреля 2027, пятница, 10:00 МСК+7", each with its city
 
   @EARS-28 @rule @proof:api @proof:app-e2e @edge
   Scenario Outline: A change that keeps the start instant sends no letter

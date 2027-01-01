@@ -77,7 +77,7 @@ export interface WebinarCardProps extends Omit<
   time: string;
   /** The explicit timezone label — «МСК» (copy from the catalog, EARS-13). */
   tzLabel: string;
-  /** «day · weekday» sub-label, e.g. `16 июля · ср` (copy from the catalog). */
+  /** «day · weekday» sub-label, e.g. `16 июля 2026 · чт` (copy from the catalog). */
   dateLabel: string;
   /** School / series kicker. */
   school: string;
@@ -382,9 +382,11 @@ const WebinarCard = React.forwardRef<HTMLDivElement, WebinarCardProps>(
               >
                 {tzLabel}
               </div>
+              {/* One line (004 EARS-12): «28 сентября 2026 · пн» is 3px wider than
+                the 146px text column and takes them from the plate's padding. */}
               <div
                 className={cn(
-                  "mt-1 text-xs font-bold uppercase leading-snug tracking-wide",
+                  "mt-1 text-xs font-bold uppercase leading-snug tracking-wide whitespace-nowrap",
                   plateInk,
                 )}
               >

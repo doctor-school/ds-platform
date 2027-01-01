@@ -46,8 +46,8 @@ const EVENT = {
   slug: "prp-pri-gonartroze",
   title: "PRP при гонартрозе: показания, протоколы, ошибки",
   school: "Школа ортобиологии",
-  // 2026-08-27 19:00 Europe/Moscow (a Thursday — the canvas sub-label is
-  // «27 августа · чт»), carried as the canonical UTC instant.
+  // 2026-08-27 19:00 Europe/Moscow (a Thursday — the canvas sub-label reads
+  // «28 августа 2026 · пт»), carried as the canonical UTC instant.
   startsAt: "2026-08-27T16:00:00.000Z",
   durationMin: 90,
   description: "Разбор показаний, протоколов и типичных ошибок PRP-терапии.",

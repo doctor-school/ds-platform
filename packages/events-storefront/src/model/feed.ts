@@ -179,8 +179,6 @@ export interface FeedItemsContext<Card extends EventsFeedCard> {
   readonly group?: { readonly key: string; readonly label: string };
   /** Leave the recording line out when there is nothing to play; by default it says «Без записи». */
   readonly omitMissingRecording?: boolean;
-  /** Write the year on each card, for a list no month heading dates. */
-  readonly dateWithYear?: boolean;
   readonly copy: FeedCopy;
 }
 
@@ -201,7 +199,6 @@ export function buildFeedItems<Card extends EventsFeedCard>(
     routes,
     group,
     omitMissingRecording = false,
-    dateWithYear = false,
     copy,
   }: FeedItemsContext<Card>,
 ): EventListItem[] {
@@ -241,15 +238,12 @@ export function buildFeedItems<Card extends EventsFeedCard>(
       groupKey: group?.key ?? (isPast ? time.groupMonth : time.groupDay),
       groupLabel:
         group?.label ??
-        (isPast ? time.monthLabel : `${time.date}, ${time.weekday}`),
+        (isPast ? time.monthLabel : time.dayLabel),
       variant: isPast ? ("past" as const) : ("upcoming" as const),
       href,
       time: time.time,
       tzLabel: time.zoneLabel,
-      dateLabel: copy.card.date(
-        dateWithYear ? time.dateWithYear.replace(/\s*г\.$/u, "") : time.date,
-        time.weekdayShort,
-      ),
+      dateLabel: copy.card.date(time.fullDate, time.weekdayShort),
       school: card.school,
       title: card.title,
       speakers: card.speakers.map((name) => ({ name })),
@@ -417,7 +411,7 @@ export function myEventsCut(
       return {
         href: eventPageHref({ routes }, event.slug),
         time: `${time.time} ${time.zoneLabel}`,
-        school: `${time.date}, ${time.weekdayShort} · ${event.school}`,
+        school: `${time.fullDate}, ${time.weekdayShort} · ${event.school}`,
         title: event.title,
         // 019 EARS-2 — the row's format mark, the city inside it.
         formatMark: {

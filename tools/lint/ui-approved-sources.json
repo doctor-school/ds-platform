@@ -837,6 +837,31 @@
         "https://github.com/doctor-school/ds-platform/issues/5207#issuecomment-8249271333"
       ]
     },
+    "feature-007-kinescope-broadcast-v1": {
+      "evidenceProfiles": ["responsive-web"],
+      "surfacePaths": [
+        "apps/admin/components/event-facts.tsx",
+        "apps/admin/components/fields.tsx",
+        "apps/admin/components/kinescope-broadcast-block.tsx",
+        "apps/admin/components/stream-config-form.tsx",
+        "apps/admin/messages/ru.json"
+      ],
+      "states": [
+        "kinescope-none",
+        "kinescope-creating",
+        "kinescope-unknown",
+        "kinescope-failed",
+        "kinescope-ready",
+        "kinescope-ready-other",
+        "kinescope-key-shown",
+        "kinescope-key-unavailable",
+        "kinescope-switch-confirm",
+        "kinescope-finished"
+      ],
+      "approvalProvenance": [
+        "https://github.com/doctor-school/ds-platform/issues/5234#issuecomment-8271909539"
+      ]
+    },
     "feature-007-stream-change-live-v1": {
       "evidenceProfiles": ["responsive-web"],
       "surfacePaths": [

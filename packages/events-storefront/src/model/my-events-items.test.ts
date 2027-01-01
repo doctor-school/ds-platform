@@ -218,13 +218,13 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
     expect([online!.time, online!.tzLabel, online!.dateLabel]).toEqual([
       "23:00",
       "МСК+4",
-      "16 июля · чт",
+      "16 июля 2026 · чт",
     ]);
     expect([hybrid!.time, hybrid!.tzLabel]).toEqual(["23:00", "МСК+4"]);
     expect([offline!.time, offline!.tzLabel, offline!.dateLabel]).toEqual([
       "19:00",
       "МСК",
-      "16 июля · чт",
+      "16 июля 2026 · чт",
     ]);
   });
 
@@ -232,7 +232,8 @@ describe("014 EARS-9 my events tab projection (unit)", () => {
     const [live] = buildMyEventListItems(upcoming, "upcoming", CTX);
     expect(live!.time).toBe("19:00");
     expect(live!.tzLabel).toBe("МСК");
-    expect(live!.dateLabel).toBe("16 июля · чт");
+    expect(live!.dateLabel).toBe("16 июля 2026 · чт");
+    expect(live!.groupLabel).toBe("16 июля 2026, четверг");
   });
 
   it("004 EARS-12: an online row groups by the viewer-zone day; an in-person row without a city by the МСК day", () => {

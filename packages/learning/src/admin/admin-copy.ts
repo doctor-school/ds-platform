@@ -614,13 +614,13 @@ type EventStart = Pick<
   "startsAt" | "format" | "venueTimeZone"
 >;
 function eventStart({ startsAt, format, venueTimeZone }: EventStart): string {
-  const { dateWithYear, time, zoneLabel } = formatEventTime({
+  const { fullDate, time, zoneLabel } = formatEventTime({
     startsAt,
     participationFormat: format,
     venueTimeZone,
     viewerZone: MOSCOW_TIME_ZONE,
   });
-  return `${dateWithYear.replace(/\s*г\.$/u, "")}, ${time} ${zoneLabel}`;
+  return `${fullDate}, ${time} ${zoneLabel}`;
 }
 
 type EventNamed = EventStart & { title: string };

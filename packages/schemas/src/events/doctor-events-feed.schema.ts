@@ -396,14 +396,13 @@ export function doctorEventsFeedDayOf(instant: Date): string {
     .groupDay;
 }
 
-/** «12 сентября, пятница» — the one day-heading rendering rule for every host. */
+/** «12 сентября 2026, суббота» — the one day-heading rendering rule for every host. */
 export function formatDoctorEventsFeedDayLabel(day: string): string {
   // Midday UTC of the key is the same calendar day in Moscow.
-  const { date, weekday } = formatEventTime({
+  return formatEventTime({
     startsAt: `${day}T12:00:00Z`,
     viewerZone: MOSCOW_TIME_ZONE,
-  });
-  return `${date}, ${weekday}`;
+  }).dayLabel;
 }
 
 /** Add `days` calendar days to an ISO day, staying in the `YYYY-MM-DD` space. */

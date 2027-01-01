@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { golden } from "@ds/db/seed/golden";
 
 import type { HostConfig } from "../hosts.js";
+import { expectedEventDate } from "../lib/event-date.js";
 import { reachFeedCard } from "../lib/feed-card.js";
 import { expectedZoneLabel, wholeZoneLabel } from "../lib/zone-label.js";
 import { Given, Then, When } from "./support/fixtures.js";
@@ -36,11 +37,7 @@ async function expectShownDateTime(
 ) {
   const timeZone = await viewerZoneOf(page);
   const instant = new Date(startsAt);
-  const date = new Intl.DateTimeFormat("ru-RU", {
-    timeZone,
-    day: "numeric",
-    month: "long",
-  }).format(instant);
+  const date = expectedEventDate(instant, timeZone);
   const time = new Intl.DateTimeFormat("ru-RU", {
     timeZone,
     hour: "2-digit",

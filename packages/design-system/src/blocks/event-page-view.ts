@@ -239,7 +239,7 @@ export function eventPageTimeParts(
   view: EventPageMoment,
   viewerZone: string = MOSCOW_TIME_ZONE,
 ): EventPageTimeParts {
-  const { time, dateWithYear, weekday, zoneLabel } = formatEventTime({
+  const { time, fullDate, weekday, zoneLabel } = formatEventTime({
     startsAt: view.startsAt,
     participationFormat: view.format,
     venueTimeZone: view.venueTimeZone,
@@ -247,8 +247,7 @@ export function eventPageTimeParts(
   });
   return {
     time,
-    // ICU appends «г.» to a ru-RU date with a year; the canvas states none.
-    date: dateWithYear.replace(/\s*г\.$/u, ""),
+    date: fullDate,
     weekday,
     zoneLabel,
   };

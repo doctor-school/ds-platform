@@ -402,12 +402,12 @@ function letterTime(start: EventLetterStart): EventTime {
 }
 
 /**
- * 007 EARS-20 — one start as the reschedule letter names it: «28 августа,
+ * 007 EARS-20 — one start as the reschedule letter names it: «28 августа 2026,
  * пятница, 19:00 МСК», each start in its own zone with its own label (EARS-28).
  */
 export function formatEventChangeStart(start: EventLetterStart): string {
-  const { date, weekday, time, zoneLabel } = letterTime(start);
-  return `${date}, ${weekday}, ${time} ${zoneLabel}`;
+  const { dayLabel, time, zoneLabel } = letterTime(start);
+  return `${dayLabel}, ${time} ${zoneLabel}`;
 }
 
 /**
@@ -492,9 +492,9 @@ export function eventRescheduledMessage(
   const now = line(start);
   // A city stored for the first time does not mean that the event moved to it.
   const moved = cityDiffers && previousStart.venueCity && start.venueCity;
-  const { date } = letterTime(start);
+  const { fullDate } = letterTime(start);
   return composeEmail({
-    subject: `Doctor.School — «${content.eventTitle}» переносится на ${date}`,
+    subject: `Doctor.School — «${content.eventTitle}» переносится на ${fullDate}`,
     preheader: `Новая дата: ${now}. Ваша запись сохранена.`,
     intro: `Событие «${content.eventTitle}», на которое вы записаны, переносится${moved ? ": меняются время и город проведения" : ""}.`,
     change: { was, now },

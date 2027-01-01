@@ -34,9 +34,15 @@ const GRACE_MS = 60_000;
 const WORKER_MS = 5_000;
 const WORKER = "/playwright/lib/worker/workerProcessEntry.js";
 
-/** The Playwright workers in a process group. */
-function workersOf(group) {
-  const { stdout } = spawnSync("ps", ["-A", "-ww", "-o", "pid=,pgid=,args="], { encoding: "utf8", maxBuffer: 2 ** 26 });
+/** The Playwright workers in a process group; the log gets a line when `ps` cannot tell. */
+function workersOf(group, log) {
+  const { stdout, error, status, signal } = spawnSync("ps", ["-A", "-ww", "-o", "pid=,pgid=,args="], {
+    encoding: "utf8",
+    maxBuffer: 2 ** 26,
+    timeout: 5_000,
+  });
+  if (error || status !== 0)
+    log(`stage watch: ps did not list the Playwright workers (${error?.code ?? signal ?? `exit ${status}`})`);
   return (stdout ?? "").split("\n").flatMap((line) => {
     const [, pid, pgid, args] = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? [];
     return Number(pgid) === group && args.includes(WORKER) ? [Number(pid)] : [];
@@ -99,13 +105,14 @@ export function watchStage({ url, fetchHealth, log, rule = WATCH }) {
  * Runs a shell command like `spawnSync`, but without blocking this process, and ends it
  * when `stop` is aborted. Its whole process group gets one SIGINT, on which Playwright stops
  * its tests and writes its reports. A worker that is still there after `WORKER_MS` is killed,
- * so that Playwright goes on to its reports; what is left after `graceMs` is killed too.
+ * so that Playwright goes on to its reports; what is left after `graceMs` is killed too. The
+ * log gets the number of workers that were killed, 0 too.
  *
  * Not for Windows, which has no process groups.
  *
  * @returns {Promise<{ status: number }>} never 0 for a command that was ended or not started
  */
-export async function runUntil(command, { stop, graceMs = GRACE_MS, ...options }) {
+export async function runUntil(command, { stop, graceMs = GRACE_MS, log = () => {}, ...options }) {
   if (stop.aborted) return { status: 1 };
   // `detached`: a group of its own, so the signal reaches Playwright behind pnpm and its shells.
   const child = spawn(command, { stdio: "inherit", ...options, shell: true, detached: true });
@@ -129,14 +136,13 @@ export async function runUntil(command, { stop, graceMs = GRACE_MS, ...options }
   if (!stop.aborted) return { status };
   // pnpm may end before the Playwright it started: wait for the last process of the group.
   const interruptedAt = Date.now();
-  let workersEnded = false;
+  let workersEnded;
   while (signalGroup(0) && Date.now() < interruptedAt + graceMs) {
-    if (!workersEnded && Date.now() >= interruptedAt + WORKER_MS) {
-      workersEnded = true;
-      for (const pid of workersOf(child.pid)) send(pid, "SIGKILL");
-    }
+    if (workersEnded === undefined && Date.now() >= interruptedAt + WORKER_MS)
+      workersEnded = workersOf(child.pid, log).filter((pid) => send(pid, "SIGKILL")).length;
     await sleep(100);
   }
   signalGroup("SIGKILL");
+  log(`stage watch: ended ${workersEnded ?? 0} Playwright worker(s) that did not stop within ${WORKER_MS / 1000} s`);
   return { status: (await ended) || 1 };
 }

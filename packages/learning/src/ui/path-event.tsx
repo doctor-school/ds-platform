@@ -41,11 +41,12 @@ function pathEventView(
   const { mark, note } = requiredEventView(event, signedIn);
   // The path is short of room: only the notes that say what happens next.
   const pathNote = note === "missed" || note === "awaiting" ? C.event.pathNote[note] : null;
-  const [day, month = ""] = time.date.split(" ");
+  const [day, month = "", year] = time.fullDate.split(" ");
   return {
     href: eventPageHref(config, card.slug),
     day,
     month: month.slice(0, 3),
+    year,
     title: card.title,
     state,
     registered,
@@ -55,7 +56,7 @@ function pathEventView(
     label: [
       what,
       card.title,
-      `${time.date}, ${at}`,
+      `${time.fullDate}, ${at}`,
       C.event.spoken[state],
       mark && C.event.mark[mark],
       pathNote?.replace(/\.$/, ""),
@@ -141,6 +142,9 @@ export function PathEvent({
                 )}
               >
                 {ev.day}
+              </span>
+              <span className="flex-none pb-0.5 text-center text-eyebrow font-bold leading-none tabular-nums text-muted-foreground">
+                {ev.year}
               </span>
             </span>
           </NextLink>

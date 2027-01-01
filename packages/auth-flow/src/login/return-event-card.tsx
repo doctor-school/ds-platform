@@ -18,7 +18,7 @@ import type { ReturnContextEvent } from "../server/return-context";
  */
 export function ReturnEventCard({ event }: { event: ReturnContextEvent }) {
   const viewerZone = useViewerZone();
-  const { time, zoneLabel, date, weekdayShort } = formatEventTime({
+  const { time, zoneLabel, fullDate, weekdayShort } = formatEventTime({
     startsAt: event.startsAt,
     participationFormat: event.format,
     venueTimeZone: event.venueTimeZone,
@@ -30,7 +30,7 @@ export function ReturnEventCard({ event }: { event: ReturnContextEvent }) {
       data-testid="return-context-card"
       tzLabel={zoneLabel}
       time={time}
-      dateLabel={`${date} · ${weekdayShort}`}
+      dateLabel={`${fullDate} · ${weekdayShort}`}
       school={event.school}
       title={event.title}
       specialties={event.specialties}

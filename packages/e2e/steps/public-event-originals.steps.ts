@@ -22,7 +22,7 @@ import {
   When,
   type StepWorld,
 } from "./support/fixtures.js";
-import { expectedEventPageDate } from "../lib/event-page-date.js";
+import { expectedEventDate } from "../lib/event-date.js";
 import { wholeZoneLabel } from "../lib/zone-label.js";
 
 type Event = {
@@ -320,7 +320,7 @@ async function completeProjection(world: StepWorld): Promise<void> {
     hour: "2-digit",
     minute: "2-digit",
   }).format(instant);
-  const date = expectedEventPageDate(instant, "Europe/Moscow");
+  const date = expectedEventDate(instant, "Europe/Moscow");
   await expect(state.page.getByTestId("event-page-hero")).toContainText(time);
   await expect(state.page.getByTestId("event-page-hero")).toContainText(date);
   await expect(state.page.getByTestId("event-page-hero")).toContainText(

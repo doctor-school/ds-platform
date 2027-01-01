@@ -13,14 +13,14 @@ lang: en
 
 `#d-register` is a public route of `apps/doctor` on `doctor.school`, rendered CHROMELESS — outside feature 017's shell, with no storefront header, navigation or footer. The route lives in the app's `(auth)` route group, a sibling of `(storefront)`, so the 017 layout is never in its tree. That is the canvas composition and the product reason behind it: the door is a single-CTA surface, and the shell's onward-link cluster leads the doctor away from the form they came to fill. The frame is the `auth` canvas's split screen taken unchanged — a brand panel of three zones (the wordmark pinned to its top edge and flush left, the value prop centred in the space below it, the panel's own closing line «Бесплатно для врача · без бюрократии · © Doctor.School 2026» at the bottom) beside a form column that holds the card centred on the vertical axis. Exactly ONE wordmark renders per viewport, never two: the brand-panel mark at and above the `layout` breakpoint (901px), the form-column lockup below it, where the panel does not render at all — the canvas likewise draws its brand panel on the desktop artboard only, and the design system's block owns the rule (#237/#275). The panel's closing line is panel content, not site chrome: it lives inside the brand surface and disappears with it on the narrow layout, so the route stays chromeless at every breakpoint. Realized through `<AuthShell>` from `@ds/auth-flow/shell` over `@ds/design-system`'s `AuthLayout` block — the same frame the Academy's auth routes mount. 021 changes what fills the split's left half and what stands around the submit button.
 
-| Region                   | Content                                                                                                                             | Stage-A pick                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Split — left half        | The return context: the canonical 004 event-card unit as widened by 019 (#1517) for the lesson / эфир / ticket, **no back control** | F-021-2 **Б**                       |
-| Split — right half, top  | Soft-terms statement, the attribution line when one resolved, the points promise                                                    | F-021-3 (promise on the form)       |
-| Split — right half, form | email · password (show-password toggle) · optional promo code                                                                       | —                                   |
-| Above the submit button  | Tier 1 — access conditions: medical-worker declaration + partner-data consent                                                       | F-021-1 **Б**                       |
-| Below the submit button  | Tier 2 — the optional marketing opt-in                                                                                              | F-021-1 **Б**                       |
-| Sent / confirmed states  | The canvas's «письмо отправлено» / «почта подтверждена» states, plus the success block                                              | base canvas + the 021 success block | **[Amended 2026-09-17 — the post-confirmation success state is withdrawn on this host: a confirmation that yields a session navigates directly to the honoured destination. See Amendment — 2026-09-17 at the end of this file.]** |
+| Region                   | Content                                                                                                                                                             | Stage-A pick                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Split — left half        | The return context: the canonical 004 event-card unit as widened by 019 (#1517) for the lesson / эфир / ticket, **no back control**                                 | F-021-2 **Б**                       |
+| Split — right half, top  | Soft-terms statement, the attribution line when one resolved, the points promise                                                                                    | F-021-3 (promise on the form)       |
+| Split — right half, form | email · password (show-password toggle) · optional promo code **[Amended 2027-01-01 — the promo-code field is not offered for now; see the amendment at the end.]** | —                                   |
+| Above the submit button  | Tier 1 — access conditions: medical-worker declaration + partner-data consent                                                                                       | F-021-1 **Б**                       |
+| Below the submit button  | Tier 2 — the optional marketing opt-in                                                                                                                              | F-021-1 **Б**                       |
+| Sent / confirmed states  | The canvas's «письмо отправлено» / «почта подтверждена» states, plus the success block                                                                              | base canvas + the 021 success block | **[Amended 2026-09-17 — the post-confirmation success state is withdrawn on this host: a confirmation that yields a session navigates directly to the honoured destination. See Amendment — 2026-09-17 at the end of this file.]** |
 
 At 390 the split collapses per the canvas: the return-context card becomes the background plate above the form, and both consent tiers keep their relative order and their visual separation. With no return context the left half's card is **absent from the tree** — the split renders as the canvas's single-column arrangement rather than as an empty frame (EARS-3).
 
@@ -89,6 +89,8 @@ The statement of a consent item is not a second copy blob standing beside the do
 
 ## 5. Attribution resolution (LD-7, EARS-8)
 
+**[Amended 2027-01-01 — the promo-code field is not offered for now; see the amendment at the end.]**
+
 ```mermaid
 flowchart TD
   A[entry URL] --> B{representative link token?}
@@ -117,18 +119,18 @@ The advance mechanics — the per-event configurable flag the owner fixed — li
 
 ## 7. Field contracts (EARS-11, LD-9)
 
-| Field             | Client rule                                  | Mask   | Notes                                                                                                   |
-| ----------------- | -------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------- |
-| email             | address shape                                | `none` | A mask would reject legitimate address forms.                                                           |
-| password          | length ≥ 8 (003 EARS-36), hint before submit | `none` | The error restates the rule in the same message slot (003 EARS-37); show-password toggle (003 EARS-38). |
-| promo code        | trim + length bound, otherwise opaque        | `none` | The code vocabulary belongs to a campaign, not to the form.                                             |
-| verification code | six digits (#2636)                           | `none` | numeric `inputMode` — the digit keypad on mobile; nothing but digits is admitted.                       |
+| Field             | Client rule                                  | Mask   | Notes                                                                                                                                                             |
+| ----------------- | -------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| email             | address shape                                | `none` | A mask would reject legitimate address forms.                                                                                                                     |
+| password          | length ≥ 8 (003 EARS-36), hint before submit | `none` | The error restates the rule in the same message slot (003 EARS-37); show-password toggle (003 EARS-38).                                                           |
+| promo code        | trim + length bound, otherwise opaque        | `none` | The code vocabulary belongs to a campaign, not to the form. **[Amended 2027-01-01 — the promo-code field is not offered for now; see the amendment at the end.]** |
+| verification code | six digits (#2636)                           | `none` | numeric `inputMode` — the digit keypad on mobile; nothing but digits is admitted.                                                                                 |
 
 All four use the semantic field primitives tracked in #197 and draw copy from the message catalog (003 EARS-21). Client validation is a UX affordance only; the BFF and the IdP stay the authority.
 
 ## 8. Sequencing the build
 
-1. **The route and the form** (EARS-1, EARS-11) — the split composition, the three inputs and their field contracts. Everything else composes on top. **EARS-19** lands with the first form that submits: no public form ships to a 003 EARS-17-protected endpoint without the challenge wired.
+1. **The route and the form** (EARS-1, EARS-11) — the split composition, the three inputs and their field contracts. Everything else composes on top. **EARS-19** lands with the first form that submits: no public form ships to a 003 EARS-17-protected endpoint without the challenge wired. **[Amended 2027-01-01 — the promo-code field is not offered for now; see the amendment at the end.]**
 2. **The consent tiers and the record** (EARS-4, EARS-5, EARS-6, EARS-7) — the command's precondition and the purpose rows; nothing can be submitted meaningfully before this.
 3. **The return target end to end** (EARS-2, EARS-3, EARS-10) — mint, carry, survive the verification detour, resolve, degrade. Agree the token shape with 019 LD-7 before either ships its guest path.
 4. **Attribution and points** (EARS-8, EARS-9) — both are additive to a working registration and both depend on external consumers (035, 025).

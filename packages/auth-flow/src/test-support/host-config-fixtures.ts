@@ -71,7 +71,13 @@ export const ACADEMY_FIXTURE: AuthFlowHostConfig = {
   },
 };
 
-/** The doctor storefront: promo box on the form, specialty-aware landing, two consent tiers. */
+/**
+ * The doctor storefront: promo box on the form, specialty-aware landing, two consent tiers.
+ *
+ * `promoField` is `true` on purpose although the shipped host states `false`
+ * (021 LD-7): no host renders the box now, so this fixture is its only coverage
+ * through the door.
+ */
 export const DOCTOR_FIXTURE: AuthFlowHostConfig = {
   api: {
     basePath: "/v1/auth",

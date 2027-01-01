@@ -10,7 +10,6 @@ import {
   vi,
 } from "vitest";
 import type { EventLifecycleState } from "@ds/schemas";
-import { KinescopeBroadcastCommands } from "../../src/events/kinescope-broadcast.commands.js";
 import { FakeKinescopeApi } from "../../src/integrations/kinescope/kinescope-api.fake.js";
 import type { KinescopeConfig } from "../../src/integrations/kinescope/kinescope.types.js";
 import {
@@ -355,9 +354,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
 
       it("007 EARS-30: an operator gets an answer before the admin's proxy gives up, and the pass goes on", async () => {
-        const commands = b.h.app.get(KinescopeBroadcastCommands);
-        const limit = commands.answerLimitMs;
-        commands.answerLimitMs = 50;
+        const limit = b.broadcasts.answerLimitMs;
+        b.broadcasts.answerLimitMs = 50;
         let release!: () => void;
         const held = new Promise<void>((r) => (release = r));
         const send = fake.createLiveEvent.bind(fake);
@@ -367,7 +365,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         });
         const id = await b.event("published");
         const { status, body } = await b.create(id);
-        commands.answerLimitMs = limit;
+        b.broadcasts.answerLimitMs = limit;
         expect(status).toBe(200);
         expect(body.broadcast).toMatchObject({
           state: "creating",

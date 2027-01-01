@@ -60,6 +60,8 @@ export class KinescopeBroadcastService {
         `broadcast ${id} pass failed, left for the sweep: ${describeError(err)}`,
       ),
   );
+  /** Below the 30 seconds of the admin's proxy. */
+  answerLimitMs = 25_000;
   /** EARS-34 — this process has seen Kinescope confirm the DRM callback. */
   private protectionConfirmed = false;
 
@@ -186,9 +188,20 @@ export class KinescopeBroadcastService {
     };
   }
 
-  /** The pass an operator waits for. Never rejects: what fails is left for the sweep. */
-  workNow(id: string): Promise<void> {
-    return this.passes.kick(id);
+  /**
+   * The pass an operator waits for. One that takes longer than the admin's proxy waits
+   * goes on by itself, and the card reads the record again. Never rejects: what fails is
+   * left for the sweep.
+   */
+  async workNow(id: string): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      this.passes.kick(id),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, this.answerLimitMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   /** Wait for every pass run off the response path (tests). */

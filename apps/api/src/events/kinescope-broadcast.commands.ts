@@ -24,8 +24,6 @@ export const STREAM_KEY_SHOWN_AUDIT_TYPE = "event.stream_key_shown";
 @Injectable()
 export class KinescopeBroadcastCommands {
   private readonly logger = new Logger("KinescopeBroadcast");
-  /** Below the 30 seconds of the admin's proxy. */
-  answerLimitMs = 25_000;
 
   constructor(
     @Inject(DRIZZLE_DB) private readonly db: DrizzleHandle["db"],
@@ -66,7 +64,7 @@ export class KinescopeBroadcastCommands {
       },
     );
     if (!row) return null;
-    if (asked) await this.work(row.id);
+    if (asked) await this.broadcasts.workNow(row.id);
     return this.broadcasts.read(eventId);
   }
 
@@ -79,7 +77,7 @@ export class KinescopeBroadcastCommands {
     const row = await this.broadcasts.find(eventId);
     if (row?.state !== "creating" && row?.state !== "ready")
       throw new KinescopeBroadcastNotReadyError();
-    if (row.state === "creating") await this.work(row.id);
+    if (row.state === "creating") await this.broadcasts.workNow(row.id);
     return this.broadcasts.read(eventId);
   }
 
@@ -124,20 +122,5 @@ export class KinescopeBroadcastCommands {
       `the Kinescope event ${kinescopeEventId} of event ${eventId} is gone`,
     );
     throw new KinescopeUnavailableError();
-  }
-
-  /**
-   * The operator's pass. One that takes longer than the admin's proxy waits goes on
-   * by itself, and the card reads the record again.
-   */
-  private async work(id: string): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    await Promise.race([
-      this.broadcasts.workNow(id),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, this.answerLimitMs);
-      }),
-    ]);
-    clearTimeout(timer);
   }
 }

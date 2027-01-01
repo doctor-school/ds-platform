@@ -1421,7 +1421,8 @@ Then(
     await expect(page.getByTestId("events-filter-open")).toHaveText(
       "Фильтры (1)",
     );
-    expect(params(page).getAll("format")).toEqual(["online"]);
+    // The button counts the choice at once; the address follows the server's answer.
+    await expect.poll(() => params(page).getAll("format")).toEqual(["online"]);
   },
 );
 

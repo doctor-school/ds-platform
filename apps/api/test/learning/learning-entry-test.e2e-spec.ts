@@ -18,8 +18,8 @@ import {
 // 024 EARS-4, EARS-6, EARS-8, EARS-13, EARS-15, EARS-18 (#4014) — the entry
 // test over HTTP (V-6 «entry test gating»): written and read back as
 // `kind: "entry"`, refused at publish only where the rules require one and the
-// lesson has none, the lesson's other steps locked with the entry-test reason
-// until it is submitted (any score), and — WHILE «entry test counts» is on —
+// lesson has none, the steps after it locked with the entry-test reason until it
+// is submitted (any score) at any place of it in the lesson (#5307), and — WHILE «entry test counts» is on —
 // the lesson done only once it is passed.
 
 type Attempt = {
@@ -94,10 +94,11 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       });
 
     /**
-     * A course whose lesson opens with an entry test, the given rules on the
-     * course, published. Without the entry test the publish is refused (EARS-4).
+     * A course whose lesson has an entry test after `before` of its steps (the
+     * first one by default), the given rules on the course, published. Without
+     * the entry test the publish is refused (EARS-4).
      */
-    async function entryCourse(rules: Record<string, unknown>) {
+    async function entryCourse(rules: Record<string, unknown>, before = 0) {
       const c = await buildCourse(h, { publish: false });
       expect((await setRules(h, "course", c.courseId, rules)).status).toBe(200);
 
@@ -119,10 +120,10 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(entry.body.payload).toEqual({ kind: "entry" });
 
       const lesson = await admin(h, "GET", `/lessons/${c.lessonId}`);
+      const stepIds = [c.videoId, c.downloadId, c.testId];
+      stepIds.splice(before, 0, entry.body.id);
       const order = await admin(h, "PUT", `/lessons/${c.lessonId}/step-order`, {
-        payload: {
-          stepIds: [entry.body.id, c.videoId, c.downloadId, c.testId],
-        },
+        payload: { stepIds },
         ifMatch: lesson.etag!,
       });
       expect(order.status, JSON.stringify(order.body)).toBe(200);
@@ -159,11 +160,8 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         ...body,
       });
 
-    /** Watch the video to the end (two honest reports), open the download. */
-    async function doContentSteps(
-      c: BuiltCourse,
-      headers: Record<string, string>,
-    ) {
+    /** Watch the video to the end (two honest reports). */
+    async function watchVideo(c: BuiltCourse, headers: Record<string, string>) {
       const at = (positionSec: number) =>
         fact(headers, {
           stepId: c.videoId,
@@ -173,15 +171,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect((await at(VIDEO_SEC / 2)).status).toBe(200);
       h.advanceClock(VIDEO_SEC / 2);
       expect((await at(VIDEO_SEC)).status).toBe(200);
-      expect(
-        (
-          await fact(headers, {
-            stepId: c.downloadId,
-            kind: "opened",
-            data: {},
-          })
-        ).status,
-      ).toBe(200);
+    }
+
+    const openDownload = (c: BuiltCourse, headers: Record<string, string>) =>
+      fact(headers, { stepId: c.downloadId, kind: "opened", data: {} });
+
+    async function doContentSteps(
+      c: BuiltCourse,
+      headers: Record<string, string>,
+    ) {
+      await watchVideo(c, headers);
+      expect((await openDownload(c, headers)).status).toBe(200);
     }
 
     const takeTest = async (
@@ -233,7 +233,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
       expect(tests.rows.length).toBe(2);
     });
 
-    it("EARS-13/18: WHILE the entry test is required, the other steps stay locked with the entry-test reason until it is submitted — a failed submission opens them", async () => {
+    it("EARS-13/18: WHILE the entry test is required, the steps after it stay locked with the entry-test reason until it is submitted — a failed submission opens them", async () => {
       const { c, entryId, entryQuestions } = await entryCourse({
         "test.entryRequired": true,
       });
@@ -293,6 +293,82 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.IDP_ISSUER)(
         (await call(h, "GET", `/me/learning/steps/${c.videoId}`, d.headers))
           .status,
       ).toBe(200);
+    });
+
+    it("EARS-18: a required entry test at the second step holds only the steps after it — a new doctor opens step 1, takes the entry test and finishes the lesson (#5307)", async () => {
+      const { c, entryId, entryQuestions } = await entryCourse(
+        { "test.entryRequired": true },
+        1,
+      );
+      const { headers } = await doctor(h);
+      const byEntry = {
+        status: "locked",
+        reason: { kind: "entry-test", stepId: entryId },
+      };
+
+      const before = await stepsOf(c, headers);
+      expect(before.byId).toEqual({
+        [c.videoId]: { status: "current" },
+        [entryId]: { status: "locked", reason: { kind: "previous" } },
+        [c.downloadId]: byEntry,
+        [c.testId]: byEntry,
+      });
+      // Reject: a step after the test, and the test before its turn, take nothing.
+      const refusals = [
+        await call<Problem>(
+          h,
+          "GET",
+          `/me/learning/steps/${c.downloadId}`,
+          headers,
+        ),
+        await openDownload(c, headers),
+        await call<Problem>(
+          h,
+          "POST",
+          `/me/learning/tests/${entryId}/attempts`,
+          headers,
+        ),
+      ];
+      for (const refused of refusals) {
+        expect(refused.status).toBe(403);
+        expect(refused.body.errorCode).toBe("LEARNING_STEP_LOCKED");
+      }
+
+      await watchVideo(c, headers);
+      const watched = await stepsOf(c, headers);
+      expect(watched.byId).toEqual({
+        [c.videoId]: { status: "done" },
+        [entryId]: { status: "current" },
+        [c.downloadId]: byEntry,
+        [c.testId]: byEntry,
+      });
+
+      await takeTest(headers, entryId, entryQuestions, false);
+      expect((await stepsOf(c, headers)).byId[c.downloadId]).toEqual({
+        status: "current",
+      });
+      expect((await openDownload(c, headers)).status).toBe(200);
+      await takeTest(headers, c.testId, c.questions, true);
+      expect((await stepsOf(c, headers)).lesson.state.status).toBe("done");
+    });
+
+    it("EARS-18: WHILE the order is free, the steps before a required entry test and the test itself are open, and the steps after it wait for it (#5307)", async () => {
+      const { c, entryId } = await entryCourse(
+        { "test.entryRequired": true, order: "free" },
+        1,
+      );
+      const { headers } = await doctor(h);
+      const { byId } = await stepsOf(c, headers);
+      const byEntry = {
+        status: "locked",
+        reason: { kind: "entry-test", stepId: entryId },
+      };
+      expect(byId).toEqual({
+        [c.videoId]: { status: "current" },
+        [entryId]: { status: "open" },
+        [c.downloadId]: byEntry,
+        [c.testId]: byEntry,
+      });
     });
 
     it("EARS-6/8: WHILE the entry test counts toward completion, the lesson is done only once the entry test is passed", async () => {

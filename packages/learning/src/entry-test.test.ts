@@ -12,6 +12,7 @@ import {
   type LearningCourseModel,
   type LearningFactModel,
   type LearningSettingValues,
+  type LearningStepModel,
 } from "./index.js";
 import { lockReasonText } from "./ui/learning-ui-copy.js";
 
@@ -107,7 +108,7 @@ const ENTRY_LOCK = {
 } as const;
 
 describe("024 entry test", () => {
-  it("EARS-18: WHILE the rules require an entry test and none is submitted, the lesson's other steps stay locked with the entry-test reason", () => {
+  it("EARS-18: WHILE the rules require an entry test and none is submitted, the steps after it stay locked with the entry-test reason", () => {
     const { evaluation } = run([], {
       "test.entryRequired": true,
       unlock: { kind: "immediate" },
@@ -119,7 +120,7 @@ describe("024 entry test", () => {
     expect(evaluation.states.get(S2_VIDEO)?.status).toBe("open");
   });
 
-  it("EARS-18: a submitted entry test opens the other steps whatever its score", () => {
+  it("EARS-18: a submitted entry test opens the steps after it whatever its score", () => {
     const { evaluation } = run([entrySubmitted(20)], {
       "test.entryRequired": true,
     });
@@ -135,6 +136,71 @@ describe("024 entry test", () => {
     }).evaluation;
     expect(done.states.get(L1)?.status).toBe("done");
   });
+
+  /** One lesson of four steps with the entry test at `position` (from 1): videos around it, the exit test the last of the others. */
+  const lessonWithEntryAt = (position: number): LearningCourseModel => {
+    const steps: LearningStepModel[] = [video(S_VIDEO), video(S2_VIDEO), test(S_EXIT, "exit")];
+    steps.splice(position - 1, 0, test(S_ENTRY, "entry"));
+    return { ...COURSE_MODEL, modules: [{ id: M1, title: "Модуль 1", lessons: [{ id: L1, title: "Урок 1", steps }] }] };
+  };
+  const pass = (step: LearningStepModel): LearningFactModel =>
+    step.id === S_ENTRY
+      ? entrySubmitted(0)
+      : step.type === "test"
+        ? { kind: "attempt-submitted", stepId: step.id, score: 100 }
+        : { kind: "position", stepId: step.id, positionSec: 600 };
+  const ORDERS = { strict: {}, free: { order: "free" } } as const;
+  const OPEN = "open";
+  const ENTRY = "entry-test";
+  const PREVIOUS = "previous";
+
+  it.each([
+    ["strict", 1, [OPEN, ENTRY, ENTRY, ENTRY]],
+    ["strict", 2, [OPEN, PREVIOUS, ENTRY, ENTRY]],
+    ["strict", 4, [OPEN, PREVIOUS, PREVIOUS, PREVIOUS]],
+    ["free", 1, [OPEN, ENTRY, ENTRY, ENTRY]],
+    ["free", 2, [OPEN, OPEN, ENTRY, ENTRY]],
+    ["free", 4, [OPEN, OPEN, OPEN, OPEN]],
+  ] as const)(
+    "EARS-18: in a %s order a required entry test at step %i holds only the steps after it, and the lesson can be finished",
+    (order, position, expected) => {
+      const course = lessonWithEntryAt(position);
+      const steps = course.modules[0]!.lessons[0]!.steps;
+      const facts: LearningFactModel[] = [];
+      const statesNow = () => {
+        const { evaluation } = evaluateCourse({
+          course,
+          layers: layers({ "test.entryRequired": true, ...ORDERS[order] }),
+          facts,
+          now: NOW,
+        });
+        return { lesson: evaluation.states.get(L1)!, steps: steps.map((s) => evaluation.states.get(s.id)!) };
+      };
+      expect(
+        statesNow().steps.map((s) => (s.status === "locked" ? s.reason.kind : s.status === "current" ? OPEN : s.status)),
+      ).toEqual(expected);
+
+      // Pass the open steps one by one, from the last open one: no step may wait for a step that waits for it.
+      for (let passed = 0; passed < steps.length; passed++) {
+        const states = statesNow().steps;
+        states.forEach((state, at) => {
+          const seen = new Set<number>();
+          for (let n = at, s = state; s.status === "locked"; s = states[n]!) {
+            expect(seen.has(n), `step ${at + 1} waits for itself`).toBe(false);
+            seen.add(n);
+            n = s.reason.kind === "entry-test" ? position - 1 : n - 1;
+            expect(states[n]?.status, `step ${at + 1} waits for a step that is passed or missing`).toMatch(
+              /^(locked|open|current)$/,
+            );
+          }
+        });
+        const open = states.findLastIndex((s) => s.status === "open" || s.status === "current");
+        expect(open, `a step to open after ${passed} passed`).toBeGreaterThanOrEqual(0);
+        facts.push(pass(steps[open]!));
+      }
+      expect(statesNow().lesson.status).toBe("done");
+    },
+  );
 
   it("EARS-18: WHILE the entry test is not required, no step is locked by it", () => {
     const { evaluation } = run([], { unlock: { kind: "immediate" } });

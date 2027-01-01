@@ -22,10 +22,12 @@ import { expect, test } from "@playwright/test";
  * answers it (#3764). The guest viewer runs on both tiers unchanged.
  */
 const LIVE_PORTAL = Boolean(process.env.E2E_PORTAL_URL);
-// Addresses no route answers. A known route's own `notFound()` (an unknown
-// material or event slug) needs the API's 404 and is driven on a stand slot by
-// `packages/e2e` (material-pages, public-event visibility/originals).
+// `PATHS`: addresses no route answers. `EVENT_PATH`: an event slug the API
+// answers 404 for, on a route with a `loading.tsx` (#4550). Other entities' own `notFound()` and the
+// event that is not public are driven on a stand slot by `packages/e2e`
+// (material-pages, public-event visibility/originals).
 const PATHS = ["/no-such-page-2478", "/no-such-section-2478/deeper/page"];
+const EVENT_PATH = "/webinars/no-such-event-4550";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 for (const viewer of ["guest", "doctor"] as const) {
@@ -48,6 +50,14 @@ for (const viewer of ["guest", "doctor"] as const) {
           await expectStorefrontNotFound(page, path, viewer);
         });
       }
+
+      test(`#4550: ${EVENT_PATH} answers 404 with the not-found page inside one shell`, async ({
+        page,
+      }) => {
+        await expectStorefrontNotFound(page, EVENT_PATH, viewer, {
+          routeTitle: true,
+        });
+      });
 
       test("#2478: the not-found page is WCAG 2 A/AA clean and «На главную» opens the home", async ({
         page,

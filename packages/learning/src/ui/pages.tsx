@@ -1,3 +1,4 @@
+import { cache, type ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { EventsStorefrontHostConfig } from "@ds/events-storefront/host-config";
@@ -71,6 +72,30 @@ async function registeredEvents(
     .catch(() => []);
 }
 
+/** One school read per request: {@link SchoolPageGate} and {@link SchoolPage} share it. */
+const readSchool = cache(async (schoolSlug: string) =>
+  (await serverClient()).school(schoolSlug),
+);
+
+/**
+ * 023 EARS-4 (#4550) — answers HTTP 404 for an unknown or unpublished school.
+ * It is mounted from the school route's `layout.tsx`, because the segment's
+ * `loading.tsx` wraps the page alone: a `notFound()` of the page runs after the
+ * skeleton has gone out with a `200`. Any other failed read is left to the page.
+ */
+export async function SchoolPageGate({
+  params,
+  children,
+}: {
+  params: Promise<{ schoolSlug: string }>;
+  children: ReactNode;
+}) {
+  const { schoolSlug } = await params;
+  const unknown = await readSchool(schoolSlug).then(() => false, isNotFound);
+  if (unknown) notFound();
+  return children;
+}
+
 /** 023 EARS-4 — the school screen; an unknown or unpublished school is the storefront's not-found page. */
 export async function SchoolPage({
   config,
@@ -89,7 +114,7 @@ export async function SchoolPage({
   const client = await serverClient();
   let read;
   try {
-    read = await client.school(schoolSlug);
+    read = await readSchool(schoolSlug);
   } catch (e) {
     if (isNotFound(e)) notFound();
     throw e;

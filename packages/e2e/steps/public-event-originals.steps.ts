@@ -462,8 +462,8 @@ async function requestDraft(world: StepWorld, host: HostConfig): Promise<void> {
   const unknown = await context.request.get(
     `${host.eventsPath}/${unknownSlug}`,
   );
-  expect([200, 404]).toContain(document.status());
-  expect(document.status()).toBe(unknown.status());
+  expect(document.status()).toBe(404);
+  expect(unknown.status()).toBe(404);
   record.document = await document.text();
   const headers = { RSC: "1", "Next-Router-Prefetch": "1" };
   const rsc = await context.request.get(path, { headers });

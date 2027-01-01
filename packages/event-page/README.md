@@ -49,6 +49,7 @@ The event and participation reads are `@ds/events-storefront/server`
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.`             | `EventPageHostConfig` (type), `EVENT_PAGE_COPY`                                                                                                                                                                                 |
 | `./page`        | `EventPage({ config, params, searchParams })` — the route mount: a host route file renders it with its host config and the route props and nothing else, and declares `dynamic = "force-dynamic"` itself                        |
+| `./page`        | `EventPageGate({ config, params, children })` — mounted by the host route's `layout.tsx`: the HTTP 404 of an unknown or not public event, answered before the segment's `loading.tsx` starts the response (#4550)               |
 | `./host-config` | `EventPageHostConfig` — `contentSet.pagePath` (+ optional `relayCookie`), `routes.{listing,eventPage,login,register}`, `copy.breadcrumb`, `partnerPages` (032 EARS-34); data only, the closed adapter list is empty (gate §4.5) |
 
 ## Host wiring

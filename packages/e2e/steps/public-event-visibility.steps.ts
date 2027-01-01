@@ -146,19 +146,10 @@ When(
       "draft has the same not-found public body",
     ).toEqual(await unknown.json());
     const notFoundText: string[] = [];
-    let documentStatus: number | undefined;
     for (const slug of [golden.events.draft.slug, UNKNOWN_SLUG]) {
       const path = `${host.eventsPath}/${slug}`;
       const response = await page.goto(path, { waitUntil: "domcontentloaded" });
-      const status = response?.status();
-      expect([200, 404], "streamed or unstreamed not-found document").toContain(
-        status,
-      );
-      if (documentStatus === undefined) documentStatus = status;
-      else
-        expect(status, "draft and unknown document status match").toBe(
-          documentStatus,
-        );
+      expect(response?.status(), `document status of ${path}`).toBe(404);
       expect(
         redirectsBesidesSilentCheck(response),
         "not-found stays in place",

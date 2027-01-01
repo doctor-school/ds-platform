@@ -44,25 +44,21 @@ export const SIGNED_IN_COOKIE = "__Host-ds_session=e2e-doctor";
  * (one of the variants' headings, a line, one «На главную» → `/`) inside the
  * storefront shell — exactly one header (with the viewer's cluster) and one
  * footer — never Next's English default, no horizontal scroll at the current
- * viewport. `streamed`: the address's route streams (a loading boundary), so
- * its status and title are not the not-found page's — the body is asserted.
+ * viewport. `routeTitle`: the address is a real route whose page found nothing,
+ * so the tab keeps that route's title.
  */
 export async function expectStorefrontNotFound(
   page: Page,
   path: string,
   viewer: "guest" | "doctor",
-  { streamed = false }: { streamed?: boolean } = {},
+  { routeTitle = false }: { routeTitle?: boolean } = {},
 ): Promise<void> {
   const response = await page.goto(path);
-  // A route with a loading boundary commits its status and head before its
-  // `notFound()` runs, so such an address is asserted by its body only.
-  if (!streamed) {
-    expect(response?.status(), `HTTP status of ${path}`).toBe(404);
-    await expect(page).toHaveTitle(NOT_FOUND_COPY.pageTitle);
-    await expect(
-      page.locator('meta[name="robots"][content*="noindex"]').first(),
-    ).toHaveAttribute("content", /noindex/u);
-  }
+  expect(response?.status(), `HTTP status of ${path}`).toBe(404);
+  if (!routeTitle) await expect(page).toHaveTitle(NOT_FOUND_COPY.pageTitle);
+  await expect(
+    page.locator('meta[name="robots"][content*="noindex"]').first(),
+  ).toHaveAttribute("content", /noindex/u);
   await expect(page.locator("h1")).toHaveCount(1);
   await expect(notFoundHeading(page)).toBeVisible();
   const main = page.getByRole("main");

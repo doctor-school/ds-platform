@@ -15,7 +15,8 @@
 # and still exit with a portal error during cleanup (#5055).
 # Pin the same pgBackRest as ../pgbackrest/Dockerfile for repository compatibility.
 # Locked buckets need pgBackRest >= 2.59.2 (infra/deploy/RECOVERY.md §1.4).
-# Digest of 0.8.7-pg17-bookworm to keep the existing vector library on PG 17.12.
+# PostgreSQL 17.12 with pgvector 1.0.0 for new databases (#5345).
+# Switching images leaves existing extension catalog versions unchanged.
 FROM pgvector/pgvector:pg17-bookworm@sha256:0a878d7e36210c23fc5a08d526a399a0c27726ac33e739e3dbfc78f5dea106ba
 
 ARG PGBACKREST_PACKAGE=2.60.0-1.pgdg12+1

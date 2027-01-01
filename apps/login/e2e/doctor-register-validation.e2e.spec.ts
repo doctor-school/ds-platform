@@ -24,9 +24,8 @@ const DOOR = doorPath("doctor", "register");
  * table, `packages/auth-flow/src/fields/fields.test.ts` for its react-hook-form
  * projection). What only a browser can prove is what the DOCTOR meets: which
  * message appears in which slot, that the password hint and its error share ONE
- * slot (003 EARS-37, owner decision Б — hint OR error, never both), that a
- * pasted promo code is trimmed rather than rejected, and — the reason LD-9
- * exists — that the confirmation code accepts what a phone keyboard actually
+ * slot (003 EARS-37, owner decision Б — hint OR error, never both), and — the
+ * reason LD-9 exists — that the confirmation code accepts what a phone keyboard actually
  * produces.
  *
  * Backend-free tier (`playwright.ci.config.ts`): the `/v1/*` commands are
@@ -47,8 +46,6 @@ const PASSWORD_HINT = "Не менее 8 символов.";
 // its words (`design-source/auth.dc.html:171,424`).
 const PASSWORD_TOO_SHORT = PASSWORD_HINT;
 const EMAIL_MALFORMED = "Введите корректный адрес электронной почты.";
-const PROMO_TOO_LONG =
-  "Промокод длиннее 64 символов — проверьте, что скопировали только код.";
 
 /**
  * The message slot a control is described by.
@@ -139,33 +136,6 @@ test.describe("021 EARS-11: per-field validation on the registration door", () =
       PASSWORD_HINT,
     );
     await expect(password).not.toHaveAttribute("aria-invalid", "true");
-  });
-
-  test("021 EARS-11.3: an over-long promo code is stated, a pasted one is trimmed, and the bound itself is accepted", async ({
-    page,
-  }) => {
-    await page.goto(DOOR);
-
-    const promo = page.getByTestId("register-promo");
-    await promo.fill("D".repeat(65));
-    await promo.blur();
-    await expect(await messageSlot(page, "register-promo")).toContainText(
-      PROMO_TOO_LONG,
-    );
-
-    // Trim, not rejection: the paste case design §7 asks for. Trimming happens
-    // on BLUR so an interior space stays typable.
-    await promo.fill("  DS-2026  ");
-    await promo.blur();
-    await expect(promo).toHaveValue("DS-2026");
-    await expect(page.getByText(PROMO_TOO_LONG)).toHaveCount(0);
-    await expect(promo).not.toHaveAttribute("aria-invalid", "true");
-
-    // The bound is inclusive — 64 is a valid promo code, not a long one.
-    await promo.fill("D".repeat(64));
-    await promo.blur();
-    await expect(page.getByText(PROMO_TOO_LONG)).toHaveCount(0);
-    await expect(promo).not.toHaveAttribute("aria-invalid", "true");
   });
 });
 

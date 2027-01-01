@@ -123,6 +123,10 @@ describe("DOCTOR_AUTH_FLOW: the sign-up door's host statement", () => {
     });
   });
 
+  it("021 LD-7 (#5347): this host offers no promo-code field until #1544 can use its value", () => {
+    expect(DOCTOR_AUTH_FLOW.register.promoField).toBe(false);
+  });
+
   it("#2027: the host restates no auth wording — every sentence is the package's", () => {
     expect(DOCTOR_AUTH_FLOW.copy).toBeUndefined();
     expect(resolveAuthFlowCopy(DOCTOR_AUTH_FLOW)).toBe(DEFAULT_AUTH_FLOW_COPY);

@@ -85,6 +85,7 @@ import {
 import { AuthError } from "../client/auth-client";
 import { resolveAuthFlowCopy } from "../copy";
 import type { AuthFlowHostConfig } from "../host-config";
+import { DOCTOR_AUTH_FLOW } from "../hosts/doctor.host-config";
 import {
   ACADEMY_FIXTURE,
   DOCTOR_FIXTURE,
@@ -757,6 +758,19 @@ describe("021 EARS-7/12: the unmet condition, and the statement that cannot be s
 });
 
 describe("gate rows 9 and 61: the slots a host either words or does not have", () => {
+  it("021 LD-7 (#5347): the SHIPPED doctor host offers no promo box, and its registration is accepted without one", async () => {
+    await submitForm(DOCTOR_AUTH_FLOW);
+
+    expect(
+      Array.from(
+        document.querySelectorAll('input:not([type="checkbox"])'),
+        (input) => input.getAttribute("data-testid"),
+      ),
+    ).toEqual(["register-email", "register-password"]);
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    expect(lastBody()).not.toHaveProperty("promoCode");
+  });
+
   it("gate row 9: the promo box stands on the host that words one, and nowhere else", async () => {
     await renderDoor(DOCTOR_FIXTURE);
     expect(screen.getByTestId("register-promo")).toBeInTheDocument();

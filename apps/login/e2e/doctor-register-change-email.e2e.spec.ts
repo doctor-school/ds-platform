@@ -22,7 +22,6 @@ import {
 
 const EMAIL = "doctor@clinic.ru";
 const PASSWORD = "correct horse battery";
-const PROMO = "PROMO-2026";
 const CONFIRM_ROUTE = hostRoute("/v1/storefront/doctor/verify");
 
 /** Tick a consent through its label — the hit area of the checkbox primitive. */
@@ -50,7 +49,6 @@ async function fillAndSubmit(page: Page) {
   await page.goto(doorPath("doctor", "register"));
   await page.getByTestId("register-email").fill(EMAIL);
   await page.getByTestId("register-password").fill(PASSWORD);
-  await page.getByTestId("register-promo").fill(PROMO);
   await tick(page, "register-medworker");
   await tick(page, "register-partner-data");
   await markDocument(page);
@@ -93,7 +91,6 @@ test.describe("003 EARS-24: the in-place code step on the sign-in host", () => {
 
     await expect(page.getByTestId("register-email")).toHaveValue(EMAIL);
     await expect(page.getByTestId("register-password")).toHaveValue(PASSWORD);
-    await expect(page.getByTestId("register-promo")).toHaveValue(PROMO);
     await expect(page.getByTestId("register-medworker")).toBeChecked();
     await expect(page.getByTestId("register-partner-data")).toBeChecked();
     expect(await isSameDocument(page)).toBe(true);
@@ -165,7 +162,6 @@ test.describe("003 EARS-24: the in-place code step on the sign-in host", () => {
     await expect(page.getByTestId("register-submit")).toBeVisible();
     await expect(page.getByTestId("register-email")).toHaveValue("");
     await expect(page.getByTestId("register-password")).toHaveValue("");
-    await expect(page.getByTestId("register-promo")).toHaveValue("");
     await expect(page.getByTestId("register-medworker")).not.toBeChecked();
     await expect(page.getByTestId("register-partner-data")).not.toBeChecked();
   });
@@ -179,6 +175,5 @@ test.describe("003 EARS-24: the in-place code step on the sign-in host", () => {
     const other = await context.newPage();
     await other.goto(doorPath("doctor", "register"));
     await expect(other.getByTestId("register-email")).toHaveValue("");
-    await expect(other.getByTestId("register-promo")).toHaveValue("");
   });
 });

@@ -135,7 +135,6 @@ test.describe("021 EARS-4: the mandatory medical-worker declaration", () => {
 
     await page.getByTestId("register-email").fill("doctor@clinic.ru");
     await page.getByTestId("register-password").fill("supersecret1");
-    await page.getByTestId("register-promo").fill("DS-2026");
     await page.getByTestId("register-password").blur();
 
     // No «complete the rest and we will ask later» path exists: with the whole

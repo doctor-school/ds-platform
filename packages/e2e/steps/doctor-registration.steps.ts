@@ -359,7 +359,7 @@ When(
 );
 
 Then(
-  "the doctor storefront renders no form and the browser reaches the sign-in host's registration form with the promo field and the two-tier consents",
+  "the doctor storefront renders no form and the browser reaches the sign-in host's registration form with the two-tier consents",
   async ({ page }) => {
     await reachRegistrationForm(page);
     const storefrontDocuments = journeyOf(page).documents.filter(
@@ -373,7 +373,6 @@ Then(
     for (const response of storefrontDocuments) {
       expect(response.status(), response.url()).toBe(303);
     }
-    await expect(page.getByTestId("register-promo")).toBeVisible();
     const access = page.getByTestId("registration-consent-access");
     await expect(access.getByTestId("register-medworker")).toHaveCount(1);
     await expect(access.getByTestId("register-partner-data")).toHaveCount(1);
@@ -651,7 +650,7 @@ Then("that card carries no back-navigation control", async ({ page }) => {
 });
 
 Then(
-  "the form asks only for email, password and an optional promo code",
+  "the form asks only for email and password",
   async ({ page }) => {
     const fields = await page
       .getByTestId("registration-form")
@@ -661,14 +660,7 @@ Then(
       .evaluateAll((nodes) =>
         nodes.map((node) => node.getAttribute("data-testid")),
       );
-    expect(fields.sort()).toEqual([
-      "register-email",
-      "register-password",
-      "register-promo",
-    ]);
-    const promo = page.getByTestId("register-promo");
-    await expect(promo).not.toHaveAttribute("required", /.*/);
-    await expect(promo).not.toHaveAttribute("aria-required", "true");
+    expect(fields.sort()).toEqual(["register-email", "register-password"]);
   },
 );
 

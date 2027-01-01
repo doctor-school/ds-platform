@@ -353,6 +353,17 @@ describe("<RegisterCard>", () => {
     ).toBeTruthy();
   });
 
+  it("021 design §7 (#5347): the promo field trims on blur and leaves an interior space typable", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderCard({ promo: { label: "Promo code", testId: "register-promo" } });
+    const promo = screen.getByTestId("register-promo");
+
+    await user.type(promo, "  DS 2026  ");
+    expect(promo).toHaveValue("  DS 2026  ");
+    await user.tab();
+    expect(promo).toHaveValue("DS 2026");
+  });
+
   it("#2027: the partner-link plate renders under the promo field, only when supplied", () => {
     renderCard({ promo: { label: "Promo code" } });
     expect(screen.queryByTestId("partner-plate")).toBeNull();

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import {
   readFileSync,
+  utimesSync,
   writeFileSync,
   appendFileSync,
   mkdirSync,
@@ -638,6 +639,11 @@ export async function bootCongress(title: string) {
           resolve(assets, "privacy-policy.txt"),
           resolve(dir, "privacy/policy.txt"),
         );
+        // nginx answers with the file's time as `Last-Modified`, and the clock
+        // below follows it: the day of the run may lie outside the window.
+        const republishedAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        for (const file of ["privacy/index.html", "privacy/policy.txt"])
+          utimesSync(resolve(dir, file), republishedAt, republishedAt);
         const publication = await fetch(`http://127.0.0.1:${port}/privacy/`);
         const html = await publication.text();
         expect(publication.status).toBe(200);

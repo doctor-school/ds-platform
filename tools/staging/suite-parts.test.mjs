@@ -468,6 +468,27 @@ describe("5178: one verdict over all parts", () => {
     assert.match(merge({ staff: part("staff", { verdict }) }).description, /; Kinescope outage: 1 repeat$/);
   });
 
+  it("a part with red live legs, four that lost the stage and two outages fit into GitHub's 140 characters", () => {
+    const empty = { died: [], exited: [], axeBlocking: [], suiteExited: false };
+    const staff = part("staff", {
+      live: ["a", "b"].map((n) => ({ name: `live/admin/${n}`, ok: false, state: "fail", launched: true, detail: "x" })),
+      reports: {
+        "live/admin/room-polls": slimReport(GREEN("doctor", "t", "unexpected")),
+      },
+      verdict: {
+        ...empty,
+        exited: ["live/admin/event-lifecycle", "live/admin/room-polls"],
+        suiteExited: true,
+        unstable: [{ leg: "suite", title: ["t"] }],
+        providers: [{ provider: "Kinescope", repeats: 2, down: true }, { provider: "Kinescope", repeats: 2, down: true }],
+      },
+    });
+    const lost = Object.fromEntries(PART_NAMES.filter((n) => n !== "staff").map((n) => [n, part(n, { lost: true, reports: {} })]));
+    const { description } = merge({ staff, ...lost });
+    assert.ok(description.length <= 140, `${description.length}: ${description}`);
+    assert.match(description, /courses, doors, content, model lost stage/);
+  });
+
   it("hands over names and outcomes only: no error text, small enough for a job's env", () => {
     const text = encodePartResult({ reports: { suite: slimReport(GREEN("a", "t", "unexpected")) } });
     assert.doesNotMatch(JSON.stringify(decodePartResult(text)), /secret/);

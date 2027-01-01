@@ -2334,7 +2334,9 @@ export async function runSlotCommand({
   }
   if (options.command === "agent-courses") {
     // #5178: this one account and nothing else — no golden account, no session, no slot —
-    // so it may run while a suite works on the slot.
+    // so it may run while a suite works on the slot, but not while a converge of `main` or,
+    // for a PR slot, of any PR slot runs: when both enrol the first factor, the file keeps
+    // the secret of one and the IdP the factor of the other, and later converges say `kept`.
     const goldenSubjects = await effects.idp({
       op: "golden-subjects",
       label: "read the golden subjects",

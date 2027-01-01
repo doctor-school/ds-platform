@@ -1169,7 +1169,9 @@ the first converge of an account, and after every new password or factor, copy t
 the secrets of its GitHub Environment. The password is stored before the first IdP write
 and the TOTP secret before verification, so converge can resume after a failure.
 `pnpm stage:slot agent-courses <slot>` converges the admin of `courses` alone: no golden account, no
-session and no slot changes, so it may run beside a suite. Use it to have the account, and its values
+session and no slot changes, so it may run beside a suite, but not while a converge of `main` or, for
+a PR slot, of any PR slot runs: when both enrol the first factor, the stored secret and the one at the
+IdP can differ for good, and later converges keep both. Use it to have the account, and its values
 in the GitHub Environment, before the commit that needs them reaches `main`.
 After an external factor reset, remove that account's stored TOTP line and rerun
 `reset-identities` to re-enroll it.

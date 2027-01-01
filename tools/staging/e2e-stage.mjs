@@ -811,7 +811,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * from the end (axe first, failing tiers last) into `+N more`, a group with no name
  * left shows its count, then every group takes its short form
  * (`; 4 died; 4 exited; KJ 2 rows; 1 axe`), then the counts and the prefix
- * shorten (`no suite report; 1130p/12f/838s`).
+ * shorten (`no suite report; 1130p/12f/838s`), and at last the end is cut off.
  */
 export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) {
   const totals = { passed: 0, failed: 0, skipped: 0 };
@@ -935,9 +935,10 @@ export function suiteStatusDescription({ suite, live = [], verdict = {} } = {}) 
     return out;
   };
   candidates.push(shortFlags(assemble(short)), shortFlags(assemble(short, true)));
+  // GitHub refuses a longer one, and the commit would stay without a verdict.
   return (
     candidates.find((text) => text.length <= STATUS_DESCRIPTION_MAX) ??
-    candidates[candidates.length - 1]
+    `${candidates.at(-1).slice(0, STATUS_DESCRIPTION_MAX - 1)}…`
   );
 }
 

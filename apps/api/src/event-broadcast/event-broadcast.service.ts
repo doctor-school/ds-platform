@@ -28,8 +28,12 @@ import {
   keepOne,
   underRowLease,
 } from "../integrations/kinescope/record-first.js";
-import { ACTIVE_EVENT, type Tx, writeStream } from "./events.repository.js";
-import { KinescopeBroadcastNotReadyError } from "./kinescope-broadcast.errors.js";
+import {
+  ACTIVE_EVENT,
+  type Tx,
+  writeStream,
+} from "../events/events.repository.js";
+import { KinescopeBroadcastNotReadyError } from "./event-broadcast.errors.js";
 
 // 007 EARS-29, EARS-30, EARS-33 (007 design, «Amendment — 2026-12-30») — the record
 // of an event's Kinescope broadcast, over the record-first rules of 024 §10.2:

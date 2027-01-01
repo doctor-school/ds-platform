@@ -78,7 +78,7 @@ import {
   typingZoneOf,
 } from "./event-city.js";
 import { EventClassificationError } from "./event-classification.js";
-import { KinescopeBroadcastService } from "./kinescope-broadcast.service.js";
+import { KinescopeBroadcastService } from "../event-broadcast/event-broadcast.service.js";
 import { EventRegistrantNotices } from "./event-registrant-notices.js";
 import { eventEconomyFacts } from "./event-economy-facts.js";
 import { publicSpecialtyNames } from "./event-specialties.js";

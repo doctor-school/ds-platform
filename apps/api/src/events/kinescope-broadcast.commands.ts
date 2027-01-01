@@ -14,8 +14,8 @@ import {
   KinescopeBroadcastNotReadyError,
   KinescopeNotConfiguredError,
   KinescopeUnavailableError,
-} from "./kinescope-broadcast.errors.js";
-import { KinescopeBroadcastService } from "./kinescope-broadcast.service.js";
+} from "../event-broadcast/event-broadcast.errors.js";
+import { KinescopeBroadcastService } from "../event-broadcast/event-broadcast.service.js";
 
 /** One row per showing of the stream key, without the key (007 EARS-31). */
 export const STREAM_KEY_SHOWN_AUDIT_TYPE = "event.stream_key_shown";

@@ -51,7 +51,7 @@ Spec: `apps/docs/content/specs/features/024-learning-module-path/024-design.md`
 
 The upload, the handoff machine and their sweep live with their consumer in
 `apps/api/src/learning/video/`; the broadcast of an event and its sweep in
-`apps/api/src/events/` (`kinescope-broadcast.*`).
+`apps/api/src/event-broadcast/`.
 
 An api that must not reach Kinescope runs over the HTTP double
 `packages/e2e/doubles/kinescope-api.mjs`, as the admin journeys do in CI. A local api

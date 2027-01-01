@@ -11,8 +11,8 @@ import {
   type KinescopeApi,
   type KinescopeConfig,
 } from "../../src/integrations/kinescope/kinescope.types.js";
-import { KinescopeBroadcastService } from "../../src/events/kinescope-broadcast.service.js";
-import { KinescopeBroadcastSweep } from "../../src/events/kinescope-broadcast.sweep.js";
+import { KinescopeBroadcastService } from "../../src/event-broadcast/event-broadcast.service.js";
+import { KinescopeBroadcastSweep } from "../../src/event-broadcast/event-broadcast.sweep.js";
 import { KinescopeDouble } from "../../../../packages/e2e/doubles/kinescope-api.mjs";
 import {
   bootHarness,

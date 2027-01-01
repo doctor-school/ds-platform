@@ -46,7 +46,7 @@
       "rules": ["007 EARS-29", "007 EARS-30", "007 EARS-33"],
       "code": [
         "apps/admin/components/kinescope-broadcast-block.tsx",
-        "apps/api/src/events/kinescope-broadcast.service.ts"
+        "apps/api/src/event-broadcast/event-broadcast.service.ts"
       ],
       "live_check": "На стенде: выбрать «Kinescope», нажать «Создать трансляцию» — появится «Трансляция готова»"
     }

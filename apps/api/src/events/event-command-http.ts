@@ -22,7 +22,7 @@ import {
   KinescopeBroadcastNotReadyError,
   KinescopeNotConfiguredError,
   KinescopeUnavailableError,
-} from "./kinescope-broadcast.errors.js";
+} from "../event-broadcast/event-broadcast.errors.js";
 
 // The HTTP half every admin command on an event shares (007 design §7): the acting
 // account, the precondition and the domain refusals as their answers.

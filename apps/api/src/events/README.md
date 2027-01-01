@@ -343,14 +343,7 @@ The platform creates the broadcast itself; nobody types its reference. `PUT …/
 takes `{ provider: "kinescope" }` alone and sets the event's own `ready` broadcast, else
 409 `KINESCOPE_BROADCAST_NOT_READY`. Spec: 007 design, «Amendment — 2026-12-30».
 
-- `kinescope-broadcast.service.ts` — the record (`event_kinescope_broadcasts`), by the
-  record-first rules of `../integrations/kinescope/record-first.ts`: committed before the
-  call, looked up before a repeat, one pass at a time. `endWithEvent` runs inside the
-  transaction of the close and of the cancellation (`EventsService.endOfEvent`); the calls
-  go out after the commit. The read of the recordings (014 EARS-37, #4988) goes into
-  `finishInKinescope`, between its two calls.
-- `kinescope-broadcast.sweep.ts` — every `KINESCOPE_RECONCILE_EVERY_MIN`: what is being
-  created or finished, and late duplicates for 24 hours.
+- `../event-broadcast/` — the record, the calls to Kinescope and the sweep.
 - `kinescope-broadcast.commands.ts`, `kinescope-broadcast.admin.controller.ts` —
   `GET`/`POST /v1/admin/events/:id/kinescope-broadcast`, `POST …/check`, `POST …/ingest`.
 - **The stream key is a secret.** Only `…/ingest` answers with it, `no-store`, after one

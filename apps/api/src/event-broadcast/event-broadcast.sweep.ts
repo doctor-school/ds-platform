@@ -5,7 +5,7 @@ import {
   type KinescopeConfig,
 } from "../integrations/kinescope/kinescope.types.js";
 import { KinescopeReconcileSweep } from "../integrations/kinescope/reconcile-sweep.js";
-import { KinescopeBroadcastService } from "./kinescope-broadcast.service.js";
+import { KinescopeBroadcastService } from "./event-broadcast.service.js";
 
 /** 007 EARS-30, EARS-33 — the sweep of 024 §10.3 over the broadcasts of events. */
 @Injectable()

@@ -129,10 +129,9 @@ describe("023 — the school screen beyond lessons", () => {
     const { unmount } = show(read({}));
     expect(section().getByText("Разборы ваших случаев")).toBeInTheDocument();
     expect(section().getByText("Для лучших выпускников")).toBeInTheDocument();
-    expect(section().getByRole("link", { name: "Пётр Петров" })).toHaveAttribute(
-      "href",
-      "/experts/petrov",
-    );
+    expect(
+      section().getByRole("link", { name: "Пётр Петров Ортопед" }),
+    ).toHaveAttribute("href", "/experts/petrov");
     expect(document.body).not.toHaveTextContent("Наставник школы");
     unmount();
     show(read({}, { internshipOffer: null }));

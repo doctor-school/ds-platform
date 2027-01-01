@@ -242,7 +242,9 @@ describe("the projects section", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     await waitFor(() =>
-      expect(screen.getByRole("link", { name: "Проект 1" })).toBeTruthy(),
+      expect(
+        screen.getByRole("link", { name: "Проект Проект 1 Куратор школа" }),
+      ).toBeTruthy(),
     );
     expect(screen.queryByRole("alert")).toBeNull();
     expect(fetchMock.mock.lastCall?.[0]).toContain("/experts/anna/projects");
@@ -428,7 +430,9 @@ describe("the page on each site", () => {
     const { retry: again } = hostOf(DOCTOR);
     render(await again({ section: "projects", slug: "anna" }));
     expect(
-      screen.getByRole("link", { name: "Проект 1" }).getAttribute("href"),
+      screen
+        .getByRole("link", { name: "Проект Проект 1 Куратор школа" })
+        .getAttribute("href"),
     ).toBe("https://academy.example/projects/project-1");
     await expect(again({ section: "projects", slug: "" })).rejects.toThrow();
     await expect(

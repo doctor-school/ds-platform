@@ -25,6 +25,18 @@ function props(overrides: Partial<ExpertCardProps> = {}): ExpertCardProps {
 }
 
 describe("ExpertCard", () => {
+  it("031 EARS-19: the link names all visible lines, without repeating the portrait name or reading decorative initials", () => {
+    const card = props({
+      href: "/experts/anna",
+      photoUrl: "https://cdn.example/anna.jpg",
+    });
+    const { rerender } = render(<ExpertCard {...card} />);
+    const name = `${card.name} ${card.role} ${card.credentials} ${card.affiliation} Проект «Кто стоит за брендом»`;
+    expect(screen.getByRole("link")).toHaveAccessibleName(name);
+    rerender(<ExpertCard {...card} photoUrl={null} />);
+    expect(screen.getByRole("link")).toHaveAccessibleName(name);
+  });
+
   it("029 EARS-14: when the expert has a photo, system shall render it at a 3:4 ratio", () => {
     const { container } = render(
       <ExpertCard {...props({ photoUrl: "https://cdn.example/a.jpg" })} />,

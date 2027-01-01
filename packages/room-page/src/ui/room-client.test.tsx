@@ -117,7 +117,7 @@ describe("006 EARS-11: a saved name — the room composes with the host values",
   it("006 EARS-12 / EARS-15: the chrome slot holds the shell's cluster — the theme toggle and the initials chip linking to /account", () => {
     render(<RoomClient {...PROPS} displayName="Иван Петров" />);
     const chip = screen.getByTestId("room-avatar");
-    expect(chip).toHaveAttribute("aria-label", "Ваш профиль: Иван Петров");
+    expect(chip).toHaveAccessibleName("Ваш профиль: Иван Петров ИП");
     expect(chip).toHaveAttribute("href", "/account");
     expect(chip).toHaveTextContent("ИП");
     expect(chip.className).toContain("hidden");

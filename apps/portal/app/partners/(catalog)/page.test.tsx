@@ -94,7 +94,10 @@ const open = async (query: Record<string, string | string[]> = {}) =>
 const signIn = () => {
   cookie = "__Host-ds_session=sid";
 };
-const card = (n: number) => screen.getByRole("link", { name: `Партнёр ${n}` });
+const card = (n: number, counts = "") =>
+  screen.getByRole("link", {
+    name: `Партнёр ${n} Инвестор${counts ? ` ${counts}` : ""}`,
+  });
 const invite = () => screen.queryByText("Здесь может быть ваша организация");
 const markup = (container: HTMLElement) =>
   container.innerHTML.replace(/_r_[0-9a-z]+_/g, "");
@@ -112,9 +115,9 @@ describe("032 the partners catalogue", () => {
     expect(screen.getByTestId("list-count")).toHaveTextContent(
       "Всего: 62 партнёра · показаны первые 2",
     );
-    expect(card(1)).toHaveAttribute("href", "/partners/partner-1");
-    expect(card(1)).toHaveTextContent(/3 проекта$/);
-    expect(card(2)).toHaveTextContent(/^П2Партнёр 2Инвестор$/);
+    expect(card(1, "3 проекта")).toHaveAttribute("href", "/partners/partner-1");
+    expect(card(1, "3 проекта")).toHaveTextContent(/3 проекта$/);
+    expect(card(2)).toHaveTextContent(/^П2Партнёр 2 Инвестор$/);
     expect(asked[0]!.url.search).toBe("?limit=24");
   });
 
@@ -141,13 +144,17 @@ describe("032 the partners catalogue", () => {
   it("032 EARS-29: a guest causes the public read alone and is told nothing about events", async () => {
     const { container } = await open();
     expect(paths()).toEqual([LIST]);
-    expect(container.innerHTML).not.toMatch(/мероприят|eventCount|event-counts|войд/i);
+    expect(container.innerHTML).not.toMatch(
+      /мероприят|eventCount|event-counts|войд/i,
+    );
   });
 
   it("032 EARS-32: a signed-in visitor sees the number of events beside the projects, unless it is zero, from one private read", async () => {
     signIn();
     await open({ count: "48", q: "партнёр" });
-    expect(card(1)).toHaveTextContent(/3 проекта · 2 мероприятия$/);
+    expect(card(1, "3 проекта · 2 мероприятия")).toHaveTextContent(
+      /3 проекта · 2 мероприятия$/,
+    );
     expect(card(2)).not.toHaveTextContent(/мероприят/);
     const reads = asked.filter(({ url }) => url.pathname === COUNTS);
     expect(reads).toHaveLength(1);
@@ -180,7 +187,7 @@ describe("032 the partners catalogue", () => {
     ][]) {
       answers[COUNTS] = broken;
       await open();
-      expect(card(1)).toHaveTextContent(/3 проекта$/);
+      expect(card(1, "3 проекта")).toHaveTextContent(/3 проекта$/);
       expect(screen.queryByRole("alert")).toBeNull();
       expect(invite()).toBeTruthy();
       cleanup();

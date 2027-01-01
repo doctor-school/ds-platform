@@ -166,9 +166,9 @@ describe("LessonCompositionScreen — the events of a lesson", () => {
   it("EARS-61: moves and removes an event by the relation, whatever the gaps between positions", async () => {
     const transport = mount([eventRow(1, "Первое"), eventRow(4, "Второе")], {}, "published");
     const root = within(await section());
-    expect(root.getByRole("button", { name: "Поднять событие 1" })).toBeDisabled();
-    expect(root.getByRole("button", { name: "Опустить событие 2" })).toBeDisabled();
-    fireEvent.click(root.getByRole("button", { name: "Поднять событие 2" }));
+    expect(root.getByRole("button", { name: "Выше — Поднять событие 1" })).toBeDisabled();
+    expect(root.getByRole("button", { name: "Ниже — Опустить событие 2" })).toBeDisabled();
+    fireEvent.click(root.getByRole("button", { name: "Выше — Поднять событие 2" }));
     await waitFor(() =>
       expect(transport.reorderLessonEvents).toHaveBeenCalledWith(AID.lesson, [RELATION(4), RELATION(1)], VERSION),
     );
@@ -314,7 +314,7 @@ describe("024 EARS-65 — what the events of a lesson require", () => {
       expect(control).toBeDisabled();
     expect(screen.getByLabelText("Отметить участие врача: почта его аккаунта")).toBeEnabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Опустить событие 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ниже — Опустить событие 1" }));
     await waitFor(() =>
       expect(transport.reorderLessonEvents).toHaveBeenCalledWith(AID.lesson, [RELATION(2), RELATION(1)], VERSION),
     );

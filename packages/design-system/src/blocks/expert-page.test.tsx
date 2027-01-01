@@ -113,7 +113,9 @@ describe("ExpertCard with a page", () => {
         project="Ортобиология"
       />,
     );
-    const link = screen.getByRole("link", { name: "Анна Соколова" });
+    const link = screen.getByRole("link", {
+      name: "Анна Соколова Хирург Проект «Ортобиология»",
+    });
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(link.getAttribute("href")).toBe("/experts/anna");
     expect(link.textContent).toContain("Хирург");
@@ -139,8 +141,12 @@ describe("ExpertProjects", () => {
         projectPage="https://academy.example/projects"
       />,
     );
-    const first = screen.getByRole("link", { name: "Ортобиология" });
-    const second = screen.getByRole("link", { name: "Клуб хирургов" });
+    const first = screen.getByRole("link", {
+      name: "Проект Ортобиология Куратор",
+    });
+    const second = screen.getByRole("link", {
+      name: "Проект Клуб хирургов Участник курс · клуб",
+    });
     expect(first.getAttribute("href")).toBe(
       "https://academy.example/projects/a",
     );

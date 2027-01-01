@@ -16,6 +16,7 @@ import {
 import {
   addDeskParticipant,
   registerDoctorThroughPlatform,
+  rowControl,
 } from "./support/congress-roster";
 import { twoDayEvent } from "./support/event-days";
 import { expectOneLineValue } from "./support/one-line-value";
@@ -143,11 +144,6 @@ function nameCells(page: Page): Locator {
       .getByTestId("roster-table")
       .locator("[data-testid='roster-cell-fullName']"),
   );
-}
-
-/** The visible row-activation control of one participant (table or phone card). */
-function rowControl(page: Page, name: string): Locator {
-  return visible(page.getByRole("button", { name, exact: true }));
 }
 
 function card(page: Page): Locator {

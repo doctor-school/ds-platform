@@ -412,7 +412,9 @@ async function answer(page: Page, right: boolean, evidence: boolean): Promise<st
         await tap(MATCH.pairs[i]![0]);
         await tap(MATCH.pairs[right ? i : (i + 1) % MATCH.pairs.length]![1]);
       }
-      await expect(page.getByRole("button", { name: new RegExp(`^${MATCH.pairs[0][1]} — в паре \\d`) })).toBeVisible();
+      await expect(page.getByRole("button", {
+        name: new RegExp(`^Пара [1-3]\\. ${MATCH.pairs[0][1]}\\. Нажмите, чтобы разорвать пару\\.$`),
+      })).toBeVisible();
       break;
     }
   }

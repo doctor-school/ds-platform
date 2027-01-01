@@ -19,7 +19,9 @@ const FULL = {
 describe("OrganisationCard", () => {
   it("032 EARS-21, EARS-27: the whole card is one link named by the organisation, with a logo that does not repeat the name", () => {
     const { container } = render(<OrganisationCard {...FULL} />);
-    const link = screen.getByRole("link", { name: "Ортелла Биотех" });
+    const link = screen.getByRole("link", {
+      name: `Ортелла Биотех Инвестор · Клиническая площадка ${FULL.description} 3 проекта`,
+    });
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(link).toHaveAttribute("href", "/partners/ortella");
     expect(container.firstElementChild).toBe(link);
@@ -41,7 +43,7 @@ describe("OrganisationCard", () => {
     );
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("ОБ")).toHaveAttribute("aria-hidden", "true");
-    expect(container).toHaveTextContent(/^ОБОртелла БиотехИнвестор$/);
+    expect(container).toHaveTextContent(/^ОБОртелла Биотех Инвестор$/);
   });
 
   it("032 EARS-21: a logo that does not load leaves the card of an organisation without one", () => {

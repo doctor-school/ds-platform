@@ -50,7 +50,8 @@ const SHELL: StorefrontShellConfig = {
   search: { placeholder: "…", action: "/search" },
   nav: [{ label: "Эфиры", href: "/events" }],
   footer: {
-    /* column headings, documents, the single cross link, the foot-note,
+    /* column headings, documents, the single cross link, the foot-note, the
+       copyright holder (the footer adds the current Moscow year itself),
        and the giant wordmark with its container-query font size */
   },
 };

@@ -93,7 +93,8 @@ export function doctorShellConfig(
       /** The note makes no statement about money, price or who pays (017
        *  «Amendment — 2026-11-10», owner hard rule) — no sponsor, funding or
        *  free-of-charge wording here. */
-      note: ["Образование для врачей.", "© Doctor.School, 2026"],
+      note: ["Образование для врачей."],
+      copyright: "© Doctor.School",
       giant: { text: "Doctor.School", fontSize: "min(15.07cqw,240px)" },
     },
   };

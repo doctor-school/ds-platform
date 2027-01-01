@@ -142,7 +142,8 @@ export function academyShellConfig(
         href: `${doctorOrigin}/`,
         note: t("footerCrossNote"),
       },
-      note: [t("footerNoteBrand"), t("footerNoteCopyright")],
+      note: [t("footerNoteBrand")],
+      copyright: t("footerNoteCopyright"),
       giant: { text: t("footerGiant"), fontSize: "min(8.76cqw,150px)" },
     },
 

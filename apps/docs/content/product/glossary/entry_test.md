@@ -1,6 +1,6 @@
 ---
 title: "входной тест (entry test)"
-description: "The test a lesson opens with: it shows what the doctor knows before the learning."
+description: "The test before the learning of a lesson: it shows what the doctor already knows."
 lang: en
 ---
 
@@ -9,8 +9,8 @@ lang: en
 **Bounded context:** learning · **Canonical id:** `entry_test`
 
 The **entry test** («входной тест») comes **before the learning**. WHILE the rules
-require it, the other steps of the lesson open once it is submitted, whatever the
-result; whether it counts toward the lesson is a setting (024 EARS-8, EARS-18).
+require it, the steps after it in the lesson open once it is submitted, whatever the
+result, and a step before it, such as a story episode, opens as usual; whether it counts toward the lesson is a setting (024 EARS-8, EARS-18).
 
 It is a step of the path even when it does not count toward the lesson, so the progress
 of the course includes it (024 EARS-14).

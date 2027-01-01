@@ -242,8 +242,8 @@ export class LearningCourseEvaluator implements LearningEvalContext {
     };
     const [first = "immediate", ...rest] = steps.map(kindOf);
     if (first !== "immediate" || new Set(rest).size > 1) return null;
-    // EARS-18 — a required entry test holds the other steps until it is submitted.
-    if (waitsForEntry && (entry > 0 || rest[0] === "immediate")) return null;
+    // EARS-18 — a required entry test holds the steps after it, which an order alone already says.
+    if (waitsForEntry && entry < steps.length - 1 && rest[0] === "immediate") return null;
     const kind = rest[0] ?? "immediate";
     return kind === "immediate" || kind === "after-previous" ? { kind } : null;
   }
@@ -338,7 +338,7 @@ export class LearningCourseEvaluator implements LearningEvalContext {
    * EARS-21 — the steps whose own facts an unfinished item reads: by the
    * completion or the unlock rule of an item not done, by the unlock rule that
    * still holds the steps inside a done one, or by a submitted entry test that
-   * the lesson's other steps wait for (EARS-18). Whether the condition is met
+   * the steps after it wait for (EARS-18). Whether the condition is met
    * already does not matter.
    */
   private neededSteps(): Set<string> {
@@ -387,20 +387,21 @@ export class LearningCourseEvaluator implements LearningEvalContext {
         const lRef: LearningItemRef = { kind: "lesson", id: lesson.id };
         const lLock = this.lockOf(lRef, previousLessonDone, mLock);
         locks.set(lesson.id, lLock);
-        // EARS-18 — WHILE the rules require an entry test, the lesson's other
-        // steps stay locked until it is submitted, whatever its score; the
-        // submitted entry test lets the order pass on to the next step.
+        // EARS-18 — a required entry test holds only the steps after it: one
+        // before it would wait for the test that the order makes wait for it.
+        // The submitted entry test lets the order pass on, whatever its score.
         const entry = lesson.steps.find(isEntryTest);
         const entryHold: LearningLockReason | null =
           entry && this.setting("test.entryRequired", lRef) && !this.facts.attempted(entry.id)
             ? { kind: "entry-test", stepId: entry.id }
             : null;
+        let hold: LearningLockReason | null = null;
         let previousStepDone: boolean | undefined;
         for (const step of lesson.steps) {
           const sRef: LearningItemRef = { kind: "step", id: step.id };
-          const hold = step === entry ? null : entryHold;
           locks.set(step.id, lLock ?? hold ?? this.lockOf(sRef, previousStepDone, null));
           previousStepDone = this.done(sRef) || (step === entry && this.facts.attempted(step.id));
+          if (step === entry) hold = entryHold;
         }
         previousLessonDone = this.done(lRef);
       }

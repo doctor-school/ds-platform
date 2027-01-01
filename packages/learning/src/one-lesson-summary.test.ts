@@ -134,16 +134,24 @@ describe("023 EARS-11 — the rules summary of a course with one lesson speaks o
     },
   );
 
-  it("024 EARS-18: a required entry test leaves the order true only WHILE it is the first step", () => {
+  it("024 EARS-18: a required entry test keeps the steps in their order at any place; WHILE the order is free it holds the steps after it", () => {
     const required = at("course", COURSE, { "test.entryRequired": true });
-    expect(opens([required], ["entry", "exit", "exit"])).toBe(ORDER);
-    expect(opens([required], ["exit", "entry", "exit"])).toBe("");
-    expect(
-      opens(
-        [required, at("module", MODULE, { order: "free" })],
-        ["entry", "exit", "exit"],
-      ),
-    ).toBe("");
+    const free = [required, at("module", MODULE, { order: "free" })];
+    const PLACES = [
+      ["entry", "exit", "exit"],
+      ["exit", "entry", "exit"],
+      ["exit", "exit", "entry"],
+    ] as const;
+    expect(PLACES.map((kinds) => opens([required], kinds))).toEqual([
+      ORDER,
+      ORDER,
+      ORDER,
+    ]);
+    expect(PLACES.map((kinds) => opens(free, kinds))).toEqual([
+      "",
+      "",
+      opens([at("module", MODULE, { order: "free" })]),
+    ]);
   });
 
   it("023 EARS-11: a date of the whole course is told as before", () => {

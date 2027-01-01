@@ -34,6 +34,10 @@ import { requireLiveStandEnv } from "./support/live-stand-env";
  *    counts alert with the pass mark; a fail asks for a retake after the steps
  *    (reject), «Повторить тест» with every answer right passes it — «Входной
  *    тест сдан» (accept);
+ *  - EARS-18 (#5307) — the entry test is the second step and staff turn the
+ *    rule on in the rules editor: a new doctor opens the third step by its
+ *    address and reads what it waits for (reject), opens the first step,
+ *    submits the entry test and finishes the lesson (accept);
  *  - EARS-15, EARS-25 (#5276) — a lesson of 20 steps: at 1280, 768, 390 and
  *    320 px the strip goes on in further rows with nothing cut or overlapped,
  *    for a guest and a doctor, with JavaScript off too; the last step opened
@@ -299,6 +303,24 @@ async function addVideo(page: Page, lessonId: string, title: string): Promise<st
   return video.json.id as string;
 }
 
+async function addDownload(page: Page, lessonId: string): Promise<string> {
+  const file = await ok(
+    api(page, "POST", `${A}/learning/steps`, {
+      lessonId,
+      type: "download",
+      title: "Памятка",
+      durationMin: 5,
+      payload: { fileName: "pamyatka.pdf" },
+    }),
+    "download",
+  );
+  await ok(
+    api(page, "PUT", `${A}/learning/steps/${file.json.id}/media`, undefined, file.etag, "%PDF-1.4\n%%EOF\n"),
+    "download file",
+  );
+  return file.json.id as string;
+}
+
 async function addExitTest(page: Page, lessonId: string, title: string): Promise<string> {
   const exit = await ok(
     api(page, "POST", `${A}/learning/steps`, {
@@ -338,6 +360,17 @@ async function authorCourse(page: Page, counts: boolean): Promise<Course> {
   return made;
 }
 
+/** #5307 — one published course of one lesson: material → entry test → exit test; the entry test is not required yet. */
+async function authorEntrySecond(page: Page) {
+  const { courseId, slug, lessonId } = await draftCourse(page, `${RUN}s`);
+  const downloadId = await addDownload(page, lessonId);
+  const entryId = await addEntryTest(page, lessonId);
+  const exitId = await addExitTest(page, lessonId, "Итоговый тест");
+  await publishCourse(page, courseId, lessonId, {});
+  courses.push({ id: courseId, slug, entryId, videoId: downloadId });
+  return { courseId, slug, steps: [downloadId, entryId, exitId] as const };
+}
+
 /**
  * EARS-15 (#5276) — a lesson of 20 steps: the required entry test, videos each
  * with its test, a material at step 13; nothing but the entry test holds a step.
@@ -347,23 +380,8 @@ async function authorLongLesson(page: Page): Promise<{ slug: string; steps: stri
   const steps = [await addEntryTest(page, lessonId)];
   while (steps.length < 20) {
     const no = steps.length + 1;
-    if (no === 13) {
-      const file = await ok(
-        api(page, "POST", `${A}/learning/steps`, {
-          lessonId,
-          type: "download",
-          title: "Памятка",
-          durationMin: 5,
-          payload: { fileName: "pamyatka.pdf" },
-        }),
-        "download",
-      );
-      await ok(
-        api(page, "PUT", `${A}/learning/steps/${file.json.id}/media`, undefined, file.etag, "%PDF-1.4\n%%EOF\n"),
-        "download file",
-      );
-      steps.push(file.json.id as string);
-    } else if (no % 2 === 0) steps.push(await addVideo(page, lessonId, `Микролекция ${no}`));
+    if (no === 13) steps.push(await addDownload(page, lessonId));
+    else if (no % 2 === 0) steps.push(await addVideo(page, lessonId, `Микролекция ${no}`));
     else steps.push(await addExitTest(page, lessonId, `Тест ${no}`));
   }
   await publishCourse(page, courseId, lessonId, {
@@ -491,7 +509,7 @@ async function answerAll(page: Page, right: boolean) {
 test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("024 EARS-15/18/19: the other steps wait for the entry test; one that does not count, failed, opens them with a blind result — the score only", async ({ browser }) => {
+  test("024 EARS-15/18/19: the steps after the entry test wait for it; one that does not count, failed, opens them with a blind result — the score only", async ({ browser }) => {
     test.setTimeout(240_000);
     const c = await authorCourse(editor!, false);
     const page = await signedInDoctor(browser, "n");
@@ -596,6 +614,64 @@ test.describe("024 EARS-8/15/18 — the lesson's entry test", () => {
       page.getByText("Урок открыт, входной тест засчитан в урок. Дальше по шагам — начиная с микролекции.", { exact: true }),
     ).toBeVisible();
     await evidence(page, "entry-result-passed");
+    await page.context().close();
+  });
+
+  test("024 EARS-18: staff require an entry test that is the second step — a new doctor opens step 1, submits the test and finishes the lesson", async ({ browser }) => {
+    test.setTimeout(240_000);
+    const staff = editor!;
+    const c = await authorEntrySecond(staff);
+    const [downloadId, entryId, exitId] = c.steps;
+    const step = (id: string) => `${DOCTOR_URL}/courses/${c.slug}/steps/${id}`;
+
+    await staff.goto(`/learning/rules/course/${c.courseId}`);
+    await staff.getByRole("button", { name: "Изменить: Входной тест обязателен" }).click();
+    await staff.locator("label", { hasText: "Входной тест обязателен" }).click();
+    await staff.getByRole("button", { name: "Сохранить правила" }).click();
+    await staff.getByTestId("rule-change-dialog").getByRole("button", { name: "Применить изменение" }).click();
+    await expect(staff.getByTestId("rule-change-dialog")).toHaveCount(0);
+    await expect
+      .poll(async () => (await api(staff, "GET", `${A}/learning/rules/course/${c.courseId}`)).json.values["test.entryRequired"])
+      .toBe(true);
+    await shoot(staff, "admin-entry-required");
+
+    const page = await signedInDoctor(browser, "s");
+    // Reject: the step after the entry test, opened by its address, names the test it waits for.
+    await page.goto(step(exitId));
+    const held = page.getByTestId("entry-locked-step");
+    await expect(held.getByText("Шаг откроется после входного теста", { exact: true })).toBeVisible();
+    await expect(held.getByText(/^Входной тест — шаг 2 урока: /)).toBeVisible();
+    await expect(page.getByTestId("entry-lock-note")).toHaveText("Шаг 3 откроется после входного теста — при любом результате.");
+    await expect(page.getByRole("button", { name: "Начать тест" })).toHaveCount(0);
+    await evidence(page, "entry-second-held");
+
+    // Reject: the entry test waits for the step before it, not for itself.
+    await held.getByRole("link", { name: "К входному тесту" }).click();
+    await expect(page).toHaveURL(step(entryId));
+    await expect(page.getByText("Шаг откроется, когда будут пройдены предыдущие.", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("entry-test-intro")).toHaveCount(0);
+    await shoot(page, "entry-second-test-held-1280");
+
+    // Accept: the first step is open from the start, then the entry test, then the third step.
+    await page.goto(step(downloadId));
+    const popup = page.context().waitForEvent("page", { timeout: 5_000 }).catch(() => null);
+    await page.getByRole("link", { name: "Скачать" }).click();
+    await (await popup)?.close();
+    await expect(page.getByText("Материал открыт", { exact: true })).toBeVisible();
+    await evidence(page, "entry-second-step-1");
+    await page.getByRole("link", { name: "Дальше" }).click();
+    await page.getByRole("button", { name: "Начать входной тест" }).click();
+    await answerAll(page, false);
+    await expect(page.getByTestId("entry-test-result").getByRole("status").locator("b")).toHaveText("Ответы приняты");
+    await expect(page.getByTestId("entry-lock-note")).toHaveCount(0);
+    await evidence(page, "entry-second-submitted");
+    await page.getByRole("link", { name: "Перейти к шагу 3 — тест" }).click();
+    await expect(page).toHaveURL(step(exitId));
+    await page.getByRole("button", { name: "Начать тест" }).click();
+    await page.getByRole("radiogroup").getByText("Не раньше 9 месяцев", { exact: true }).click();
+    await page.getByRole("button", { name: "Ответить" }).click();
+    await expect(page.getByText("Урок пройден", { exact: true })).toBeVisible();
+    await shoot(page, "entry-second-lesson-done-1280");
     await page.context().close();
   });
 

@@ -74,14 +74,11 @@ export function EventCopyAction({
     );
   }
 
-  /** Why the typed start is refused at its field, `null` for an empty or a real one. */
-  const typedRefusal = () => {
-    const problem = dateTimeProblem(startsAt);
-    if (!problem) return null;
-    return problem === "impossible"
-      ? t("events.validation.dateTimeImpossible")
-      : t("events.validation.dateTimeUnfinished");
-  };
+  /** Why the typed start is refused at its field, `null` for an empty or a whole one. */
+  const typedRefusal = () =>
+    dateTimeProblem(startsAt)
+      ? t("events.validation.dateTimeUnfinished")
+      : null;
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

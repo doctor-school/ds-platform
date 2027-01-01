@@ -221,10 +221,12 @@ export function translateIssue(issue: ZodIssueLike, t: Translator): string {
       : t("durationMax");
   }
 
-  // A typed date and time that names none (007 EARS-26, EARS-27).
-  if (has("startsAt") || has("endsAt")) {
-    if (issue.params?.reason === "impossible") return t("dateTimeImpossible");
-    if (issue.params?.reason === "unfinished") return t("dateTimeUnfinished");
+  // A typed date and time that is not whole (007 EARS-26, EARS-27).
+  if (
+    (has("startsAt") || has("endsAt")) &&
+    issue.params?.reason === "unfinished"
+  ) {
+    return t("dateTimeUnfinished");
   }
 
   // The end of an in-person event (007 EARS-27) — empty, not later than the start,

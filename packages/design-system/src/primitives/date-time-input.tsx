@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { cn } from "../lib/utils";
 import {
+  canBeDateTime,
   DATE_TIME_PLACEHOLDER,
   dateTimeDay,
   dateTimeText,
@@ -20,8 +21,8 @@ export interface DateTimeInputProps extends Omit<
   "type" | "value" | "defaultValue" | "onChange" | "onBlur" | "variant"
 > {
   /**
-   * `YYYY-MM-DDTHH:mm`, or the text as typed while it names no real time: ask
-   * `dateTimeProblem` why, and refuse it at the field.
+   * `YYYY-MM-DDTHH:mm`, or the text as typed while it is not whole: ask
+   * `dateTimeProblem`, and refuse it at the field.
    */
   value: string;
   onChange: (value: string) => void;
@@ -35,8 +36,9 @@ export interface DateTimeInputProps extends Omit<
  * A date and a time on a 24-hour clock, `23.04.2031 18:00` in every browser language
  * (#5207). A native `datetime-local` takes its order and its AM / PM from the browser
  * and no attribute changes that, so this is an `Input` with a mask of its own
- * (`date-time-mask.ts`). The calendar is the browser's: the button calls `showPicker()`
- * of a hidden `type="date"`, which sets the day only — no date-picker runtime.
+ * (`date-time-mask.ts`), which takes no date and no time that do not exist. The
+ * calendar is the browser's: the button calls `showPicker()` of a hidden
+ * `type="date"`, which sets the day only — no date-picker runtime.
  */
 const DateTimeInput = React.forwardRef<HTMLInputElement, DateTimeInputProps>(
   (
@@ -55,7 +57,9 @@ const DateTimeInput = React.forwardRef<HTMLInputElement, DateTimeInputProps>(
   ) => {
     const pickerRef = React.useRef<HTMLInputElement>(null);
     const rootRef = React.useRef<HTMLSpanElement>(null);
-    const selectedFrom = React.useRef<number | undefined>(undefined);
+    const selection = React.useRef<[from: number, to: number] | undefined>(
+      undefined,
+    );
     const text = dateTimeText(value);
     const day = dateTimeDay(text);
 
@@ -63,8 +67,9 @@ const DateTimeInput = React.forwardRef<HTMLInputElement, DateTimeInputProps>(
     React.useEffect(() => {
       const root = rootRef.current;
       const remember = (event: Event) => {
-        selectedFrom.current =
-          (event.target as HTMLInputElement).selectionStart ?? undefined;
+        const { selectionStart, selectionEnd } =
+          event.target as HTMLInputElement;
+        selection.current = [selectionStart ?? 0, selectionEnd ?? 0];
       };
       root?.addEventListener("beforeinput", remember);
       return () => root?.removeEventListener("beforeinput", remember);
@@ -91,21 +96,25 @@ const DateTimeInput = React.forwardRef<HTMLInputElement, DateTimeInputProps>(
           value={text}
           onChange={(event) => {
             const input = event.target;
+            const { inputType } = event.nativeEvent as InputEvent;
+            // A script that sets the text sends no `beforeinput` and no type.
+            const selected = inputType ? selection.current : undefined;
+            selection.current = undefined;
             const edit = editDateTimeText(
               text,
               input.value,
               input.selectionStart ?? input.value.length,
-              {
-                inputType: (event.nativeEvent as InputEvent).inputType,
-                selectedFrom: selectedFrom.current,
-              },
+              { inputType, selectedFrom: selected?.[0] },
             );
-            selectedFrom.current = undefined;
             // Written here and not left to the render: React puts the caret of a
             // field it rewrites at the end.
-            if (input.value !== edit.text) input.value = edit.text;
-            input.setSelectionRange(edit.caret, edit.caret);
-            if (edit.text !== text) onChange(dateTimeValue(edit.text));
+            const shown = edit?.text ?? text;
+            if (input.value !== shown) input.value = shown;
+            const [from, to] = edit
+              ? [edit.caret, edit.caret]
+              : (selected ?? [shown.length, shown.length]);
+            input.setSelectionRange(from, to);
+            if (shown !== text) onChange(dateTimeValue(shown));
           }}
           className={cn("pr-12", className)}
         />
@@ -120,7 +129,8 @@ const DateTimeInput = React.forwardRef<HTMLInputElement, DateTimeInputProps>(
           value={day}
           onChange={(event) => {
             if (event.target.value === "") return;
-            onChange(dateTimeValue(withDateTimeDay(text, event.target.value)));
+            const next = withDateTimeDay(text, event.target.value);
+            if (canBeDateTime(next)) onChange(dateTimeValue(next));
           }}
           className="pointer-events-none absolute bottom-0 right-0 h-full w-11 opacity-0"
         />

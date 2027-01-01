@@ -204,9 +204,12 @@ nothing. App copy and validation wiring stay in the app.
 
 **Date and time.** `DateTimeInput` is `Input` with a mask: `дд.мм.гггг чч:мм` on a
 24-hour clock in every browser language, because a native `datetime-local` takes
-its order and its AM / PM from the browser. The value is `YYYY-MM-DDTHH:mm`, or the
-text as typed while it names no real time; `dateTimeProblem(value)` says why
-(`impossible` / `unfinished`) and the app refuses it at the field with its own copy.
+its order and its AM / PM from the browser. The field takes no date and no time that
+do not exist: a key, a paste or a drop after which the text could not be completed to
+a real one (years 2000 to 2099) changes nothing. A stored value of any year is shown.
+The value is `YYYY-MM-DDTHH:mm`, or the text as typed while it is not whole; then
+`dateTimeProblem(value)` is `"unfinished"` and the app refuses it with its own copy
+when the field is left and on a save.
 Every state is `Input`'s; `pr-12` leaves room for the calendar button (`w-11`,
 `text-muted-foreground`, hover `text-primary-action`, active `text-foreground`,
 focus-visible `shadow-focus`), which opens the browser's calendar of a hidden

@@ -88,7 +88,7 @@ const create = CreateEventFieldsSchema.shape;
 /** The 014 EARS-24 «архивный эфир» body — the legacy half of the same form. */
 const legacyCreate = LegacyBroadcastCreateBodySchema.shape;
 
-/** Why a typed date and time cannot be read: empty, unfinished or not on the calendar. */
+/** Why a typed date and time cannot be read: it is empty or not whole. */
 function typedTimeProblem(typed: string) {
   return (
     dateTimeProblem(typed) ??

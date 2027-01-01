@@ -254,7 +254,7 @@ describe("EventFormSchema — the city of an in-person event (007 EARS-26)", () 
     expect(paths({}, eventEditFormSchema(stored))).toEqual(["venueCity"]);
   });
 
-  it("007 EARS-26, EARS-27: an impossible and an unfinished date or time are refused at their field with their own text", () => {
+  it("007 EARS-26, EARS-27: a date or a time that is not whole is refused at its field, and so is a wrong one from elsewhere", () => {
     const refusals = (over: Partial<EventFormFields>) => {
       const result = EventFormSchema.safeParse(
         fields({
@@ -275,10 +275,10 @@ describe("EventFormSchema — the city of an in-person event (007 EARS-26)", () 
     expect(refusals({})).toEqual([]);
     for (const field of ["startsAt", "endsAt"]) {
       for (const [typed, message] of [
-        ["31.02.2031 10:00", "dateTimeImpossible"],
-        ["23.04.2031 25:00", "dateTimeImpossible"],
         ["23.04.2031 1", "dateTimeUnfinished"],
         ["23.", "dateTimeUnfinished"],
+        // The field does not give this one.
+        ["31.02.2031 10:00", "dateTimeUnfinished"],
         ["", "dateTime"],
       ]) {
         expect(refusals({ [field]: typed })).toEqual([[field, message]]);

@@ -517,15 +517,12 @@ const DATE_TIME_STATES = [
   ["empty", ""],
   ["filled", "2031-04-23T18:00"],
   ["focus", "2031-04-23T18:00"],
-  ["impossible", "31.02.2031 10:00"],
   ["unfinished", "23.04.2031 1"],
   ["read-only", "2031-04-23T18:00"],
   ["disabled", "2031-04-23T18:00"],
 ] as const;
-const DATE_TIME_REFUSALS = {
-  impossible: "Такой даты или такого времени не бывает.",
-  unfinished: "Укажите дату и время полностью: дд.мм.гггг чч:мм.",
-};
+const DATE_TIME_UNFINISHED =
+  "Укажите дату и время полностью: дд.мм.гггг чч:мм.";
 
 function DateTimeFieldDemo({
   state,
@@ -540,9 +537,7 @@ function DateTimeFieldDemo({
   });
 
   useEffect(() => {
-    if (state === "impossible" || state === "unfinished") {
-      void form.trigger("startsAt");
-    }
+    if (state === "unfinished") void form.trigger("startsAt");
   }, [form, state]);
 
   return (
@@ -552,10 +547,8 @@ function DateTimeFieldDemo({
           control={form.control}
           name="startsAt"
           rules={{
-            validate: (value) => {
-              const problem = dateTimeProblem(value);
-              return problem ? DATE_TIME_REFUSALS[problem] : true;
-            },
+            validate: (value) =>
+              dateTimeProblem(value) ? DATE_TIME_UNFINISHED : true,
           }}
           render={({ field }) => (
             <FormItem>
@@ -582,11 +575,12 @@ function DateTimeInputSection() {
   return (
     <PrimitiveSection
       title="DateTimeInput"
-      exportsLine="DateTimeInput — empty · filled · focus · impossible · unfinished · read-only · disabled"
+      exportsLine="DateTimeInput — empty · filled · focus · unfinished · read-only · disabled"
     >
       <p className="text-sm text-muted-foreground">
         A date and a time on a 24-hour clock, the same in every browser
-        language. The separators come while typing; the button opens the
+        language. The separators come while typing, and a key that leads to no
+        existing date or time does not go in; the button opens the
         browser&apos;s own calendar, which sets the day only.
       </p>
       <ThemePair

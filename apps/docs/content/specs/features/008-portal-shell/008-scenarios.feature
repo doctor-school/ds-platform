@@ -87,7 +87,7 @@ Feature: Persistent portal app-shell header and public discovery front-door
     @EARS-14 @happy
     Scenario: The Academy footer renders per the shared shell on every route
       Given a user on any portal page
-      Then the footer shows the logo and the host foot-note «BBM: Академия смыслов» plus «© Doctor.School, 2026»
+      Then the footer shows the logo and the host foot-note «BBM: Академия смыслов» plus «© Doctor.School» with the current year in Moscow time
       And the footer shows the «Разделы» column built from the nav
       And the footer shows the «Документы и контакты» column with the `/documents` list link, «Политика персональных данных и согласия» and «Контакты»
       And the footer shows the «Врачам» cross-link to «Doctor.School ↗»
